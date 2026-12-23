@@ -1,8 +1,19 @@
 import type { Game } from './game'
 import { sin, cos, clamp, type P } from './geo'
+import { Fragments } from './fragments'
 import { light } from './lighting'
 
-type Spot = { x: number; z: number; width: number; depth: number; angle: number; seed: number; age: number }
+type Spot = {
+  y: number
+  normal?: P
+  x: number
+  z: number
+  width: number
+  depth: number
+  angle: number
+  seed: number
+  age: number
+}
 type Drop = { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; color: P }
 
 // The pavement and droplets use the existing batched effects pass. No individual
@@ -12,57 +23,81 @@ export class Impacts {
   private shock = { x: 0, y: 0, z: 0, age: 1 }
   crushed = 0
   private drops: Drop[] = []
-  constructor(private g: Game) {}
+  private fragments: Fragments
+  constructor(private g: Game) {
+    this.fragments = new Fragments(g)
+  }
   reset() {
     this.spots.length = this.drops.length = this.crushed = 0
     this.shock.age = 1
+    this.fragments.reset()
   }
-  private mark(x: number, z: number, width: number, depth: number, angle: number) {
-    if (this.spots.length >= 128) this.spots.shift()
-    this.spots.push({ x, z, width, depth, angle, seed: Math.random() * 81, age: 0 })
+  private mark(x: number, z: number, width: number, depth: number, angle: number, y = 0.016, normal?: P) {
+    if (this.spots.length >= 210) this.spots.shift()
+    this.spots.push({ x, z, y, normal, width, depth, angle, seed: Math.random() * 81, age: 0 })
   }
-  burst(x: number, z: number, vx: number, vz: number, power: number) {
+  burst(x: number, z: number, vx: number, vz: number, power: number, y: number, normal: P) {
     const g = this.g,
       r = Math.random
     const speed = Math.hypot(vx, vz)
-    const size = 0.79 + 0.29 * clamp(power / 17)
+    const size = 1.03 + 0.71 * clamp(power / 19)
     const heading = Math.atan2(vx, vz)
-    this.mark(x, z, size, size * (1 + clamp(speed / 22) * 0.9), heading)
-    const total = light.z >= 2 ? 68 : 36
-    for (let i = 0; i < total && this.drops.length < 190; i++) {
+    const energy = 0.78 + 0.49 * clamp(power / 19)
+    this.fragments.emit(x, y, z, normal, energy)
+    if (y < 0.09 || g.town.clear(x, z, 0.02))
+      this.mark(x, z, size, size * (1 + clamp(speed / 22) * 0.86), heading)
+    // Only attach a large vertical decal to a solid, flat wall. Curved glass
+    // and moving objects get the burst and runoff without a hovering plane.
+    if (y > 0.05 && Math.abs(normal[1]) < 0.07) {
+      for (const o of g.town.objects) {
+        if (o.r || y > o.h + 0.02) continue
+        const dx = Math.abs(o.x - x),
+          dz = Math.abs(o.z - z)
+        const alongX = Math.abs(normal[2]) > 0.998
+        if (alongX ? Math.abs(dz - o.d) > 0.034 : Math.abs(dx - o.w) > 0.034) continue
+        const w = Math.min(size, alongX ? o.w - dx : o.d - dz)
+        const h = Math.min(size * 1.14, y, o.h - y)
+        if (w < 0.09 || h < 0.09) continue
+        this.mark(x + normal[0] * 0.019, z + normal[2] * 0.019, w, h, 0, y, normal)
+        break
+      }
+    }
+    const total = light.z >= 3 ? 143 : light.z === 2 ? 98 : 57
+    for (let i = 0; i < total && this.drops.length < 340; i++) {
       const a = i * 2.4 + r() * 0.92,
-        v = 0.75 + r() * 4.7
-      const drift = 0.08 + r() * 0.16
+        v = (0.84 + r() ** 1.3 * 6.7) * energy
+      const drift = 0.05 + r() * 0.16
       const color: P = i % 4 === 0 ? [0.26, 0.012, 0.026] : [0.56 + r() * 0.23, 0.018, 0.036]
       this.drops.push({
-        x,
-        y: 0.05 + r() * 0.19,
-        z,
-        vx: sin(a) * v + vx * drift,
-        vz: cos(a) * v + vz * drift,
-        vy: 0.9 + r() ** 2 * 5.2,
-        r: 0.018 + r() ** 3 * 0.079,
+        x: x + normal[0] * 0.058,
+        y: Math.max(0.035, y) + r() * 0.23,
+        z: z + normal[2] * 0.058,
+        vx: sin(a) * v + vx * drift + normal[0] * 4.5,
+        vz: cos(a) * v + vz * drift + normal[2] * 4.5,
+        vy: (y > 0.4 ? -2 : 0.77) + r() ** 1.5 * 7.9 * energy,
+        r: 0.013 + r() ** 3.8 * 0.094,
         color,
       })
-      if (i < 9)
+      if (i < 18)
         g.fx.spawn(
           1,
           x,
-          0.17,
+          y + 0.17,
           z,
           sin(a) * 2,
           0.7 + r() * 2.1,
           cos(a) * 2,
-          0.57,
+          0.35 + r() * 0.71,
           [0.49, 0.015, 0.032],
-          0.28 + r() * 0.19,
-          0.63,
+          0.32 + r() * 0.37,
+          0.51,
         )
     }
     const p = g.player
     const distance = Math.hypot(x - p.x, z - p.z)
     const pan = ((x - p.x) * cos(g.yaw) - (z - p.z) * sin(g.yaw)) / Math.max(distance, 0.01)
     const strength = 1 / (1 + 0.087 * distance)
+    g.havoc.flash = Math.max(g.havoc.flash, 0.61 * strength)
     g.cam.shake = Math.max(g.cam.shake, 0.76 * strength)
     g.sound.play('impact', strength, 0.62, pan)
     g.sound.play('pop', 0.87 * strength, 0.54 + 0.2 * r(), pan)
@@ -134,12 +169,14 @@ export class Impacts {
     }
     g.cam.shake = 0.73
     if (hits) {
+      g.havoc.record('stomp', hits)
       this.crushed += hits
       g.points += 90 * hits
       g.say((hits > 1 ? hits + ' auf einen Streich!' : 'Plattgemacht!') + '  +' + 90 * hits, 1)
     }
   }
   draw(dt: number) {
+    this.fragments.draw(dt)
     const m = this.shock
     if (m.age < 0.4) {
       m.age += dt
@@ -164,13 +201,13 @@ export class Impacts {
         b = cos(m.angle)
       fx.quad(
         m.x,
-        0.016,
+        m.y,
         m.z,
-        [width * b, 0, -width * a],
-        [depth * a, 0, depth * b],
+        m.normal ? [width * m.normal[2], 0, -width * m.normal[0]] : [width * b, 0, -width * a],
+        m.normal ? [0, depth, 0] : [depth * a, 0, depth * b],
         light.x ? [0.29, 0.013, 0.047] : [0.49, 0.016, 0.027],
         0.93 * clamp((65 - m.age) / 5),
-        10,
+        m.normal ? 12 : 10,
         m.age,
         m.seed,
       )
@@ -187,13 +224,17 @@ export class Impacts {
         this.drops.splice(i, 1)
         continue
       }
-      const along = (d.vx * u + d.vz * w) * 0.012
+      const along = (d.vx * u + d.vz * w) * 0.024
+      const length = Math.hypot(along, d.vy * 0.024) || 0.001
+      const sx = along / length,
+        sy = (d.vy * 0.024) / length
+      const tail = d.r + length * 0.91
       fx.quad(
         d.x,
         d.y,
         d.z,
-        [u * d.r, 0, w * d.r],
-        [u * along, d.r + Math.abs(d.vy) * 0.009, w * along],
+        [u * sy * d.r, -sx * d.r, w * sy * d.r],
+        [u * sx * tail, sy * tail, w * sx * tail],
         d.color,
         0.98,
         11,

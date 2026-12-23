@@ -47,7 +47,7 @@ export class Cinema {
       map.renderList = []
     }
     const people = [...game.hero, ...game.guests]
-    const probe = (this.panorama = new ReflectionProbe('Platzspiegelung', 384, scene, true, false))
+    const probe = (this.panorama = new ReflectionProbe('Platzspiegelung', 640, scene, true, false))
     probe.position.set(0, 2.38, 3)
     probe.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE
     probe.cubeTexture.renderParticles = false
@@ -149,8 +149,8 @@ export class Cinema {
       const cam = game.camera,
         eye = cam.position
       const pixel = scene.getEngine().getRenderHeight() / (2 * Math.tan(cam.fov * 0.5))
-      const limit = this.detail === 3 ? 41 : this.detail === 2 ? 54 : 69
-      const portrait = this.detail === 3 ? 117 : this.detail === 2 ? 141 : 167
+      const limit = this.detail === 3 ? 32 : this.detail === 2 ? 54 : 69
+      const portrait = this.detail === 3 ? 89 : this.detail === 2 ? 141 : 167
       for (const { n, proxy, visible } of crowd) {
         if (!n.mesh.isEnabled()) continue
         n.feet.update(n.pose, n.motion.x, n.rig)
@@ -187,7 +187,8 @@ export class Cinema {
     const scene = this.game.scene
     this.detail = level
     this.finish.set(level > 2)
-    const size = level === 3 ? 2048 : level === 2 ? 1280 : 64
+    const size =
+      level === 3 ? Math.min(scene.getEngine().getCaps().maxTextureSize, 3072) : level === 2 ? 1280 : 64
     light.z = level
     light.w = 1 / size
     const targets = scene.customRenderTargets

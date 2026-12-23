@@ -13,6 +13,7 @@ const budgets = [
   [3, 1360],
   [3, 1664],
   [3, 1920],
+  [3, 2304],
 ]
 export class Display {
   quality = -1
@@ -50,10 +51,10 @@ export class Display {
     const engine = this.engine
     const w = Math.max(1, innerWidth),
       h = Math.max(1, innerHeight)
-    const [detail, cap] = this.quality ? [this.quality, [0, 960, 1536, 2560][this.quality]] : budgets[this.auto]
+    const [detail, cap] = this.quality ? [this.quality, [0, 960, 1536, 3200][this.quality]] : budgets[this.auto]
     const factor = Math.min(
       this.quality === 3
-        ? Math.max(1.16, devicePixelRatio)
+        ? Math.max(1.34, devicePixelRatio)
         : this.quality === 1
           ? 1
           : Math.max(1, devicePixelRatio),

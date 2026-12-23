@@ -33,13 +33,13 @@ export class Grip {
     const y = g.leaf ? 1.14 : 1.58
     const px = clamp(dx * c - dz * s, -0.18, 0.74),
       pz = clamp(dx * s + dz * c, 0.26, 0.77)
-    const height = y - (g.leaf ? 0.026 : 0.237) + 0.035 * sin(g.step) * g.run
+    const height = y + 0.24 * g.havoc.squeeze - (g.leaf ? 0.026 : 0.237) + 0.035 * sin(g.step) * g.run
     this.weight = smooth(this.elapsed / 0.123)
     this.target.set(
       px + (0.481 - px) * t,
       Math.max(y - 0.43, this.start[1] - p.y) * (1 - t) + height * t,
       pz + (0.618 - pz) * t,
-      1 + smooth(this.elapsed / 0.142),
+      1 + smooth(this.elapsed / 0.142) + g.havoc.squeeze,
     )
   }
   anchor(g: Game): P {

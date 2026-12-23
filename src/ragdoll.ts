@@ -2,13 +2,13 @@ import type Jolt from 'jolt-physics'
 import type { Game } from './game'
 import type { Guest } from './gameplayCrowd'
 import { clamp, cos, sin, type P } from './geo'
-import {bowlAxis,bowlLip} from './cityBong'
+import { bowlAxis, bowlLip } from './cityBong'
 import { palette } from './ragRig'
 import { RagWorld, type Skeleton } from './ragWorld'
 
 type Speed = { vx: number; vy: number; vz: number }
-export type Flight={value:number;bounty:boolean;distance:number}
-type Hit = {point:P;normal:P;velocity:P;delay:number;surface:boolean}
+export type Flight = { aimed: boolean; value: number; bounty: boolean; distance: number }
+type Hit = { point: P; normal: P; velocity: P; delay: number; surface: boolean; rim?: boolean }
 type Active = {
   n: Guest
   rig: Skeleton
@@ -16,14 +16,14 @@ type Active = {
   blend: number
   stand: number
   ground: boolean
-  flight?:Flight
-  basket?:boolean
+  flight?: Flight
+  basket?: boolean
   hits: Set<number>
   impact?: Hit
 }
 const step = 1 / 120
 const ease = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t))
-const dot=(a:P,b:P)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
+const dot = (a: P, b: P) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 export class Ragdolls {
   readonly active = new Map<number, Active>()
   private world: RagWorld
@@ -39,35 +39,57 @@ export class Ragdolls {
     this.world = new RagWorld(J, g)
     // Called while Jolt has locked the world. Queue gameplay changes until
     // the end of the substep. Limbs may strike independently in one frame.
-    this.world.isProjectile=(id)=>!!this.active.get(id)?.flight
-    this.world.onSurface=(id,tag,point,normal,velocity)=>{
-      const a=this.active.get(id)
-      if(!a || a===this.pin || a.stand>0 || a.impact || a.basket)return
-      if(a.flight){
+    this.world.isProjectile = (id) => !!this.active.get(id)?.flight
+    this.world.onSurface = (id, tag, point, normal, velocity) => {
+      const a = this.active.get(id)
+      if (!a || a === this.pin || a.stand > 0 || a.basket) return
+      if (a.impact && !(a.impact.rim && tag === 2)) return
+      if (a.flight) {
         // A shoe still brushing the pavement on the way up is not a landing.
-        if(a.age<.05 && dot(velocity,normal)>.1)return
-        const local:P=[point[0]-bowlLip[0],point[1]-bowlLip[1],point[2]-bowlLip[2]]
-        const axial=dot(local,bowlAxis)
-        if(tag===2 && !g.bowl.full && axial>.018 && dot(normal,bowlAxis)>.62 &&
-           dot(local,local)-axial*axial<=.416**2 && dot(velocity,bowlAxis)<0){
-          a.basket=true
-        }else a.impact={point,normal,velocity,delay:.072,surface:tag!==1}
-      }else if(tag===1){
-        if(velocity[1]<-2.65)this.noise=Math.max(this.noise,-velocity[1])
-        a.ground=true
+        if (a.age < 0.05 && dot(velocity, normal) > 0.1) return
+        const local: P = [point[0] - bowlLip[0], point[1] - bowlLip[1], point[2] - bowlLip[2]]
+        const axial = dot(local, bowlAxis)
+        if (
+          tag === 2 &&
+          !g.bowl.full &&
+          axial > 0.018 &&
+          dot(normal, bowlAxis) > 0.62 &&
+          dot(local, local) - axial * axial <= 0.416 ** 2 &&
+          dot(velocity, bowlAxis) < 0
+        ) {
+          a.basket = true
+        } else if (!a.impact)
+          a.impact = {
+            point,
+            normal,
+            velocity,
+            delay: 0.072,
+            surface: tag !== 1,
+            rim: tag === 2 && axial > 0.018,
+          }
+      } else if (tag === 1) {
+        if (velocity[1] < -2.65) this.noise = Math.max(this.noise, -velocity[1])
+        a.ground = true
       }
     }
   }
   // Apply the release velocity to the actual centre of mass so imparting
   // angular velocity cannot steer an otherwise well-aimed throw.
-  origin():P{
-    const rig=this.pin!.rig
-    let x=0,y=0,z=0,m=0
-    for(let i=0;i<rig.bodies.length;i++){
-      const p=rig.bodies[i].GetPosition(),w=rig.parts[i].mass
-      x+=p.GetX()*w;y+=p.GetY()*w;z+=p.GetZ()*w;m+=w
+  origin(): P {
+    const rig = this.pin!.rig
+    let x = 0,
+      y = 0,
+      z = 0,
+      m = 0
+    for (let i = 0; i < rig.bodies.length; i++) {
+      const p = rig.bodies[i].GetPosition(),
+        w = rig.parts[i].mass
+      x += p.GetX() * w
+      y += p.GetY() * w
+      z += p.GetZ() * w
+      m += w
     }
-    return [x/m,y/m,z/m]
+    return [x / m, y / m, z / m]
   }
   private wake(n: Guest) {
     let a = this.active.get(n.id)
@@ -111,24 +133,24 @@ export class Ragdolls {
     const a = this.wake(n)
     if (a.stand) a.blend = 0.068 * (1 - clamp(a.stand / 0.56))
     a.age = a.stand = 0
-    a.ground=false
+    a.ground = false
     a.hits.clear()
     a.impact = undefined
     this.pin = a
     this.world.attach(a.rig)
   }
-  release(n: Guest, velocity: Speed, flight?:Flight) {
-    const a=this.pin
-    if(!a||a.n!==n)return
-    const [x,y,z]=this.origin()
+  release(n: Guest, velocity: Speed, flight?: Flight) {
+    const a = this.pin
+    if (!a || a.n !== n) return
+    const [x, y, z] = this.origin()
     this.world.detach()
-    this.pin=undefined
-    const drop=!flight
-    n.mode=drop?'ragdoll':'thrown'
-    a.flight=flight
-    a.age=0
-    a.ground=false
-    const spin=drop?0:3.3+Math.hypot(velocity.vx,velocity.vz)*.17
+    this.pin = undefined
+    const drop = !flight
+    n.mode = drop ? 'ragdoll' : 'thrown'
+    a.flight = flight
+    a.age = 0
+    a.ground = false
+    const spin = drop ? 0 : flight.aimed ? 1.26 : 3.3 + Math.hypot(velocity.vx, velocity.vz) * 0.17
     const wx = cos(this.g.yaw) * spin,
       wz = -sin(this.g.yaw) * spin
     for (const b of a.rig.bodies) {
@@ -222,9 +244,15 @@ export class Ragdolls {
         const d2 = dx * dx + dy * dy + dz * dz
         if (d2 > (prop.r + r) ** 2) continue
         const dot = (vx - prop.vx) * dx + (vy - prop.vy) * dy + (vz - prop.vz) * dz
-        if(a.flight && dot>0) {
-          const d=Math.sqrt(d2)||1
-          a.impact={point:[px,py,pz],normal:[-dx/d,-dy/d,-dz/d],velocity:[vx,vy,vz],delay:.058,surface:true}
+        if (a.flight && dot > 0) {
+          const d = Math.sqrt(d2) || 1
+          a.impact = {
+            point: [px, py, pz],
+            normal: [-dx / d, -dy / d, -dz / d],
+            velocity: [vx, vy, vz],
+            delay: 0.058,
+            surface: true,
+          }
         }
         if (dot < 0.17) continue
         const m = prop.ball ? 0.27 : 0.84
@@ -235,17 +263,19 @@ export class Ragdolls {
         prop.spin += k * 0.24
         prop.kicked = 1.4
         this.world.push(b, -dx * k * m, -dy * k * m, -dz * k * m)
-        if(a.impact)return
+        if (a.impact) return
       }
     }
   }
-  private finishHit(a:Active,h:Hit){
-    const g=this.g,[x,y,z]=h.point,[vx,vy,vz]=h.velocity
-    g.splat(a.n,x,z,vx,vz,Math.hypot(vx,vy,vz),y,h.normal)
+  private finishHit(a: Active, h: Hit) {
+    const g = this.g,
+      [x, y, z] = h.point,
+      [vx, vy, vz] = h.velocity
+    g.splat(a.n, x, z, vx, vz, Math.hypot(vx, vy, vz), y, h.normal)
     g.throws.splats++
-    const points=h.surface?150:100
-    g.points+=points
-    g.say((h.surface?'Volltreffer!':'Bodenklatscher!')+'  +'+points,.89)
+    const points = h.surface ? 150 : 100
+    g.points += points
+    g.say((h.surface ? 'Volltreffer!' : 'Bodenklatscher!') + '  +' + points, 0.89)
     g.havoc.record('splat')
   }
   private pose(a: Active, dt: number) {
@@ -258,7 +288,13 @@ export class Ragdolls {
       z = root.GetZ()
     const vel = rig.bodies[0].GetLinearVelocity()
     const speed = Math.hypot(vel.GetX(), vel.GetY(), vel.GetZ())
-    if (!held && !a.impact && !a.flight && a.stand === 0 && ((a.ground && a.age > 0.83 && speed < 0.77) || a.age > 4.65)) {
+    if (
+      !held &&
+      !a.impact &&
+      !a.flight &&
+      a.stand === 0 &&
+      ((a.ground && a.age > 0.83 && speed < 0.77) || a.age > 4.65)
+    ) {
       // The AI navigates the pavement. If the body is resting on furniture,
       // stand it up at the closest free edge rather than inside the obstacle.
       n.x = x
@@ -302,20 +338,27 @@ export class Ragdolls {
     this.debt += dt
     const count = Math.floor(this.debt / step)
     if (count) this.world.movePlayer(g.player, count * step)
-    if(count && this.pin && !g.smoke)this.world.moveHook(hand,count*step)
+    if (count && this.pin && !g.smoke) this.world.moveHook(hand, count * step)
     for (let i = 0; i < count; i++) {
       this.debt -= step
       this.world.step(step)
       for (const a of this.active.values()) {
         a.age += step
         a.blend += step
-        if(a.basket){
-          const p=a.rig.bodies[0].GetPosition()
-          a.n.mesh.position.set(p.GetX(),p.GetY()-.596*a.n.size,p.GetZ())
+        if (a.basket) {
+          const p = a.rig.bodies[0].GetPosition()
+          a.n.mesh.position.set(p.GetX(), p.GetY() - 0.596 * a.n.size, p.GetZ())
           this.stop(a.n)
-          if(!g.bowl.full)g.basket(a.n,a.flight!)
-          else this.finishHit(a,{point:[...bowlLip],normal:[...bowlAxis],velocity:[0,-8,0],surface:true,delay:0})
-        }else if (a.impact) {
+          if (!g.bowl.full) g.basket(a.n, a.flight!)
+          else
+            this.finishHit(a, {
+              point: [...bowlLip],
+              normal: [...bowlAxis],
+              velocity: [0, -8, 0],
+              surface: true,
+              delay: 0,
+            })
+        } else if (a.impact) {
           a.impact.delay -= step
           if (a.impact.delay <= 0) this.finishHit(a, a.impact)
         } else if (a !== this.pin && !a.stand) this.dynamicContacts(a)
@@ -323,9 +366,9 @@ export class Ragdolls {
     }
     if (this.noise > 3.1) g.sound.play('impact', Math.min(0.62, this.noise * 0.051), 0.66 + g.rng() * 0.33)
     this.noise = 0
-    for (const a of this.active.values()){
-      if(a===this.pin)a.n.mesh.setEnabled(!g.smoke)
-      this.pose(a,dt)
+    for (const a of this.active.values()) {
+      if (a === this.pin) a.n.mesh.setEnabled(!g.smoke)
+      this.pose(a, dt)
     }
   }
 }

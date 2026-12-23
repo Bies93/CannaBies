@@ -119,13 +119,14 @@ export class FirstPersonHands {
         const wind = g.throws.winding,
           swing = g.throws.swing
         base.position.x += wind * 0.057 - swing * 0.055
-        base.position.y += wind * 0.062 + swing * 0.087
+        base.position.y += g.havoc.squeeze * 0.123 + wind * 0.062 + swing * 0.087
         base.position.z += swing * 0.176 - wind * 0.056
         base.rotation.x -= wind * 0.41 + swing * 0.24
       }
       // The fingers anticipate contact and close as the hand is withdrawn.
       const close = clamp((catchPhase - 0.529) * 4.84) * grab
       knuckles.rotation.x = -0.089 + 0.077 * breathe - 0.879 * reach + 1.197 * close
+      if (s > 0) knuckles.rotation.x -= 0.94 * g.havoc.squeeze
       knuckles.rotation.y = s * 0.107 * reach
     }
   }

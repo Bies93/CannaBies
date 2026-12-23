@@ -394,6 +394,11 @@ ${actorSurface}
  #endif
  #endif
 ${equipmentSurface}
+ #ifdef FRAGMENT
+ float fleck=valueNoise(W.xy*66.+W.z*57.);
+ lit*=.73+.43*fleck;
+ lit+=vec3(.83,.62,.48)*pow(max(0.,dot(n,normalize(sun+v))),32.)+.175*fres;
+ #endif
  #ifdef BOWL
  float fire=pose.z;
  float grain=hash21(floor(W.xy*617.+W.z*325.));

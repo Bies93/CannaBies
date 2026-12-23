@@ -30,8 +30,8 @@ export class RagWorld {
   private fixtures: Jolt.Body[] = []
   private sharedCount = 0
   private look = ''
-  onSurface = (_guest:number, _tag:number, _point:P, _normal:P, _velocity:P) => {}
-  isProjectile=(_guest:number)=>false
+  onSurface = (_guest: number, _tag: number, _point: P, _normal: P, _velocity: P) => {}
+  isProjectile = (_guest: number) => false
   constructor(
     private J: typeof Jolt,
     g: Game,
@@ -80,22 +80,33 @@ export class RagWorld {
     this.filter.DisableCollision(7, 13)
     // 0 = solid scenery, 1 = pavement, 2 = bowl lip, 3 = player. Contact
     // callbacks run under the physics lock, so only copy the first hit here.
-    this.listener=new J.ContactListenerJS()
-    this.listener.OnContactValidate=()=>J.ValidateResult_AcceptAllContactsForThisBodyPair
-    this.listener.OnContactRemoved=()=>{}
-    const contact=(a:number,b:number,m:number,persistent:boolean)=>{
-      const first=J.wrapPointer(a,J.Body),second=J.wrapPointer(b,J.Body)
-      const reversed=first.GetUserData()>=16
-      const part=reversed?first:second, other=reversed?second:first
-      const tag=other.GetUserData(),id=Math.floor(part.GetUserData()/16)-1
-      if(id<0 || tag>=3 || ((persistent||tag!==1)&&!this.isProjectile(id)))return
-      const manifold=J.wrapPointer(m,J.ContactManifold)
-      const p=reversed?manifold.GetWorldSpaceContactPointOn2(0):manifold.GetWorldSpaceContactPointOn1(0)
-      const n=manifold.mWorldSpaceNormal,sign=reversed?-1:1,v=part.GetLinearVelocity()
-      this.onSurface(id,tag,[p.GetX(),p.GetY(),p.GetZ()],[sign*n.GetX(),sign*n.GetY(),sign*n.GetZ()],[v.GetX(),v.GetY(),v.GetZ()])
+    this.listener = new J.ContactListenerJS()
+    this.listener.OnContactValidate = () => J.ValidateResult_AcceptAllContactsForThisBodyPair
+    this.listener.OnContactRemoved = () => {}
+    const contact = (a: number, b: number, m: number, persistent: boolean) => {
+      const first = J.wrapPointer(a, J.Body),
+        second = J.wrapPointer(b, J.Body)
+      const reversed = first.GetUserData() >= 16
+      const part = reversed ? first : second,
+        other = reversed ? second : first
+      const tag = other.GetUserData(),
+        id = Math.floor(part.GetUserData() / 16) - 1
+      if (id < 0 || tag >= 3 || ((persistent || tag !== 1) && !this.isProjectile(id))) return
+      const manifold = J.wrapPointer(m, J.ContactManifold)
+      const p = reversed ? manifold.GetWorldSpaceContactPointOn2(0) : manifold.GetWorldSpaceContactPointOn1(0)
+      const n = manifold.mWorldSpaceNormal,
+        sign = reversed ? -1 : 1,
+        v = part.GetLinearVelocity()
+      this.onSurface(
+        id,
+        tag,
+        [p.GetX(), p.GetY(), p.GetZ()],
+        [sign * n.GetX(), sign * n.GetY(), sign * n.GetZ()],
+        [v.GetX(), v.GetY(), v.GetZ()],
+      )
     }
-    this.listener.OnContactAdded=(a,b,m)=>contact(a,b,m,false)
-    this.listener.OnContactPersisted=(a,b,m)=>contact(a,b,m,true)
+    this.listener.OnContactAdded = (a, b, m) => contact(a, b, m, false)
+    this.listener.OnContactPersisted = (a, b, m) => contact(a, b, m, true)
     this.system.SetContactListener(this.listener)
     this.fixture(0, -0.25, 0, 24, 0.25, 24, 0, 1)
     for (const sign of [-1, 1]) this.fixture(sign * (bounds.x + 0.2), 9, 0, 0.2, 10, 24)
@@ -114,7 +125,7 @@ export class RagWorld {
     this.sharedCount = this.fixtures.length
     this.syncLook(g)
     this.hook = this.makeBody(new J.SphereShape(0.022), 0, 0, 0, ANCHOR)
-    this.player = this.makeBody(new J.CapsuleShape(0.67, 0.258), 0, 0, 0, PLAYER,3)
+    this.player = this.makeBody(new J.CapsuleShape(0.67, 0.258), 0, 0, 0, PLAYER, 3)
     g.scene.onDisposeObservable.add(() => this.dispose())
   }
   syncLook(g: Game) {
@@ -136,7 +147,16 @@ export class RagWorld {
       [0.548, 0.323, 0.162],
     ]) {
       const shape = new this.J.CylinderShape(half, radius, 0.022)
-      const b = this.makeBody(shape, x - u * offset, y - v * offset, z - w * offset, STATIC, offset===.035?2:0, 0, this.rot)
+      const b = this.makeBody(
+        shape,
+        x - u * offset,
+        y - v * offset,
+        z - w * offset,
+        STATIC,
+        offset === 0.035 ? 2 : 0,
+        0,
+        this.rot,
+      )
       this.api.AddBody(b.GetID(), this.J.EActivation_DontActivate)
       this.fixtures.push(b)
     }

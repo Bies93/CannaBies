@@ -28,6 +28,20 @@ void main(){
    p=vec3(.62*u-.31,radius*(1.-cos(a))-(.037+u*.021),radius*sin(a));
    p.x+=tip*.003*sin(33.*q)+.001*sin(19.*q);
    N=vec3(-.03,-cos(a),sin(a));
+ }else if(color.a>2.5){
+   // Each strip carries its own release time in the fourth colour component.
+   // Fall onto the sheet, bounce, then compact as the two edges meet.
+   float seed=color.a-3.;
+   float age=phase.z-(.30+.54*seed);
+   float fall=clamp(age/.348,0.,1.);
+   float bounce=sin(clamp((age-.348)*17.,0.,3.14159))*.013;
+   float remain=1.-fall*fall;
+   p.x+=remain*(.242-p.x*.59+.07*sin(171.*seed));
+   p.y+=.46*remain+bounce;
+   p.z+=remain*(.037*cos(93.*seed)+.048*sin(phase.z*11.+seed*21.));
+   p.z*=mix(1.,.51,phase.x);
+   p.y=mix(p.y,p.y*.52-.002,phase.x);
+   if(age<0. || phase.x>.99)p=vec3(0.);
  }else if(color.a>1.5){
    p.yz*=smoothstep(.42,.91,phase.x);
  }
@@ -102,6 +116,36 @@ function paper() {
       4,
     )
   }
+  // Curled ribbons catch the light along their folded edges. All fibres
+  // are part of the same mesh as the paper, filter and burning tip.
+  const blend = ['936033', '6e361b', 'b47734', 'a95420', '593419', 'ab8048', '65421f', '77481f', 'bc8a45']
+  for (let i = 0; i < 420; i++) {
+    const seed = random()
+    model.bone = 3 + seed
+    const x = -0.204 + random() * 0.48,
+      z = (random() - 0.5) * 0.117
+    const y = -0.03 + 0.048 * (1 - Math.abs(z) * 11) * random() + 0.036 * Math.abs(z) * 12
+    const w = 0.0012 + 0.0029 * random(),
+      l = 0.008 + 0.021 * random(),
+      a = random() * tau
+    const col = blend[Math.floor(random() * blend.length)]
+    for (let k = 0; k <= 5; k++) {
+      const u = k / 5 - 0.5,
+        dx = l * u,
+        dz = sin(seed * 394 + u * 5) * w * 1.52
+      const h = y + u * u * 0.014 + 0.0016 * cos(a + 11 * u)
+      const j = model.pos.length / 3
+      for (const s of [-1, 1]) {
+        const v = dz + s * w * (1 - 0.82 * u * u)
+        model.v(
+          [x + dx * cos(a) - v * sin(a), h + s * w * 0.56, z + dx * sin(a) + v * cos(a)],
+          [-0.41 * sin(a), 0.83, 0.41 * cos(a)],
+          col,
+        )
+      }
+      if (k) model.idx.push(j - 2, j - 1, j, j, j - 1, j + 1)
+    }
+  }
   return model
 }
 
@@ -161,17 +205,19 @@ export class Rolling {
     c.fov = 1.02
     g.at.mesh.layerMask = 0
     g.cam.handRig.update(true, 1)
-    const curl = ramp((t - 0.78) / 0.79)
-    const draw = ramp((t - 1.69) / 0.56)
-    const out = ramp((t - 2.47) / 0.53)
-    const hot = ramp((t - 1.54) / 0.28)
+    const curl = ramp((t - 1.18) / 0.87)
+    const draw = ramp((t - 2.17) / 0.56)
+    const out = ramp((t - 2.95) / 0.53)
+    const hot = ramp((t - 2.02) / 0.28)
     const enter = 1 - ramp(t / 0.34)
-    if (t >= 0.78 && t - dt < 0.78) g.sound.foley('paper', 1.42)
-    if (t >= 1.56 && t - dt < 1.56) {
+    const pour = ramp((t - 0.18) / 0.21) * (1 - ramp((t - 0.87) / 0.31))
+    if (t >= 0.33 && t - dt < 0.33) g.sound.foley('paper', 0.66)
+    if (t >= 1.18 && t - dt < 1.18) g.sound.foley('paper', 1.42)
+    if (t >= 2.04 && t - dt < 2.04) {
       g.sound.foley('ember', 1.8)
       g.sound.play('latch', 0.56, 1.61)
     }
-    if (t >= 2.38 && t - dt < 2.38) g.sound.play('wave', 0.66, 0.76)
+    if (t >= 2.86 && t - dt < 2.86) g.sound.play('wave', 0.66, 0.76)
     this.phase.set(curl, hot, t, 0)
     const roll = this.sheet
     roll.position.set(
@@ -184,7 +230,7 @@ export class Rolling {
     if (n) {
       const k = ramp((t - 0.08) / 0.35)
       const scale = 0.253 * (1 - 0.91 * curl)
-      n.mesh.position.set(0.033 - 0.68 * scale, 0.008 + 0.48 * (1 - k) - 0.014 * curl, 0)
+      n.mesh.position.set(0.033 - 0.68 * scale, 0.012 + 0.022 * pour + 0.48 * (1 - k) - 0.014 * curl, 0)
       n.mesh.rotation.set(-0.14, Math.PI, Math.PI * 0.5 * k + 0.09 * sin(18 * t))
       n.mesh.scaling.setAll(scale)
       n.mesh.setEnabled(curl < 0.89)
@@ -204,6 +250,12 @@ export class Rolling {
       )
       hand.base.rotation.set(-0.45 + 0.11 * sin(t * 12), -s * (0.52 + press * 0.22), s * (0.88 + curl * 0.46))
       hand.knuckles.rotation.x = -0.67 - 0.48 * press
+      if (s > 0) {
+        hand.base.position.y += pour * (0.325 + 0.025 * sin(34 * t))
+        hand.base.position.x -= pour * (0.067 + 0.034 * cos(t * 13))
+        hand.base.rotation.z += pour * (1.36 + 0.13 * sin(34 * t))
+        hand.knuckles.rotation.x += pour * 0.46
+      }
     }
     if (hot > 0 && out < 0.55) {
       const tip = V.TransformCoordinates(new V(0.318, 0, 0), roll.computeWorldMatrix(true))
@@ -211,11 +263,11 @@ export class Rolling {
       if (this.puff < 0) {
         this.puff = 0.042
         g.fx.smoke(tip.x, tip.y, tip.z, 0.088)
-        if (t < 1.91) g.fx.burst(tip.x, tip.y, tip.z, 3)
+        if (t < 2.39) g.fx.burst(tip.x, tip.y, tip.z, 3)
       }
     }
-    if (t > 2.47 && t < 2.96) {
-      const a = (t - 2.47) * 2
+    if (t > 2.95 && t < 3.44) {
+      const a = (t - 2.95) * 2
       const right: [number, number, number] = [cos(g.yaw), 0, -sin(g.yaw)]
       const r = 0.145 + a * 0.53,
         d = 0.46 + a * 1.79

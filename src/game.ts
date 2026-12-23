@@ -41,7 +41,7 @@ export class Game {
   ritual: Ritual
   bowl: Bowl
   throws: Throws
-  havoc=new Havoc(this)
+  havoc = new Havoc(this)
   roll: Rolling
   waveOrigin = center
   sound = new Sound()
@@ -263,7 +263,7 @@ export class Game {
     this.feedback = t
   }
   jump() {
-    if(!this.havoc.crushing)this.movement.jump()
+    if (!this.havoc.crushing) this.movement.jump()
   }
   move(dt: number) {
     this.movement.move(dt)
@@ -294,13 +294,22 @@ export class Game {
     this.fx.skill(p.x, p.y + 0.83, p.z, this.leaf, this.yaw)
     this.fx.burst(p.x, p.y + 0.47, p.z, 21, this.leaf)
   }
-  splat(n: Guest, x: number, z: number, vx: number, vz: number, speed: number,y=0,normal:[number,number,number]=[0,1,0]) {
+  splat(
+    n: Guest,
+    x: number,
+    z: number,
+    vx: number,
+    vz: number,
+    speed: number,
+    y = 0,
+    normal: [number, number, number] = [0, 1, 0],
+  ) {
     this.ragdolls.stop(n)
     n.mode = 'splashed'
     n.mesh.setEnabled(false)
     n.respawn = 4 + this.rng() * 2
     if (this.bountyTarget === n) this.newBounty()
-    this.throws.impacts.burst(x, z, vx, vz, speed,y,normal)
+    this.throws.impacts.burst(x, z, vx, vz, speed, y, normal)
   }
   // A captive only banks points when smoked. Releasing them forfeits the bounty.
   releaseGuest(n: Guest) {
@@ -401,21 +410,21 @@ export class Game {
     return found
   }
   get skipAfter() {
-    return this.roll.active ? 1.25 : 2.68
+    return this.roll.active ? 1.98 : 2.68
   }
   get smokeDuration() {
     return this.roll.active ? smokeTime : bongTime
   }
-  basket(n:Guest,flight:Flight) {
-    this.bowl.put(n,flight.value,flight.bounty,true)
+  basket(n: Guest, flight: Flight) {
+    this.bowl.put(n, flight.value, flight.bounty, true)
     this.throws.baskets++
-    const bonus=200+25*Math.floor(flight.distance)
-    this.points+=bonus
+    const bonus = 200 + 25 * Math.floor(flight.distance)
+    this.points += bonus
     this.havoc.record('basket')
-    this.sound.play('combo',1,1.35)
-    this.fx.burst(...bowlLip,38,true)
-    this.say('Kopf getroffen! · '+Math.floor(flight.distance)+' m  +'+bonus,1.47)
-    if(this.bowl.full&&!this.smoke&&!this.havoc.crushing)this.beginSmoke(false)
+    this.sound.play('combo', 1, 1.35)
+    this.fx.burst(...bowlLip, 38, true)
+    this.say('Kopf getroffen! · ' + Math.floor(flight.distance) + ' m  +' + bonus, 1.47)
+    if (this.bowl.full && !this.smoke && !this.havoc.crushing) this.beginSmoke(false)
   }
   private deposit(n: Guest) {
     this.grip.clear()
@@ -428,8 +437,10 @@ export class Game {
       this.newBounty()
     }
     this.sound.play('latch', 0.67, 0.88 + this.bowl.count * 0.14)
-    if (this.bowl.full) this.beginSmoke(false)
-    else {
+    if (this.bowl.full) {
+      this.feedback = 0
+      this.beginSmoke(false)
+    } else {
       this.fx.burst(...bowlLip, 10)
       const left = capacity - this.bowl.count
       this.say(
@@ -442,7 +453,7 @@ export class Game {
     if (this.smoke >= this.skipAfter && !this.finished) this.cancelSmoke = true
   }
   rollJoint() {
-    if (this.smoke || this.finished || this.throws.aiming||this.havoc.crushing) return
+    if (this.smoke || this.finished || this.throws.aiming || this.havoc.crushing) return
     if (!this.carried) return this.say('Fang zuerst einen Gast mit E!', 0.85)
     if (!this.movement.grounded) return this.say('Erst landen!', 0.67)
     this.beginSmoke(true)
@@ -456,7 +467,10 @@ export class Game {
     this.player.vx = this.player.vz = this.player.vy = 0
     this.player.y = this.town.support(this.player, bodyRadius, this.player.y)
     this.movement.reset()
-    if(joint || !this.feedback){this.feedback=0;$('feedback').textContent=''}
+    if (joint || !this.feedback || !this.bowl.full) {
+      this.feedback = 0
+      $('feedback').textContent = ''
+    }
     this.grip.clear()
     if (joint) {
       this.ragdolls.stop(this.carried!)
@@ -535,21 +549,24 @@ export class Game {
     this.sound.play('wave', 0.568, 0.981)
     // A previous throw can fill the bowl after a second guest has been grabbed.
     // Only the rolling animation consumes the guest currently in the hand.
-    if(joint){
-      this.carried=undefined
-      if(this.bountyCarried){
-        this.bountyCarried=false
+    if (joint) {
+      this.carried = undefined
+      if (this.bountyCarried) {
+        this.bountyCarried = false
         this.newBounty()
       }
     }
     this.smoke = 0
-    if(!joint && this.carried)this.grip.begin(this.carried)
+    if (!joint && this.carried) this.grip.begin(this.carried)
     this.cancelSmoke = false
     this.say(
       (joint ? 'Selbst gedreht!  +' : 'Vier auf einen Zug!  +') + total.toLocaleString('de-DE') + ' Punkte!',
       1.25,
     )
-    if(joint&&this.bowl.full){this.beginSmoke(false);return}
+    if (joint && this.bowl.full) {
+      this.beginSmoke(false)
+      return
+    }
     if ((this.mode === 'classic' && this.count >= target) || (this.mode === 'rush' && this.remaining <= 0))
       this.finish()
   }
@@ -560,7 +577,7 @@ export class Game {
     this.cry -= dt
     this.cooldown = Math.max(0, this.cooldown - dt)
     if (this.feedback > 0 && (this.feedback -= dt) <= 0) $('feedback').textContent = ''
-    if(this.bowl.full&&!this.smoke&&!this.havoc.crushing)this.beginSmoke(false)
+    if (this.bowl.full && !this.smoke && !this.havoc.crushing) this.beginSmoke(false)
     this.throws.update(dt)
     if (this.smoke) {
       this.smoking(dt)
@@ -613,9 +630,9 @@ export class Game {
     this.drawHero(dt, menu)
     this.cameraView(menu, dt)
     if (!menu && !this.finished) {
-      const hand=this.grip.anchor(this)
-      this.ragdolls.update(dt,hand)
-      this.havoc.update(dt,hand)
+      const hand = this.grip.anchor(this)
+      this.ragdolls.update(dt, hand)
+      this.havoc.update(dt, hand)
     }
     let focus: Guest | undefined
     if (!menu && !this.finished) {
@@ -727,43 +744,51 @@ export class Game {
       n = this.carried
     this.near = d < 3.92
     const focused = !this.smoke && !this.movement.diving && !this.throws.aiming && !n ? this.pick() : undefined
-    $('cross').classList.toggle('aim', !!focused||this.throws.locked)
+    $('cross').classList.toggle('aim', !!focused || this.throws.locked)
     $('hud').classList.toggle('carrying', !!n && !this.smoke)
     this.havoc.ui()
     $('actions').hidden = !n || !!this.smoke || this.havoc.crushing
     $('throwHelp').hidden = this.throws.aiming
     $('power').hidden = !this.throws.aiming
-    if(this.throws.aiming){
-      $('powerFill').style.transform='scaleX('+this.throws.power+')'
-      $('power').classList.toggle('locked',this.throws.locked)
-      $('aimText').textContent=this.throws.locked?'Kopf im Visier · Loslassen!':'Halten zum Aufladen'
+    if (this.throws.aiming) {
+      $('powerFill').style.transform = 'scaleX(' + this.throws.power + ')'
+      $('power').classList.toggle('locked', this.throws.locked)
+      $('aimText').textContent = this.throws.locked
+        ? 'Kopf im Visier · Loslassen!'
+        : this.throws.power >= 1
+          ? 'Volle Kraft · Loslassen!'
+          : 'Halten zum Aufladen'
     }
-    const prompt = this.havoc.crushing?'Blutfaust!':this.smoke
-      ? this.smoke < this.skipAfter
-        ? this.roll.active
-          ? 'Joint drehen …'
-          : 'Kopf voll · Vier auf einen Zug!'
-        : '<kbd>E</kbd> Überspringen'
-      : this.throws.aiming || this.movement.diving
-        ? ''
-        : this.movement.canDive
-          ? '<kbd>Leertaste</kbd> Stampfattacke'
-          : this.near && n
-            ? this.bowl.count === capacity - 1
-              ? '<kbd>E</kbd> Vierten Gast einfüllen & rauchen'
-              : '<kbd>E</kbd> Kopf füllen · +25 %'
-            : n
-              ? '<kbd>E</kbd> Loslassen'
-              : focused
-                ? '<kbd>E</kbd> Greifen' +
-                  (focused === this.bountyTarget
-                    ? ' · Kopfgeld'
-                    : focused.personality === 'vip'
-                      ? ' · VIP'
-                      : '')
-                : this.time < 6 && !n && !this.count
-                  ? 'Mit E oder Linksklick einen Gast greifen'
-                  : ''
+    const prompt = this.havoc.crushing
+      ? 'Blutfaust!'
+      : this.smoke
+        ? this.smoke < this.skipAfter
+          ? this.roll.active
+            ? this.smoke < 1.17
+              ? 'Tabak einstreuen …'
+              : 'Joint drehen …'
+            : 'Kopf voll · Vier auf einen Zug!'
+          : '<kbd>E</kbd> Überspringen'
+        : this.throws.aiming || this.movement.diving
+          ? ''
+          : this.movement.canDive
+            ? '<kbd>Leertaste</kbd> Stampfattacke'
+            : this.near && n
+              ? this.bowl.count === capacity - 1
+                ? '<kbd>E</kbd> Vierten Gast einfüllen & rauchen'
+                : '<kbd>E</kbd> Kopf füllen · +25 %'
+              : n
+                ? '<kbd>E</kbd> Loslassen'
+                : focused
+                  ? '<kbd>E</kbd> Greifen' +
+                    (focused === this.bountyTarget
+                      ? ' · Kopfgeld'
+                      : focused.personality === 'vip'
+                        ? ' · VIP'
+                        : '')
+                  : this.time < 6 && !n && !this.count
+                    ? 'Mit E oder Linksklick einen Gast greifen'
+                    : ''
     const text = (id: string, s: string) => {
       if ($(id).textContent !== s) $(id).textContent = s
     }
@@ -783,7 +808,7 @@ export class Game {
     $('marker').style.display = this.smoke ? 'none' : 'flex'
     text('distance', 'Bong · ' + Math.round(Math.max(0, d - glassRadius)) + ' m')
     text('arrow', Math.abs(delta) > 2.64 ? '↓' : Math.abs(delta) > 0.23 ? (delta < 0 ? '←' : '→') : '↑')
-    $('cross').style.opacity = this.smoke || (!this.first&&!this.throws.aiming) ? '0' : '1'
+    $('cross').style.opacity = this.smoke || (!this.first && !this.throws.aiming) ? '0' : '1'
     $('hud').classList.toggle(
       'opening',
       !this.smoke &&

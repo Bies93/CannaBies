@@ -10,7 +10,7 @@ import type { Game } from './game'
 export function reflectActors(game: Game, crowd: { proxy: Mesh }[]) {
   const scene = game.scene
   const origin = new V(0, 2.38, 3)
-  const map = new RenderTargetTexture('Glas • Bewegung', 384, scene, {
+  const map = new RenderTargetTexture('Glas • Bewegung', 640, scene, {
     generateMipMaps: true,
     doNotChangeAspectRatio: true,
     samplingMode: Texture.TRILINEAR_SAMPLINGMODE,

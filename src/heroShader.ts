@@ -102,6 +102,7 @@ export const heroMotion = `
            p.xy=hinge.xy+spin(hook)*(p.xy-hinge.xy);
            n.xy=spin(hook)*n.xy;
            float curl=.402*op-.291*run-.083*cos(t*1.87+id*.239);
+           if(leading)curl-=1.12*max(0.,gripTarget.w-2.);
            p.yz=hinge.yz+spin(curl)*(p.yz-hinge.yz);
            n.yz=spin(curl)*n.yz;
            p.x+=side*(id-11.5)*.012*op*curve;

@@ -53,16 +53,17 @@ export class Bowl {
     this.mound.rotationQuaternion = this.basis
     this.mound.setEnabled(false)
   }
-  put(n: Guest, value: number, bounty: boolean, direct=false) {
+  put(n: Guest, value: number, bounty: boolean, direct = false) {
     if (this.full) throw new Error('Bongkopf bereits voll')
     if (!this.count) this.seed = n.id * 1.713
     const from = n.mesh.position.clone()
-    from.y += 0.596*n.size
-    if(direct)from.set(...bowlLip).addInPlaceFromFloats(bowlAxis[0]*.15,bowlAxis[1]*.15,bowlAxis[2]*.15)
+    from.y += 0.596 * n.size
+    if (direct)
+      from.set(...bowlLip).addInPlaceFromFloats(bowlAxis[0] * 0.15, bowlAxis[1] * 0.15, bowlAxis[2] * 0.15)
     const angle = this.seed + 2.51 * this.count + 0.092 * sin(n.id)
     n.mode = 'packed'
     n.mesh.rotationQuaternion = Quaternion.Identity()
-    this.pile.push({ n, from, age: direct?.328:0, value, bounty, angle })
+    this.pile.push({ n, from, age: direct ? 0.328 : 0, value, bounty, angle })
   }
   empty() {
     const items = this.pile

@@ -1695,7 +1695,7 @@ h3 {
     800 1.04em/1.2 Barlow,
     sans-serif;
   bottom: auto;
-  top: 11.5%;
+  top: max(6.7em, 15%);
   letter-spacing: 0.01em;
   transform: translateX(-50%);
   -webkit-text-stroke: 0;
@@ -1715,5 +1715,101 @@ h3 {
   }
   #hud .stats {
     gap: 0.445em;
+  }
+}
+
+#contract,
+#moon {
+  border-radius: 0.87em;
+  color: var(--cream);
+  box-shadow:
+    inset 0 0 0 1px #ffae7852,
+    0 0.15em 0.38em #160b2491;
+  background: linear-gradient(116deg, #3b1323f5, #1e1424ef);
+  padding: 0.62em 0.91em;
+  font-size: 0.875em;
+}
+#contract {
+  line-height: 1.28;
+  min-width: 12.9em;
+}
+.orderTop {
+  display: flex;
+  gap: 0.62em;
+  align-items: center;
+  margin-bottom: 0.2em;
+}
+.orderTop strong {
+  text-transform: uppercase;
+  color: #ff967e;
+  letter-spacing: 0.11em;
+  font: 800 0.91em var(--face);
+}
+#contractTime {
+  font-size: 0.87em;
+  opacity: 0.82;
+}
+#contractBonus {
+  color: var(--gold);
+  margin-left: auto;
+}
+#contractProgress,
+#contract.done #contractName,
+#power.locked b {
+  color: var(--lime);
+}
+#power.locked #powerFill {
+  background: var(--lime);
+}
+#moon {
+  position: absolute;
+  left: calc(var(--edge) * 1.14);
+  bottom: 6.62em;
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.42em 0.74em;
+  font-size: 0.88em;
+}
+#moon svg {
+  color: #ff7768;
+  width: 1.45em;
+  height: 1.45em;
+}
+#moonCharge {
+  color: #ff987c;
+}
+#moon.charged {
+  background: linear-gradient(115deg, #c22738f7, #531631f7);
+  box-shadow:
+    0 0 1.1em #ff503b9c,
+    inset 0 0 0 1px #ffc67b;
+}
+#moon.charged svg,
+#moon.charged b {
+  color: #ffe48b;
+}
+#hud.ritual #moon {
+  display: none;
+}
+#hud.carrying .tips {
+  display: none;
+}
+
+#hud.ritual #feedback {
+  top: auto;
+  bottom: 7%;
+}
+@media (max-aspect-ratio: 3/2) {
+  #hud:not(.ritual) #feedback {
+    top: 11.2em;
+  }
+  #contract {
+    font-size: 0.77em;
+  }
+}
+@media (max-height: 560px) {
+  #contract {
+    font-size: 0.78em;
   }
 }

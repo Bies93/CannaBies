@@ -223,6 +223,10 @@ export class Arcade {
         ['Geplatzt', g.throws.splats],
       )
     if (g.throws.impacts.crushed) stats.push(['Zerstampft', g.throws.impacts.crushed])
+    if (g.throws.baskets) stats.push(['Würfe in den Kopf', g.throws.baskets])
+    if (g.havoc.crushed) stats.push(['Blutfaust', g.havoc.crushed])
+    if (g.havoc.moonKills) stats.push(['Blutmond', g.havoc.moonKills])
+    if (g.havoc.completed) stats.push(['Aufträge erfüllt', g.havoc.completed])
     if (g.mode !== 'classic') stats.push(['Kopfgelder', g.bounties])
     $('breakdown').innerHTML = stats
       .map(([a, b]) => '<div><span>' + a + '</span><b>' + b + '</b></div>')

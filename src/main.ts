@@ -405,7 +405,7 @@ async function boot() {
     if (k === 'Space') game.smoke ? game.skip() : game.jump()
     if (k === 'KeyE') game.action()
     if (k === 'KeyR') game.ability()
-    if(k==='KeyC')game.havoc.cast()
+    if (k === 'KeyC') game.havoc.cast()
     if (k === 'KeyG') game.throws.begin(k)
     if (k === 'KeyJ') game.rollJoint()
   })
@@ -441,23 +441,23 @@ async function boot() {
   canvas.addEventListener('mousedown', (e) => {
     if (state !== 'play') return
     game.drag = true
-    if(e.button===0){
-      if(game.carried&&!game.smoke)game.throws.begin('Left')
+    if (e.button === 0) {
+      if (game.carried && !game.smoke) game.throws.begin('Left')
       else game.action()
     }
     if (e.button === 1) {
       e.preventDefault()
       game.throws.begin('Middle')
     }
-    if(e.button===2){
-      if(game.carried)game.havoc.crush()
+    if (e.button === 2) {
+      if (game.carried) game.havoc.crush()
       else game.ability()
     }
     pointer()
   })
   canvas.oncontextmenu = (e) => e.preventDefault()
   window.addEventListener('mouseup', (e) => {
-    if(e.button===0)game.throws.release('Left')
+    if (e.button === 0) game.throws.release('Left')
     if (e.button === 1) game.throws.release('Middle')
     game.drag = false
   })

@@ -4,7 +4,7 @@ import { drawAngle, drawRig, heroRig } from './heroSkeleton'
 import type { Game } from './game'
 import type { FX } from './fx'
 
-export const smokeTime = 3.18,
+export const smokeTime = 3.66,
   bongTime = 3.98
 export const stage = { x: 3.02, z: 3.42, yaw: -1.71 }
 const ease = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t))

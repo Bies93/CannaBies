@@ -21,7 +21,7 @@ const corners = [
   [1, 1],
   [-1, 1],
 ]
-const pool = 1010
+const pool = 1650
 const dark: P = [0.066, 0.045, 0.049],
   mint: P = [0.56, 1, 0.2],
   lime: P = [0.87, 1, 0.21],
@@ -63,8 +63,25 @@ void main(){
    float dist=length(U);
    a=(.039/(dist*dist+.04)-.035)*(1.-smoothstep(.87,1.,dist));
    c=1.28*c+.195*a;
- }else if(fx.x>10.5){
-   float edge=length(U)+.13*(vapor(U*3.1+fx.z)-.5);
+ }else if(fx.x>13.5){
+   float radius=length(U);
+   c=mix(c,vec3(.11,.048,.095),smoothstep(.48,.71,radius));
+   a=1.-smoothstep(.73,1.,radius);
+ }else if(fx.x>12.5){
+   // Expanding sigil with two rings of runes and a sweeping inner flare.
+   float r=length(U),angle=atan(U.y,U.x);
+   float star=abs(r-(.43+.14*cos(angle*6.)));
+   float sigil=min(min(abs(r-.855),abs(r-.976)),min(star,abs(r-.597)));
+   vec2 rune=vec2(fract(angle*4.77465+.5)-.5,(r-.731)*7.);
+   float stroke=min(abs(rune.x),abs(abs(rune.x*1.49)+abs(rune.y)-.35));
+   float ink=1.-smoothstep(.0,.015,sigil);
+   ink+=step(abs(rune.y),.37)*(1.-smoothstep(.015,.056,stroke));
+   float rays=sin(angle*39.+fx.y*9.+vapor(U*18.)*6.);
+   a=clamp(ink+.079/(.032+sigil*6.)+.29*(1.-r)+.083*rays,0.,1.)*(1.-smoothstep(.979,1.,r));
+   c+=vec3(.39,.23,.038)*ink;
+ }else if(fx.x>10.5 && fx.x<11.5){
+   vec2 smear=vec2(U.x*(1.37-.58*U.y),U.y+.08);
+   float edge=length(smear)+.23*(vapor(U*3.1+fx.z)-.5);
    a=1.-smoothstep(.76,.97,edge);
    c=c*(1.15-.65*edge)+vec3(.47,.27,.25)*exp(-25.*dot(U+vec2(.31,-.34),U+vec2(.31,-.34)));
  }else if(fx.x>9.5){
@@ -79,8 +96,16 @@ void main(){
    float bead=length(fract(cell)-.5)-.28*pow(hash(floor(cell)+fx.z),5.);
    float spots=(1.-smoothstep(-.03,.024,bead))*step(.74,hash(floor(cell)+fx.z));
    a=max(1.-smoothstep(-.007,.014,pool),spots)*(1.-smoothstep(.87,.99,r));
-   float wet=exp(-.073*fx.y);
-   c*=.53+.27*vapor(q*21.+fx.z)+.22*wet+.25*smoothstep(-.06,.02,pool);
+   if(fx.x>11.5){
+     float f=hash(vec2(floor(U.x*32.),fx.z));
+     float drips=abs(fract(U.x*32.)-.5);
+     float reach=.37+(.22+.39*f)*(1.-exp(-fx.y*(.69+.66*f)));
+     a=max(a,(1.-smoothstep(.015,.108,drips))*step(.63,f)*step(-reach,U.y)*step(U.y,-.19)*step(abs(U.x),.43));
+   }
+   float wet=exp(-.067*fx.y);
+   float ridges=vapor(q*43.+fx.z)*.46+vapor(q*106.)*.26+vapor(q*10.+fx.z)*.28;
+   c*=.39+.38*ridges+.23*wet+.25*smoothstep(-.06,.02,pool);
+   c+=vec3(.31,.23,.21)*wet*smoothstep(.71,.86,ridges);
    c+=vec3(.38,.22,.21)*wet*(1.-smoothstep(.0,.015,abs(pool+.019)))*smoothstep(.27,.75,vapor(24.*q));
  }else if(fx.x>8.5){
    a=1.-smoothstep(.85,1.,max(p.x,p.y));

@@ -1,158 +1,184 @@
-import type {Game} from './game'
-import type {Guest} from './gameplayCrowd'
-import {clamp,sin,cos,tau,type P} from './geo'
+import type { Game } from './game'
+import type { Guest } from './gameplayCrowd'
+import { clamp, sin, cos, tau, type P } from './geo'
 
 const contracts = [
-  {event:'splat',label:'Lande 2 blutige Würfe',goal:2,bonus:250},
-  {event:'basket',label:'Triff den Bongkopf',goal:1,bonus:450},
-  {event:'crush',label:'Zerquetsche 2 Gäste',goal:2,bonus:300},
-  {event:'stomp',label:'Zerstampfe einen Gast',goal:1,bonus:250},
-  {event:'moon',label:'Töte 3 mit Blutmond',goal:3,bonus:500},
-  {event:'joint',label:'Dreh einen Joint',goal:1,bonus:200},
-  {event:'strike',label:'Kegle einen Gast um',goal:1,bonus:325},
+  { event: 'splat', label: 'Lande 2 blutige Würfe', goal: 2, bonus: 250 },
+  { event: 'basket', label: 'Triff den Bongkopf', goal: 1, bonus: 450 },
+  { event: 'crush', label: 'Zerquetsche 2 Gäste', goal: 2, bonus: 300 },
+  { event: 'stomp', label: 'Zerstampfe einen Gast', goal: 1, bonus: 250 },
+  { event: 'moon', label: 'Töte 3 mit Blutmond', goal: 3, bonus: 500 },
+  { event: 'joint', label: 'Dreh einen Joint', goal: 1, bonus: 200 },
+  { event: 'strike', label: 'Kegle einen Gast um', goal: 1, bonus: 325 },
 ] as const
-const maxRage=4
-const crimson:P=[1,.065,.045]
-type Event=typeof contracts[number]['event']
+const maxRage = 4
+const crimson: P = [1, 0.065, 0.045]
+type Event = (typeof contracts)[number]['event']
 export class Havoc {
-  rage=0
-  completed=0
-  crushed=0
-  moonKills=0
-  private index=0
-  private progress=0
-  private left=35
-  private pulse=0
-  private victim?:Guest
-  private squeezeTime=0
-  private blast={x:0,z:0,y:0,t:2,hits:0}
-  flash=0
-  constructor(private g:Game){}
-  get crushing(){return !!this.victim}
-  get squeeze(){return clamp(this.squeezeTime/.265)}
-  reset(){
-    this.victim=undefined
-    this.squeezeTime=0
-    this.blast.t=2
-    this.rage=this.crushed=this.moonKills=this.completed=this.flash=0
-    this.progress=this.index=this.pulse=0
-    this.left=35
+  rage = 0
+  completed = 0
+  crushed = 0
+  moonKills = 0
+  private index = 0
+  private progress = 0
+  private left = 35
+  private pulse = 0
+  private victim?: Guest
+  private squeezeTime = 0
+  private blast = { x: 0, z: 0, y: 0, t: 2, hits: 0 }
+  flash = 0
+  constructor(private g: Game) {}
+  get crushing() {
+    return !!this.victim
   }
-  record(event:Event,count=1){
-    if(event!=='moon' && event!=='strike')this.rage=Math.min(maxRage,this.rage+count)
-    const c=contracts[this.index]
-    if(event!==c.event||this.pulse>0)return
-    this.progress+=count
-    if(this.progress>=c.goal){
-      this.g.points+=c.bonus
+  get squeeze() {
+    return clamp(this.squeezeTime / 0.265)
+  }
+  reset() {
+    this.victim = undefined
+    this.squeezeTime = 0
+    this.blast.t = 2
+    this.rage = this.crushed = this.moonKills = this.completed = this.flash = 0
+    this.progress = this.index = this.pulse = 0
+    this.left = 35
+  }
+  record(event: Event, count = 1) {
+    if (event !== 'moon' && event !== 'strike') this.rage = Math.min(maxRage, this.rage + count)
+    const c = contracts[this.index]
+    if (event !== c.event || this.pulse > 0) return
+    this.progress += count
+    if (this.progress >= c.goal) {
+      this.g.points += c.bonus
       this.completed++
-      this.pulse=1.6
-      this.g.sound.play('combo',.75,1.35)
+      this.pulse = 1.6
+      this.g.sound.play('combo', 0.75, 1.35)
     }
   }
-  crush(){
-    const g=this.g
-    if(!g.carried||g.finished||g.smoke||g.throws.aiming||this.crushing)return
-    this.victim=g.carried
-    this.squeezeTime=.001
-    g.dash=g.vortex=0
-    g.sound.play('latch',.82,.72)
+  crush() {
+    const g = this.g
+    if (!g.carried || g.finished || g.smoke || g.throws.aiming || this.crushing) return
+    this.victim = g.carried
+    this.squeezeTime = 0.001
+    g.dash = g.vortex = 0
+    g.sound.play('latch', 0.82, 0.72)
   }
-  private burst(n:Guest,hand:P){
-    const g=this.g,[x,y,z]=hand
-    this.victim=undefined
-    this.squeezeTime=0
+  private burst(n: Guest, hand: P) {
+    const g = this.g,
+      [x, y, z] = hand
+    this.victim = undefined
+    this.squeezeTime = 0
     g.releaseGuest(n)
-    g.splat(n,x,z,sin(g.yaw)*5,cos(g.yaw)*5,17,y,[0,1,0])
-    this.flash=.95
+    g.splat(n, x, z, sin(g.yaw) * 5, cos(g.yaw) * 5, 17, y, [0, 1, 0])
+    this.flash = 0.95
     this.crushed++
     this.record('crush')
-    let h=0
-    for(const other of g.guests) {
-      if(other.mode!=='free'&&other.mode!=='ragdoll')continue
-      const dx=other.x-x,dz=other.z-z,d=Math.hypot(dx,dz)
-      if(d>3.7||!g.town.sight({x,z},other,y,.48))continue
-      const k=(9-1.6*d)/Math.max(.15,d)
-      g.ragdolls.knock(other,dx*k,3.8,dz*k)
+    let h = 0
+    for (const other of g.guests) {
+      if (other.mode !== 'free' && other.mode !== 'ragdoll') continue
+      const dx = other.x - x,
+        dz = other.z - z,
+        d = Math.hypot(dx, dz)
+      if (d > 3.7 || !g.town.sight({ x, z }, other, y, 0.48)) continue
+      const k = (9 - 1.6 * d) / Math.max(0.15, d)
+      g.ragdolls.knock(other, dx * k, 3.8, dz * k)
       h++
     }
-    const value=140+h*35
-    g.points+=value
-    g.say('Blutfaust' + (h?' · '+h+' umgeworfen':'')+'  +'+value,1.15)
-    g.sound.play('impact',.75,.47)
+    const value = 140 + h * 35
+    g.points += value
+    g.say('Blutfaust' + (h ? ' · ' + h + ' umgeworfen' : '') + '  +' + value, 1.15)
+    g.sound.play('impact', 0.75, 0.47)
   }
-  cast(){
-    const g=this.g
-    if(g.finished||g.smoke||this.crushing||g.throws.aiming||this.blast.t<1.2)return
-    if(this.rage<maxRage)return g.say('Blutmond · Noch '+(maxRage-this.rage)+' Treffer',.85)
-    this.rage=0
-    this.blast={x:g.player.x,z:g.player.z,y:g.player.y,t:0,hits:0}
-    g.sound.play('vortex',.93,.66)
-    this.flash=.77
+  cast() {
+    const g = this.g
+    if (g.finished || g.smoke || this.crushing || g.throws.aiming || this.blast.t < 1.2) return
+    if (this.rage < maxRage) return g.say('Blutmond · Noch ' + (maxRage - this.rage) + ' Treffer', 0.85)
+    this.rage = 0
+    this.blast = { x: g.player.x, z: g.player.z, y: g.player.y, t: 0, hits: 0 }
+    g.sound.play('vortex', 0.93, 0.66)
+    this.flash = 0.77
   }
-  private moon(dt:number){
-    const s=this.blast,g=this.g
-    const last=s.t
-    s.t+=dt
-    const r=6.1*clamp((s.t-.17)/.62),fade=clamp((1.22-s.t)*2.65)
-    const angle=s.t*1.52
-    if(last<.79){
-      for(const n of g.guests){
-        if(n.mode!=='free'&&n.mode!=='ragdoll')continue
-        const d=Math.hypot(n.x-s.x,n.z-s.z)
-        if(d>r||d<6.1*clamp((last-.17)/.62) || !g.town.sight(s,n,s.y+.75,n.lift+.53))continue
-        const k=4/Math.max(.1,d)
-        g.splat(n,n.x,n.z,(n.x-s.x)*k,(n.z-s.z)*k,16,n.lift+.44)
+  private moon(dt: number) {
+    const s = this.blast,
+      g = this.g
+    const last = s.t
+    s.t += dt
+    const r = 6.1 * clamp((s.t - 0.17) / 0.62),
+      fade = clamp((1.22 - s.t) * 2.65)
+    const angle = s.t * 1.52
+    if (last < 0.79) {
+      for (const n of g.guests) {
+        if (n.mode !== 'free' && n.mode !== 'ragdoll') continue
+        const d = Math.hypot(n.x - s.x, n.z - s.z)
+        if (d > r || d < 6.1 * clamp((last - 0.17) / 0.62) || !g.town.sight(s, n, s.y + 0.75, n.lift + 0.53))
+          continue
+        const k = 4 / Math.max(0.1, d)
+        g.splat(n, n.x, n.z, (n.x - s.x) * k, (n.z - s.z) * k, 16, n.lift + 0.44)
         s.hits++
         this.moonKills++
         this.record('moon')
-        g.points+=120
+        g.points += 120
       }
     }
-    if(last<.79&&s.t>=.79){
-      g.say(s.hits?'Blutmond · '+s.hits+' Treffer  +'+s.hits*120:'Blutmond · Kein Treffer',1.22)
-      g.sound.play('wave',1,.84)
+    if (last < 0.79 && s.t >= 0.79) {
+      g.say(s.hits ? 'Blutmond · ' + s.hits + ' Treffer  +' + s.hits * 120 : 'Blutmond · Kein Treffer', 1.22)
+      g.sound.play('wave', 1, 0.84)
     }
-    const w=6.25*clamp(.3+s.t*2.7),a=cos(angle)*w,b=sin(angle)*w
-    g.fx.quad(s.x,s.y+.044,s.z,[a,0,b],[-b,0,a],crimson,fade,13,s.t)
-    if(r>0)g.fx.quad(s.x,s.y+.11,s.z,[r*1.2,0,0],[0,0,r*1.2],[1,.31,.06],fade,8,r)
-    for(let i=0;i<32;i++){
-      const direction=tau*i/32+angle*.12,h=.14+(.47+.4*sin(17*i+11*s.t))*fade
-      g.fx.quad(s.x+cos(direction)*r,s.y+h*.53,s.z+sin(direction)*r,[.12*cos(g.yaw),0,-.12*sin(g.yaw)],[0,h,0],crimson,.8*fade,5)
-    }
-  }
-  update(dt:number,hand:P){
-    const g=this.g
-    this.flash=Math.max(0,this.flash-2.7*dt)
-    if(g.smoke)return
-    if(this.victim){
-      const n=this.victim
-      this.squeezeTime+=dt
-      const k=this.squeeze**2*.7
-      const p=n.mesh.position
-      p.set(p.x+(hand[0]-p.x)*k,p.y+(hand[1]-p.y)*k,p.z+(hand[2]-p.z)*k)
-      n.mesh.scaling.setAll(n.size*(1-k))
-      g.fx.quad(...hand,[.44*cos(g.yaw),0,-.44*sin(g.yaw)],[0,.44,0],crimson,this.squeeze,5)
-      if(this.squeeze>=1)this.burst(n,hand)
-    }
-    if(this.blast.t<1.22)this.moon(dt)
-    if(this.pulse>0)this.pulse-=dt
-    else this.left-=dt
-    if(this.left<=0||this.pulse<0||(this.pulse===0&&this.progress>=contracts[this.index].goal)){
-      this.index=(this.index+1)%contracts.length
-      this.progress=this.pulse=0
-      this.left=35
+    const w = 6.25 * clamp(0.3 + s.t * 2.7),
+      a = cos(angle) * w,
+      b = sin(angle) * w
+    g.fx.quad(s.x, s.y + 0.044, s.z, [a, 0, b], [-b, 0, a], crimson, fade, 13, s.t)
+    if (r > 0) g.fx.quad(s.x, s.y + 0.11, s.z, [r * 1.2, 0, 0], [0, 0, r * 1.2], [1, 0.31, 0.06], fade, 8, r)
+    for (let i = 0; i < 32; i++) {
+      const direction = (tau * i) / 32 + angle * 0.12,
+        h = 0.14 + (0.47 + 0.4 * sin(17 * i + 11 * s.t)) * fade
+      g.fx.quad(
+        s.x + cos(direction) * r,
+        s.y + h * 0.53,
+        s.z + sin(direction) * r,
+        [0.12 * cos(g.yaw), 0, -0.12 * sin(g.yaw)],
+        [0, h, 0],
+        crimson,
+        0.8 * fade,
+        5,
+      )
     }
   }
-  ui(){
-    const c=contracts[this.index],ready=this.rage>=maxRage
-    const label=(id:string,v:string)=>{const el=document.getElementById(id)!;if(el.textContent!==v)el.textContent=v}
-    label('contractName', this.pulse>0?'Auftrag erfüllt!':c.label)
-    label('contractBonus','+'+c.bonus)
-    label('contractTime',this.pulse>0?'✓':Math.ceil(this.left)+' s')
-    label('contractProgress',c.goal===1||this.pulse>0?'':this.progress+'/'+c.goal)
-    label('moonCharge',ready?'Bereit':this.rage+'/'+maxRage)
-    document.getElementById('moon')!.classList.toggle('charged',ready)
-    document.getElementById('contract')!.classList.toggle('done',this.pulse>0)
+  update(dt: number, hand: P) {
+    const g = this.g
+    this.flash = Math.max(0, this.flash - 2.7 * dt)
+    if (g.smoke) return
+    if (this.victim) {
+      const n = this.victim
+      this.squeezeTime += dt
+      const k = this.squeeze ** 2 * 0.7
+      const p = n.mesh.position
+      p.set(p.x + (hand[0] - p.x) * k, p.y + (hand[1] - p.y) * k, p.z + (hand[2] - p.z) * k)
+      n.mesh.scaling.setAll(n.size * (1 - k))
+      g.fx.quad(...hand, [0.44 * cos(g.yaw), 0, -0.44 * sin(g.yaw)], [0, 0.44, 0], crimson, this.squeeze, 5)
+      if (this.squeeze >= 1) this.burst(n, hand)
+    }
+    if (this.blast.t < 1.22) this.moon(dt)
+    if (this.pulse > 0) this.pulse -= dt
+    else this.left -= dt
+    if (this.left <= 0 || this.pulse < 0 || (this.pulse === 0 && this.progress >= contracts[this.index].goal)) {
+      this.index = (this.index + 1) % contracts.length
+      this.progress = this.pulse = 0
+      this.left = 35
+    }
+  }
+  ui() {
+    const c = contracts[this.index],
+      ready = this.rage >= maxRage
+    const label = (id: string, v: string) => {
+      const el = document.getElementById(id)!
+      if (el.textContent !== v) el.textContent = v
+    }
+    label('contractName', this.pulse > 0 ? 'Auftrag erfüllt!' : c.label)
+    label('contractBonus', '+' + c.bonus)
+    label('contractTime', this.pulse > 0 ? '✓' : Math.ceil(this.left) + ' s')
+    label('contractProgress', c.goal === 1 || this.pulse > 0 ? '' : this.progress + '/' + c.goal)
+    label('moonCharge', ready ? 'Bereit' : this.rage + '/' + maxRage)
+    document.getElementById('moon')!.classList.toggle('charged', ready)
+    document.getElementById('contract')!.classList.toggle('done', this.pulse > 0)
   }
 }
