@@ -10,12 +10,15 @@ export class Grip {
   weight = 0
   private start: P = [0, 0, 0]
   private elapsed = 0
+  private pull = false
   private palm = new V()
   clear() {
     this.weight = this.target.w = this.elapsed = 0
+    this.pull = false
   }
-  begin(n: Guest) {
+  begin(n: Guest, pull = false) {
     this.elapsed = 0
+    this.pull = pull
     this.start = [n.x, n.mesh.position.y + 0.88 * n.size, n.z]
   }
   prepare(g: Game, dt: number) {
@@ -67,7 +70,8 @@ export class Grip {
       V.TransformCoordinatesFromFloatsToRef(0.026, 0.013, 0.149, glove.computeWorldMatrix(true), palm)
       palm.y = Math.max(p.y + 0.57, palm.y)
     }
-    const t = smooth(this.elapsed / 0.272)
+    const t = smooth(this.elapsed / (this.pull ? 0.39 : 0.272))
+    if (this.pull && t < 1) g.reign.art.smokeGrip([palm.x, palm.y, palm.z], this.start, t)
     palm.x = this.start[0] + (palm.x - this.start[0]) * t
     palm.y = this.start[1] + (palm.y - this.start[1]) * t
     palm.z = this.start[2] + (palm.z - this.start[2]) * t

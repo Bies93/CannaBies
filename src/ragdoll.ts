@@ -273,6 +273,7 @@ export class Ragdolls {
       [vx, vy, vz] = h.velocity
     g.splat(a.n, x, z, vx, vz, Math.hypot(vx, vy, vz), y, h.normal)
     g.throws.splats++
+    g.reign.impact(x, z)
     const points = h.surface ? 150 : 100
     g.points += points
     g.say((h.surface ? 'Volltreffer!' : 'Bodenklatscher!') + '  +' + points, 0.89)
@@ -334,7 +335,6 @@ export class Ragdolls {
       return
     }
     const g = this.g
-    this.world.syncLook(g)
     this.debt += dt
     const count = Math.floor(this.debt / step)
     if (count) this.world.movePlayer(g.player, count * step)

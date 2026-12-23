@@ -13,16 +13,7 @@ const source = (file: string) =>
 // If a format or API fails, surfaceTexture uses the standard image loader.
 export async function prepareSurfaces() {
   if (typeof createImageBitmap !== 'function') return
-  const files = [
-    'dusk.webp',
-    'grey.webp',
-    'moon.webp',
-    'district.webp',
-    'grain.jpg',
-    'stone.webp',
-    'stone-n.jpg',
-    'faces.webp',
-  ]
+  const files = ['dusk.webp', 'district.webp', 'grain.jpg', 'stone.webp', 'stone-n.jpg', 'faces.webp']
   await Promise.all(
     files.map(async (name) => {
       try {
@@ -59,17 +50,13 @@ export function surfaceTexture(scene: Scene, file: string) {
   }
   return tex
 }
-export const skyNames = ['dusk', 'grey', 'moon']
 export function bindSky(m: ShaderMaterial, scene: Scene) {
-  for (const name of skyNames) {
-    const tex = surfaceTexture(scene, name + '.webp')
-    tex.wrapV = Texture.CLAMP_ADDRESSMODE
-    tex.anisotropicFilteringLevel = 2
-    m.setTexture(name, tex)
-  }
+  const tex = surfaceTexture(scene, 'dusk.webp')
+  tex.wrapV = Texture.CLAMP_ADDRESSMODE
+  tex.anisotropicFilteringLevel = 2
+  m.setTexture('dusk', tex)
 }
 export function bindDistrict(m: ShaderMaterial, scene: Scene, mode: string) {
-  if (mode === 'TOWN') bindSky(m, scene)
   if (mode !== 'TOWN' && mode !== 'FLOOR') return
   m.setTexture('district', surfaceTexture(scene, 'district.webp'))
   m.setTexture('grain', surfaceTexture(scene, 'grain.jpg'))
@@ -82,28 +69,11 @@ export function bindDistrict(m: ShaderMaterial, scene: Scene, mode: string) {
 // A fixed equator, with the sun behind the palms to the west. Fold the upper
 // half of the source Equirectangular image over the hemisphere at the waterline.
 export const airGLSL = `
-uniform sampler2D dusk,grey,moon;
-vec3 atmosphere(vec3 r,float night,float overcast){
+uniform sampler2D dusk;
+vec3 atmosphere(vec3 r){
  float z=clamp(r.y,0.,.99999);
  float elevation=asin(z)*.63661977;
  float azimuth=atan(r.x,r.z)*.15915494;
- if(night>.5){
-   vec3 cloud=texture2D(moon,vec2(azimuth+.507,1.-elevation)).rgb;
-   float luma=dot(cloud,vec3(.27,.58,.15));
-   vec3 moonlight=vec3(.105,.157,.266)*luma*cloud;
-   moonlight+=vec3(.066,.095,.165)*(max(.0,.82-z));
-   moonlight+=vec3(.224,.144,.13)*exp(-z*10.);
-   moonlight+=smoothstep(.802,1.,luma)*vec3(.043,.079,.123);
-   return moonlight;
- }
- if(overcast>.5){
-  vec3 c=texture2D(grey,vec2(azimuth+.477,1.-pow(elevation,.57))).rgb;
-  c=(c-.72)*1.419+.757;
-  c+=vec3(.033,.011,.036);
-  vec3 shade=mix(vec3(.77,.759,.771),vec3(.47,.523,.64),smoothstep(.0,.78,z));
-  c=mix(c*vec3(1.,.997,1.016),shade,.257);
-  return mix(vec3(.803,.789,.806),c,smoothstep(.01,.17,z));
- }
  float v=1.-pow(elevation,.538);
  vec3 c=texture2D(dusk,vec2(azimuth+.807,v)).rgb;
  vec3 sky=mix(vec3(.946,.692,.665),vec3(.321,.506,.819),smoothstep(.03,.286,z));

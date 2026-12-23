@@ -1,6 +1,6 @@
 import { clamp } from './geo'
 
-const songs = ['beach', 'night', 'rush']
+const songs = ['beach', 'night', 'rush', 'crown']
 const samples = [
   'pop',
   'latch',
@@ -78,7 +78,7 @@ export class Sound {
     await Promise.all(
       samples.map(async (n) => {
         try {
-          const src = data?.[n] || './audio/' + n + '.wav'
+          const src = data?.[n] || './audio/' + n + (n === 'crown' ? '.mp3' : '.wav')
           const response = await fetch(src)
           if (!response.ok) throw Error('Ton fehlt: ' + n)
           const b = await ctx.decodeAudioData(await response.arrayBuffer())
@@ -116,7 +116,37 @@ export class Sound {
   private mix() {
     if (!this.ctx) return
     for (const [name, node] of this.tracks)
-      node.gain.setTargetAtTime(name === this.song ? 1 : 0, this.ctx.currentTime, 0.21)
+      node.gain.setTargetAtTime(
+        name === this.song ? (name === 'crown' ? 0.86 : 1) : 0,
+        this.ctx.currentTime,
+        0.21,
+      )
+  }
+  cue(kind: 'rise' | 'spirit' | 'eclipse' | 'cut' | 'briar') {
+    // Reuse the game's Foley and impact layers on the player's effects bus.
+    switch (kind) {
+      case 'cut':
+        this.play('dash', 0.54, 0.79)
+        this.foley('ember', 0.86)
+        break
+      case 'briar':
+        this.play('dash', 0.41, 1.42)
+        this.play('wood2', 0.54, 0.52)
+        this.foley('paper', 1.31)
+        break
+      case 'rise':
+        this.play('combo', 0.79, 0.78)
+        this.play('wave', 0.52, 1.24)
+        break
+      case 'spirit':
+        this.play('wave', 0.59, 1.4)
+        this.play('vortex', 0.53, 1.37)
+        break
+      case 'eclipse':
+        this.play('impact', 0.63, 0.37)
+        this.foley('ember', 1.14)
+        break
+    }
   }
   update() {
     const ctx = this.ctx

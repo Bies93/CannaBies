@@ -28,8 +28,6 @@ export class RagWorld {
   private playerAdded = false
   private tether?: Jolt.Constraint
   private fixtures: Jolt.Body[] = []
-  private sharedCount = 0
-  private look = ''
   onSurface = (_guest: number, _tag: number, _point: P, _normal: P, _velocity: P) => {}
   isProjectile = (_guest: number) => false
   constructor(
@@ -108,10 +106,13 @@ export class RagWorld {
     this.listener.OnContactAdded = (a, b, m) => contact(a, b, m, false)
     this.listener.OnContactPersisted = (a, b, m) => contact(a, b, m, true)
     this.system.SetContactListener(this.listener)
-    this.fixture(0, -0.25, 0, 24, 0.25, 24, 0, 1)
-    for (const sign of [-1, 1]) this.fixture(sign * (bounds.x + 0.2), 9, 0, 0.2, 10, 24)
-    this.fixture(0, 9, bounds.z0 - 0.2, 24, 10, 0.2)
-    this.fixture(0, 9, bounds.z1 + 0.2, 24, 10, 0.2)
+    const midZ = (bounds.z0 + bounds.z1) * 0.5
+    const halfDepth = (bounds.z1 - bounds.z0) * 0.5 + 1,
+      halfWidth = bounds.x + 1
+    this.fixture(0, -0.25, midZ, halfWidth, 0.25, halfDepth, 0, 1)
+    for (const sign of [-1, 1]) this.fixture(sign * (bounds.x + 0.2), 9, midZ, 0.2, 10, halfDepth)
+    this.fixture(0, 9, bounds.z0 - 0.2, halfWidth, 10, 0.2)
+    this.fixture(0, 9, bounds.z1 + 0.2, halfWidth, 10, 0.2)
     for (const o of g.town.objects)
       if (o.h > 0 && o.kind !== 'bong') this.fixture(o.x, o.h / 2, o.z, o.w, o.h / 2, o.d, o.r)
     // The pathfinding obstacle spans the entire pedestal. Thrown limbs
@@ -122,19 +123,12 @@ export class RagWorld {
     this.fixtures.push(bulb)
     this.fixture(0, 3.55, 3, 0, 1.125, 0, 0.511)
     this.fixture(0, 4.728, 3, 0, 0.095, 0, 0.605)
-    this.sharedCount = this.fixtures.length
-    this.syncLook(g)
+    this.installBowlAndRoofs(g)
     this.hook = this.makeBody(new J.SphereShape(0.022), 0, 0, 0, ANCHOR)
     this.player = this.makeBody(new J.CapsuleShape(0.67, 0.258), 0, 0, 0, PLAYER, 3)
     g.scene.onDisposeObservable.add(() => this.dispose())
   }
-  syncLook(g: Game) {
-    if (g.world.look === this.look) return
-    this.look = g.world.look
-    for (const body of this.fixtures.splice(this.sharedCount)) {
-      this.api.RemoveBody(body.GetID())
-      this.api.DestroyBody(body.GetID())
-    }
+  private installBowlAndRoofs(g: Game) {
     for (const o of g.town.roofs) this.fixture(o.x, o.h + 0.055, o.z, o.w, 0.055, o.d, o.r)
     const [x, y, z] = bowlLip,
       [u, v, w] = bowlAxis

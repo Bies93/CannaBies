@@ -1,3 +1,4 @@
+import { arena, beacon, pump } from './layout'
 import type { Game } from './game'
 import { bounds, type Town } from './physics'
 import { sin, cos, pi, tau } from './geo'
@@ -10,7 +11,7 @@ const aqua = '#1a7785',
 // The scenery layer is built once, then rotated and panned beneath the live
 // symbols. Muted city blocks and water past the dashed edge are out of play.
 const backdrops = new WeakMap<Town, HTMLCanvasElement>()
-const extent = 42
+const extent = Math.ceil(Math.max(bounds.x, -bounds.z0, bounds.z1)) + 22
 function chart(town: Town) {
   const existing = backdrops.get(town)
   if (existing) return existing
@@ -44,10 +45,10 @@ function chart(town: Town) {
       rect('#514262', a + 4.57, b + 3.26, 1.93, 2.73)
     }
   rect('#64526e', -x, z0, 2 * x, z1 - z0)
-  for (const a of [-13, 5.4]) {
-    rect('#403453', a, z0, 7.6, 30)
-    for (let b = -16.9; b < 11; b += 2.62) rect('#927987', a + 3.72, b, 0.19, 1.27)
-    for (let b = 0; b < 5; b++) rect('#927c8c', a + 0.36 + b * 1.48, 2.34, 0.83, 1.35)
+  for (const a of [-13, 9.745]) {
+    rect('#403453', a, z0, 3.37, 12.722 - z0)
+    for (let b = z0; b < 11; b += 2.62) rect('#927987', a + 1.68, b, 0.19, 1.27)
+    for (let b = 0; b < 5; b++) rect('#927c8c', a + 0.1 + b * 0.68, 2.34, 0.38, 1.35)
   }
   rect('#936b6c', -x, 12, 2 * x, z1 - 12)
   rect('#b08776', -x, 18.42, 2 * x, z1 - 18.42)
@@ -60,6 +61,11 @@ function chart(town: Town) {
       rect('#56abb0', a, b, 2.23, 0.18)
       rect('#40a2a3', a + 1.31, b + 0.54, 0.89, 0.16)
     }
+  dot('#e1ae6e', arena.x, arena.z, arena.radius)
+  dot('#642f3a', arena.x, arena.z, arena.radius - 0.33)
+  dot('#a6754e', arena.x, arena.z, arena.radius - 1.24)
+  dot('#422338', arena.x, arena.z, arena.radius - 1.57)
+  for (const tower of [beacon, pump]) dot(tower === pump ? '#56abb0' : '#ee9263', tower.x, tower.z, 2.42)
   for (const o of town.objects) {
     if (o.kind === 'palm') {
       dot('#68b38c', o.x, o.z, 0.53)
@@ -123,12 +129,23 @@ export function radar(game: Game, canvas: HTMLCanvasElement) {
   c.drawImage(chart(game.town), -extent, -extent, 2 * extent, 2 * extent)
   if (game.wave > 0) {
     c.beginPath()
-    c.arc(0, 3, game.waveRadius, 0, tau)
+    c.arc(game.waveOrigin.x, game.waveOrigin.z, game.waveRadius, 0, tau)
     c.lineWidth = 0.25
     c.strokeStyle = '#ffea89b8'
     c.stroke()
   }
   // The actual interaction radius and facing cone make the radar actionable.
+  const homeX = p.x * 0.73,
+    homeZ = p.z * 0.73
+  const toBowl = Math.hypot(homeX, 3 - homeZ)
+  if (toBowl > 18) {
+    const m = 18 / toBowl,
+      u = homeX * (1 - m),
+      v = homeZ + (3 - homeZ) * m
+    dot(u, v, 1.96, '#2c1631')
+    dot(u, v, 1.51, game.carried ? green : yellow)
+    dot(u, v, 0.63, cream)
+  }
   dot(0, 3, 3.92, game.carried ? '#eada4144' : '#ffc8352d')
   dot(0, 3, 1.66, game.carried ? green : yellow)
   dot(0, 3, 0.89, '#29223a')
@@ -183,4 +200,131 @@ export function radar(game: Game, canvas: HTMLCanvasElement) {
   c.stroke()
   c.fill()
   c.restore()
+}
+
+// Pause-only overview. It reuses the radar's obstacle raster and the current
+// simulation state. No additional scene, cameras or render loops.
+export function harbourGuide(g: Game) {
+  const panel = document.getElementById('harbourMap')!
+  const canvas = panel.querySelector('canvas')!,
+    c = canvas.getContext('2d')!
+  const pins = Array.from(panel.querySelectorAll<HTMLButtonElement>('.mapPin'))
+  const status = document.getElementById('placeDetail')!
+  const player = g.player
+  const w = bounds.x * 2 + 8,
+    top = bounds.z1 + 6,
+    h = top - bounds.z0 + 2
+  // The players' targets on the chart are the same free or fallen guests
+  // they can pick up. Counts reflect the paused scene, not spawn totals.
+  const available = g.guests.filter((n) => n.mode === 'free' || n.mode === 'ragdoll')
+  const nearby = (place: { x: number; z: number }) => {
+    const count = available.filter((n) => (n.x - place.x) ** 2 + (n.z - place.z) ** 2 <= 64).length
+    return (count === 0 ? 'Keine Gäste' : count === 1 ? '1 Gast' : count + ' Gäste') + ' im Umkreis von 8 m.'
+  }
+  const spots = [
+    {
+      x: 0,
+      z: 3,
+      radius: 3.92,
+      info: 'Kopf zu ' + 25 * g.bowl.count + ' % gefüllt. Jeder Gast füllt ein Viertel.',
+    },
+    { ...arena, radius: 8, info: 'Südmarkt · ' + nearby(arena) },
+    { ...beacon, radius: 8, info: 'Westkai · ' + nearby(beacon) },
+    { ...pump, radius: 8, info: 'Osthafen · ' + nearby(pump) },
+  ]
+  const range = (x: number, z: number) => Math.hypot(x - player.x, z - player.z)
+  const distances = spots.map((s) => range(s.x, s.z))
+  const draw = (selected: number) => {
+    const target = spots[selected]
+    const entry = pins[selected].textContent + ' · ' + Math.round(distances[selected]) + ' m'
+    status.replaceChildren()
+    const title = document.createElement('b')
+    title.textContent = entry
+    status.append(title, document.createTextNode(target.info))
+    pins.forEach((b, i) => b.setAttribute('aria-pressed', String(i === selected)))
+    c.save()
+    c.scale(canvas.width / w, -canvas.height / h)
+    c.translate(w * 0.5, -top)
+    c.drawImage(chart(g.town), -extent, -extent, 2 * extent, 2 * extent)
+    const shade = c.createRadialGradient(0, -6, 9, 0, -6, 45)
+    shade.addColorStop(0, '#1b0e2333')
+    shade.addColorStop(1, '#0c0a2099')
+    c.fillStyle = shade
+    c.fillRect(-w * 0.5, top - h, w, h)
+    c.beginPath()
+    for (let i = -35; i <= 35; i += 5) {
+      c.moveTo(i, top)
+      c.lineTo(i, top - h)
+      c.moveTo(-w * 0.5, i)
+      c.lineTo(w * 0.5, i)
+    }
+    c.lineWidth = 0.066
+    c.strokeStyle = '#ffddb538'
+    c.stroke()
+    function mark(x: number, z: number, r: number, col: string, width: number, stroke: string) {
+      c.beginPath()
+      c.arc(x, z, r, 0, tau)
+      c.fillStyle = col
+      c.fill()
+      c.strokeStyle = stroke
+      c.lineWidth = width
+      c.stroke()
+    }
+    for (const n of available) mark(n.x, n.z, 0.39, cream, 0.147, '#3b1c2499')
+    for (const [i, s] of spots.entries()) {
+      const color = selected === i ? '#ffe297' : i === 2 ? '#ffbf6a' : i === 3 ? '#7ce4ea' : '#ffc476'
+      if (i === selected || i === 0)
+        mark(
+          s.x,
+          s.z,
+          s.radius,
+          selected === i ? '#ffc02e27' : '#ffb93208',
+          selected === i ? 0.271 : 0.14,
+          color,
+        )
+      mark(s.x, s.z, 1.12, '#201220', 0.197, color)
+      mark(s.x, s.z, 0.52, color, 0.08, '#fff9cf')
+    }
+    c.save()
+    c.translate(player.x, player.z)
+    c.rotate(-g.yaw)
+    const cone = c.createLinearGradient(0, 0, 0, 11)
+    cone.addColorStop(0, '#d7ff59b3')
+    cone.addColorStop(1, '#d7ff5900')
+    c.fillStyle = cone
+    c.beginPath()
+    c.moveTo(0, 0)
+    c.lineTo(-8.2, 11)
+    c.lineTo(8.2, 11)
+    c.fill()
+    c.beginPath()
+    c.moveTo(0, 2.4)
+    c.lineTo(-1.69, -1.69)
+    c.lineTo(0, -0.96)
+    c.lineTo(1.69, -1.69)
+    c.closePath()
+    c.lineWidth = 0.77
+    c.lineJoin = 'round'
+    c.strokeStyle = '#1b1229'
+    c.fillStyle = green
+    c.stroke()
+    c.fill()
+    c.restore()
+    c.restore()
+    c.textAlign = 'center'
+    c.fillStyle = '#ffefd5'
+    c.font = 'italic 900 29px "Barlow Condensed"'
+    c.fillText('▲  N', canvas.width / 2, 46)
+    canvas.setAttribute('aria-label', 'Hafenplan. ' + entry + ' von deiner Position.')
+  }
+  pins.forEach((pin, i) => {
+    const { x, z } = spots[i]
+    pin.style.left = (0.5 + x / w) * 100 + '%'
+    const below = Math.abs(x - player.x) < 12 && player.z - z > 0.35 && player.z - z < 10
+    pin.style.top = ((top - z + (below ? 3.5 : -3.5)) / h) * 100 + '%'
+    pin.dataset.below = String(below)
+    pin.setAttribute('aria-label', pin.textContent + ' · ' + Math.round(distances[i]) + ' Meter')
+    pin.onclick = () => draw(i)
+  })
+  draw(distances.indexOf(Math.min(...distances)))
 }

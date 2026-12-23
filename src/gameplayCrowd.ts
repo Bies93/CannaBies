@@ -1,6 +1,7 @@
+import { arena, bounds, rendezvous, pump } from './layout'
 import { cadence, GuestStride } from './guestStride'
 import { actor, tourist } from './actors'
-import { clamp, cos, sin, pi, tau } from './geo'
+import { clamp, cos, sin, pi, tau, Vector4 } from './geo'
 import { dist, turn, wrap, type Point, type Town } from './physics'
 import type { Game } from './game'
 import { stage } from './ritual'
@@ -9,6 +10,7 @@ export type Personality = 'vip' | 'runner' | 'tourist' | 'nervous'
 export type Guest = ReturnType<typeof actor> &
   Pick<ReturnType<typeof tourist>, 'nearStart' | 'middleCount'> &
   Point & {
+    dissolve: Vector4
     feet: GuestStride
     id: number
     personality: Personality
@@ -109,6 +111,42 @@ const seedPositions = [
   [-6.91, -4.471],
   [3.265, 4.981],
   [-1.382, 6.41],
+  // Inland ring and market. The open centre remains free of scenery.
+  [-0.91, -21.24],
+  [3.1, -21.17],
+  [2.5, -25.5],
+  [-2.8, -24.4],
+  [5.3, -26.91],
+  [-1.28, -28.63],
+  [1.73, -32.1],
+  [-13.4, -28.3],
+  [11.28, -20.3],
+  [-13.68, -17.21],
+  [13.46, -30.89],
+  [-6.34, -19.58],
+  // East and west quays, behind the original row of stores.
+  [-26.1, 10.48],
+  [-24.61, 4.1],
+  [-27.3, -5.34],
+  [-22.4, -9.41],
+  [-17.85, -6.14],
+  [24.12, 12.64],
+  [25.4, 1.63],
+  [26.7, -8.63],
+  [21.5, -11.82],
+  [19.17, -6.19],
+  [-21.2, -23.7],
+  [-26.22, -29.3],
+  [-28.77, -16.44],
+  [-19.64, -30.61],
+  [27.46, -25.62],
+  [19.64, -22.72],
+  [22.08, -30.11],
+  [28.68, -16.51],
+  [-18.16, 19.84],
+  [18.54, 19.61],
+  [-6.55, 20.44],
+  [8.46, 19.65],
 ]
 
 const startYaw: Record<number, number> = {
@@ -141,18 +179,21 @@ const stageBoundary = -7.38
 
 // One shared geodesic distance field lets frightened guests choose streets around
 // walls without a pathfinding search per guest, then local steering handles crowds.
-const size = 67,
-  half = (size - 1) / 2,
-  step = 0.62
+const step = 0.62,
+  half = Math.ceil(Math.max(bounds.x, -bounds.z0, bounds.z1) / step) + 1,
+  size = half * 2 + 1
 const offsets = [1, -1, size, -size, 1 + size, 1 - size, size - 1, -1 - size]
 const node = (x: number, z: number) => Math.round(x / step) + half + (Math.round(z / step) + half) * size
 class EscapeFlow {
-  open = new Uint8Array(size * size)
+  open: Uint8Array
   field = new Int16Array(size * size)
-  queue = new Uint16Array(size * size)
+  queue: Uint16Array
   tick = 0
   last = -1
-  constructor(town: Town) {
+  constructor(town: Town, existing?: EscapeFlow) {
+    this.open = existing?.open ?? new Uint8Array(size * size)
+    this.queue = existing?.queue ?? new Uint16Array(size * size)
+    if (existing) return
     for (let i = 1; i < size - 1; i++)
       for (let j = 1; j < size - 1; j++) {
         const x = (i - half) * step,
@@ -182,7 +223,7 @@ class EscapeFlow {
       }
     }
   }
-  desired(p: Point, angle: number, last: number) {
+  desired(p: Point, angle: number, last: number, direction = 1) {
     const c = node(p.x, p.z)
     let best = -1e8,
       goal = angle
@@ -192,7 +233,7 @@ class EscapeFlow {
       const x = ((b % size) - half) * step - p.x,
         z = (Math.floor(b / size) - half) * step - p.z
       const a = Math.atan2(x, z)
-      const score = this.field[b] + 1.19 * cos(a - angle) + 0.72 * cos(a - last)
+      const score = direction * this.field[b] + 1.19 * cos(a - angle) + 0.72 * cos(a - last)
       if (score > best) {
         best = score
         goal = a
@@ -202,16 +243,42 @@ class EscapeFlow {
   }
 }
 
+// Some residents return to their own neighbourhood after a scare. Without
+// this, trajectories between random points converge on the centre and the
+// outer streets become deserted. These are waypoints, never movement bounds.
+const districts = [
+  rendezvous,
+  { x: pump.x - 0.51, z: pump.z - 3.68 },
+  arena,
+  { x: -21.38, z: -20.71 },
+  { x: 21.38, z: -20.71 },
+]
+const homeDistrict = seedPositions.map(([x, z]) => {
+  if (z < -16.3) return Math.abs(x) < 14.15 ? 2 : x < 0 ? 3 : 4
+  if (Math.abs(x) > 17.36) return x < 0 ? 0 : 1
+  return -1
+})
+
 export class Crowd {
   guests: Guest[] = []
   nav: EscapeFlow
+  private routes: EscapeFlow[]
   constructor(private game: Game) {
     this.nav = new EscapeFlow(game.town)
+    // One static reverse route per district. All routes share walkability
+    // and a temporary queue with the dynamic escape field.
+    this.routes = districts.map((place) => {
+      const flow = new EscapeFlow(game.town, this.nav)
+      flow.refresh(place, 0)
+      return flow
+    })
     for (let i = 0; i < seedPositions.length; i++) {
       const figure = tourist(i),
         person = actor(game.scene, figure, game.world.shade)
       const feet = new GuestStride()
       const skin = new Array<number>(33 * 4).fill(0)
+      const dissolve = new Vector4(0, 0, 0, 0)
+      person.mat.setVector4('dissolve', dissolve)
       person.mat.setArray4('doll', skin)
       person.mat.setVector4('leftLeg', feet.left.angles)
       person.mat.setVector4('rightLeg', feet.right.angles)
@@ -221,6 +288,7 @@ export class Crowd {
       const style = personality[i % 10]
       this.guests.push({
         ...person,
+        dissolve,
         skin,
         feet,
         nearStart: figure.nearStart,
@@ -276,12 +344,20 @@ export class Crowd {
       rand = g.rng,
       p = g.player
     let x = 0,
-      z = 0
+      z = 0,
+      placement = false
     for (let tries = 0; tries < 160; tries++) {
       if (start && !tries) [x, z] = seedPositions[n.id]
-      else {
-        x = rand() * 29 - 14.5
-        z = rand() * 34 - 15.9
+      else if (!start && tries < 42) {
+        // Replenish the district being played in, outside the camera view.
+        const yaw = g.yaw + pi + 2.42 * (rand() - 0.5)
+        const r = 10.6 + rand() * 8.4
+        x = p.x + sin(yaw) * r
+        z = p.z + cos(yaw) * r
+      } else {
+        const [u, v] = seedPositions[Math.floor(rand() * seedPositions.length)]
+        x = u + rand() * 6.4 - 3.2
+        z = v + rand() * 6.4 - 3.2
       }
       if (
         !g.town.clear(x, z, 0.516) ||
@@ -290,13 +366,19 @@ export class Crowd {
         continue
       const dx = x - p.x,
         dz = z - p.z
-      if (start) {
-        if ((!tries && (n.id <= 2 || n.id === 18 || n.id === 22)) || Math.hypot(dx, dz) > 3.78) break
-      } else if (Math.hypot(dx, dz) > 10.5 && (tries > 65 || dx * sin(g.yaw) + dz * cos(g.yaw) < -1.6)) break
+      placement = start
+        ? (!tries && (n.id <= 2 || n.id === 18 || n.id === 22)) || Math.hypot(dx, dz) > 3.78
+        : Math.hypot(dx, dz) > 10.5 && (tries > 65 || dx * sin(g.yaw) + dz * cos(g.yaw) < -1.6)
+      if (placement) break
+    }
+    if (!placement) {
+      n.respawn = 0.32
+      return
     }
     n.x = x
     n.z = z
     n.mode = 'free'
+    n.dissolve.w = 0
     n.step = n.id === 2 ? 2.45 : n.id * 2.15
     n.stride = n.aim = n.angle = start ? (startYaw[n.id] ?? rand() * tau) : rand() * tau
     n.speed =
@@ -372,12 +454,17 @@ export class Crowd {
     }
     n.scan -= dt
     if (n.scan <= 0) {
-      const noise = g.dash ? 0.9 : g.run * 0.46
+      const noise = g.reign.castPose * 0.96 + g.run * 0.46 + 0.15 * g.reign.tier
       const trigger = distance[n.personality] + noise + (g.difficulty - 1) * 0.84
       n.alert =
         !g.smoke &&
         d < trigger &&
-        (g.run > 0.15 || (d < 2.1 && g.time > 0.47) || n.fear > 0.22 || g.vortex > 0 || g.grab > 0.08) &&
+        (g.run > 0.15 ||
+          (d < 2.1 + g.reign.tier * 0.12 && g.time > 0.47) ||
+          n.fear > 0.22 ||
+          !!g.reign.field ||
+          g.reign.castPose > 0.08 ||
+          g.grab > 0.08) &&
         town.sight(n, p, 1, p.y + 1.24)
       n.scan = 0.065 + g.rng() * 0.058
     }
@@ -400,6 +487,9 @@ export class Crowd {
     const g = this.game,
       p = g.player
     const anxious = n.fear > 0
+    const district = homeDistrict[n.id],
+      home = districts[district]
+    const homeDistance = home ? Math.hypot(n.x - home.x, n.z - home.z) : 0
     let pushX = 0,
       pushZ = 0
     // Predict near misses. Neighbours who have just screamed spread a brief
@@ -435,7 +525,8 @@ export class Crowd {
       const ahead = 0.21 + g.difficulty * 0.071
       const tx = g.smoke && !g.roll.active ? stage.x : p.x + p.vx * ahead,
         tz = g.smoke && !g.roll.active ? stage.z : p.z + p.vz * ahead
-      let away = n.scatter > 0 ? Math.atan2(n.x, n.z - 3) : Math.atan2(n.x - tx, n.z - tz)
+      let away =
+        n.scatter > 0 ? Math.atan2(n.x - g.waveOrigin.x, n.z - g.waveOrigin.z) : Math.atan2(n.x - tx, n.z - tz)
       const clever = n.personality === 'runner' || n.personality === 'vip'
       if (n.scatter <= 0 && clever && d < 3.62 && n.dodge <= 0 && n.stun <= 0 && g.difficulty > 0) {
         n.dodge = 1.27 + g.rng() * 0.6
@@ -446,11 +537,30 @@ export class Crowd {
       const route = this.nav.desired(n, away, n.angle)
       const obstruction = !g.town.clear(n.x + 1.47 * sin(away), n.z + 1.47 * cos(away), 0.255)
       n.aim = turn(away, route, obstruction ? 0.78 : clever ? 0.33 : 0.21)
+    } else if (home && homeDistance > 7.3 + 1.85 * (n.id % 3) && n.escape <= 0) {
+      const bearing = Math.atan2(home.x - n.x, home.z - n.z)
+      n.aim = this.routes[district].desired(n, bearing, n.angle, -2.36)
+      n.wander = 0.34
+      n.cruise = n.personality === 'runner' ? 2.34 : 1.55
     } else if (n.wander <= 0 || n.escape > 0) {
       n.wander = 1.7 + g.rng() * 3.77
       if (n.escape > 0) n.aim += pi + 0.33 * sin(n.step)
       else {
-        const target = seedPositions[Math.floor(g.rng() * seedPositions.length)]
+        // Most visitors walk between nearby points. Runners also take
+        // cross-town routes, keeping the open avenues busy even when the player is still.
+        let target = seedPositions[Math.floor(g.rng() * seedPositions.length)]
+        if (home) {
+          const bearing = g.rng() * tau,
+            radius = 1.6 + g.rng() * 6.17
+          target = [home.x + sin(bearing) * radius, home.z + cos(bearing) * radius]
+        } else if (n.personality !== 'runner' && g.rng() < 0.78) {
+          for (let k = 0; k < 6; k++) {
+            const [x, z] = target
+            const d = (x - n.x) ** 2 + (z - n.z) ** 2
+            if (d > 4 && d < 15 ** 2) break
+            target = seedPositions[Math.floor(g.rng() * seedPositions.length)]
+          }
+        }
         n.aim = Math.atan2(target[0] - n.x, target[1] - n.z)
         const jogging = g.time < 4.2 || n.personality === 'runner' || g.rng() > 0.39
         n.cruise = jogging ? 1.24 + g.rng() * 0.91 : 0.42 + g.rng() * 0.29
@@ -459,7 +569,7 @@ export class Crowd {
     }
     const a = Math.atan2(sin(n.aim) + pushX, cos(n.aim) + pushZ)
     n.stride = g.town.steer(n, a, n.angle, p, anxious)
-    n.delay = (anxious ? 0.078 : 0.199) + g.rng() * 0.082
+    n.delay = (anxious ? 0.078 : d > 22 ? 0.38 : 0.199) + g.rng() * 0.082
   }
   private move(n: Guest, dt: number, menu: boolean) {
     const g = this.game,
@@ -492,15 +602,22 @@ export class Crowd {
     let fx = sin(n.angle) * speed,
       fz = cos(n.angle) * speed,
       response = 1 - Math.exp(-dt * (n.fear > 0 ? 11 : 6.6))
-    const pull = g.vortex > 0 && d <= 6.45 && g.town.sight(p, n, 1.32 + p.y, 0.79)
-    n.magnet = clamp(n.magnet + (pull ? dt * 4.85 : -dt * 3.09))
-    if (pull) {
-      const spiral = Math.atan2(p.x - n.x, p.z - n.z) + 0.37 * clamp(d / 3.3)
-      speed = 5.28 + Math.min(7.5, d * 1.35)
+    const field = g.reign.field
+    const trapped =
+      field &&
+      !menu &&
+      field.age < field.delay &&
+      dist(field, n) < field.radius &&
+      g.town.sight(field, n, 0.89, n.lift + 0.51)
+    n.magnet = clamp(n.magnet + (trapped && !field.leaf ? dt * 4.85 : -dt * 3.09))
+    if (trapped) {
+      const r = dist(field, n)
+      const spiral = Math.atan2(field.x - n.x, field.z - n.z) + 0.68
+      const speed = field.leaf ? 0 : Math.min(7.5, r * 4.9)
       fx = sin(spiral) * speed
       fz = cos(spiral) * speed
-      response = 1 - Math.exp(-dt * 12.7)
-      n.fear = 1.2
+      response = 1 - Math.exp(-dt * 21)
+      n.fear = 1.98
       n.stun = 0
     }
     if (n.stun > 0) {
@@ -538,7 +655,7 @@ export class Crowd {
     n.glance += (glance * alert + 0.134 * sin(g.clock * 1.87 + n.id) - n.glance) * (1 - Math.exp(-dt * 7.61))
     n.mesh.rotation.y = turn(
       n.mesh.rotation.y,
-      pull ? n.angle + g.clock * 6 : n.angle,
+      trapped && !field.leaf ? n.angle + g.clock * 6 : n.angle,
       1 - Math.exp(-dt * (panic ? 13 : 7)),
     )
     n.bump = Math.max(0, n.bump - dt)
@@ -601,6 +718,12 @@ export class Crowd {
         (n.respawn -= dt) <= 0
       )
         this.spawn(n)
+      if (n.mode === 'splashed' && n.dissolve.w && n.mesh.isEnabled()) {
+        // Freeze the last animation pose while its material flakes off.
+        n.dissolve.w += dt * 2.03
+        n.mesh.position.y += dt * (0.32 + n.dissolve.w * 0.71)
+        if (n.dissolve.w >= 1) n.mesh.setEnabled(false)
+      }
       if (n.mode !== 'free') continue
       if (!menu || n.z >= stageBoundary) this.move(n, dt, menu)
     }
@@ -639,9 +762,10 @@ export class Crowd {
       (topple * 0.44 + 0.23 * sin((pi * n.bump) / 0.266)) * n.sidestep
     n.mesh.position.set(n.x, 0.0007 + n.lift + topple * 0.045, n.z)
     n.mesh.scaling.setAll(n.size)
+    if (d > 30 && !menu) return
     g.fx.shadow(n.x, n.z, n.size, n.lift)
     n.feet.update(n.pose, n.motion.x, n.rig)
-    if (n.lift < 0.105 && topple < 0.34) {
+    if (d < 17 && n.lift < 0.105 && topple < 0.34) {
       const yaw = n.mesh.rotation.y
       for (const side of [-1, 1]) {
         const shoe = side < 0 ? n.feet.left : n.feet.right

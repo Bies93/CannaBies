@@ -34,7 +34,7 @@ export const modes = {
   free: {
     name: 'Freies Spiel',
     rule: 'Ohne Zeitlimit',
-    goal: 'Wirf oder rauch Gäste, solange du willst. Zum Aufhören wähle <b>Esc → Runde beenden</b>.',
+    goal: '<b>Du bist der Endboss.</b> Die Gäste fliehen vor dir. Greif sie mit <b>E</b> und rauch sie mit <b>F</b>.',
   },
 } satisfies Record<RunMode, { name: string; rule: string; goal: string }>
 const n = (x: number) => x.toLocaleString('de-DE')
@@ -49,6 +49,10 @@ const medals = [
   ['Blitzrunde', `${target} Gäste in unter 45 s`],
   ['Goldrausch', '4.200 Punkte in der Punktejagd'],
   ['Chaos pur', `${target} Gäste auf Wild rauchen`],
+  ['Qualmfrei', '12 Gäste ohne einen Zug besiegen'],
+  ['Brandstifter', '10 Gäste mit Magie besiegen'],
+  ['Endboss', 'Machtstufe V erreichen'],
+  ['Doppelt hält besser', 'Beide Rauchkräfte gleichzeitig aktivieren'],
 ]
 const value = (id: string, v: string) => {
   if ($(id).textContent !== v) $(id).textContent = v
@@ -99,7 +103,9 @@ export class Arcade {
   constructor(private g: Game) {}
   reset() {
     this.lastScore = this.time = this.cool = this.pending = this.chain = -1
+    $('hud').dataset.mode = this.g.mode
     $('outOf').hidden = this.g.mode !== 'classic'
+    value('scoreLabel', this.g.mode === 'classic' ? 'Geraucht' : 'Besiegt')
     this.skill()
     this.refresh()
   }
@@ -110,12 +116,12 @@ export class Arcade {
     value(
       'moveHint',
       g.leaf
-        ? 'Du erzeugst einen Wirbel, der Gäste in der Nähe zu dir zieht.'
-        : 'Du sprintest nach vorn und stößt Gäste auf deinem Weg um.',
+        ? 'Fessle Gäste vor dir und lass die Dornen zuschnappen.'
+        : 'Öffne einen Feuerschlund, der Gäste einsaugt und ausbricht.',
     )
-    $('menuSkillIcon').setAttribute('href', g.leaf ? '#i-vortex' : '#i-flame')
+    $('menuSkillIcon').setAttribute('href', g.leaf ? '#i-thorns' : '#i-flame')
     $('ability').style.setProperty('--skill', g.leaf ? 'var(--lime)' : '#ffb436')
-    $('skillIcon').setAttribute('href', g.leaf ? '#i-vortex' : '#i-flame')
+    $('skillIcon').setAttribute('href', g.leaf ? '#i-thorns' : '#i-flame')
     value('skill', g.abilityName)
   }
   refresh() {
@@ -133,7 +139,7 @@ export class Arcade {
     if (this.lastScore !== g.points) {
       value('points', n(g.points))
       $('points').parentElement!.hidden = !g.points && g.mode === 'classic'
-      if (this.lastScore >= 0)
+      if (this.lastScore >= 0 && !g.minimal)
         $('points').parentElement!.animate([{ scale: '1.2', color: 'white' }, { scale: '1' }], {
           duration: 420,
         })
@@ -149,9 +155,9 @@ export class Arcade {
       $('combo').hidden = g.combo < 2
       value('chain', g.combo + 'er-Kombo · ×' + String(g.multiplier).replace('.', ','))
     }
-    if (this.chain > 1) $('chainBar').style.transform = 'scaleX(' + g.comboLeft / g.comboMax + ')'
+    if (this.chain > 1 && !g.minimal) $('chainBar').style.transform = 'scaleX(' + g.comboLeft / g.comboMax + ')'
     const badge = $('bounty')
-    badge.hidden = g.mode === 'classic' || (!g.bountyTarget && !g.bountyCarried)
+    badge.hidden = g.mode !== 'rush' || (!g.bountyTarget && !g.bountyCarried)
     if (!badge.hidden) {
       badge.classList.toggle('secured', g.bountyCarried)
       badge.classList.toggle('urgent', !g.bountyCarried && g.bountyLeft < 4)
@@ -162,12 +168,14 @@ export class Arcade {
       const bar = $('bountyTrack').firstElementChild as HTMLElement
       bar.style.transform = 'scaleX(' + (g.bountyCarried ? 1 : g.bountyLeft / 18) + ')'
     }
-    if (this.cool !== g.cooldown) {
-      this.cool = g.cooldown
-      value('cool', g.cooldown ? String(Math.ceil(g.cooldown)) : '')
-      $('skillIcon').parentElement!.style.display = g.cooldown ? 'none' : ''
-      $('ability').style.setProperty('--progress', 100 * (1 - g.cooldown / g.cooldownMax) + '%')
-      value('ready', g.cooldown ? 'Lädt …' : 'Bereit')
+    if (g.minimal) return
+    const left = g.skillWait
+    if (this.cool !== left) {
+      this.cool = left
+      value('cool', left ? String(Math.ceil(left)) : '')
+      $('skillIcon').parentElement!.style.display = left ? 'none' : ''
+      $('ability').style.setProperty('--progress', 100 * (1 - left / g.cooldownMax) + '%')
+      value('ready', left ? 'Lädt …' : 'Bereit')
     }
   }
   finish() {
@@ -186,6 +194,10 @@ export class Arcade {
       fast && g.time < 45,
       g.mode === 'rush' && g.points >= 4200,
       fast && g.difficulty === 2,
+      g.reign.clean,
+      g.reign.spellKills >= 10,
+      g.reign.tier === 4,
+      g.reign.combined,
     ]
     const earned: string[] = []
     bonus.forEach((v, i) => {
@@ -208,12 +220,15 @@ export class Arcade {
         : 'Noch kein Rekord'
     value('result', (fast ? clock(g.time) + ' · ' : '') + result)
     const stats = [
+      ['Machtstufe · ' + g.reign.title, g.reign.tier + 1],
+      ['Direkt erledigt', g.reign.slain],
       [fast ? 'Geraucht' : 'Geraucht in ' + fmt(g.time), g.count],
       ['Bongköpfe geraucht', (g.count - g.roll.joints) / 4],
       ['VIPs', g.gold],
       ['Beste Kombo', g.bestCombo],
       ['Ball- und Kegeltreffer', g.propHits],
     ]
+    if (g.reign.spellKills) stats.push(['Mit Magie besiegt', g.reign.spellKills])
     if (g.bowl.count) stats.push(['Im Kopf verblieben', g.bowl.count])
     if (g.roll.joints) stats.push(['Joints gedreht', g.roll.joints])
     if (g.throws.thrown)
@@ -227,7 +242,7 @@ export class Arcade {
     if (g.havoc.crushed) stats.push(['Blutfaust', g.havoc.crushed])
     if (g.havoc.moonKills) stats.push(['Blutmond', g.havoc.moonKills])
     if (g.havoc.completed) stats.push(['Aufträge erfüllt', g.havoc.completed])
-    if (g.mode !== 'classic') stats.push(['Kopfgelder', g.bounties])
+    if (g.mode === 'rush') stats.push(['Kopfgelder', g.bounties])
     $('breakdown').innerHTML = stats
       .map(([a, b]) => '<div><span>' + a + '</span><b>' + b + '</b></div>')
       .join('')

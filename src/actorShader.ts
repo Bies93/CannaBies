@@ -186,8 +186,8 @@ export const actorSurface = `
  vec3 reflected=reflect(-v,n);
  float edge=pow(max(0.,1.-abs(dot(n,v))),3.);
  // Broad warm light scattered through exposed cloth and fine hair, with a
- // softer skylight response in the palm shadows and on overcast afternoons.
- float wrapLight=(.31+.69*mask)*(.46+.54*key)*(1.-night)*(1.-.56*day);
+ // softer skylight response in the palm shadows at dusk.
+ float wrapLight=(.31+.69*mask)*(.46+.54*key);
  lit+=sunTint*wrapLight*(.187*edge+.128*max(0.,n.y)+.103*col);
  float sharp=pow(max(0.,dot(reflected,sun)),41.)*mask;
  float soft=pow(max(0.,dot(reflected,sun)),9.)*mask;
@@ -202,9 +202,9 @@ export const actorSurface = `
       float nose=smoothstep(.053,.074,rest.z)*(1.-smoothstep(.012,.036,abs(rest.y-1.026)));
       float cheeks=exp(-abs(rest.y-1.027)*81.)*smoothstep(.009,.026,abs(rest.x))*smoothstep(.032,.049,rest.z);
       float wrap=.34+.66*skyView;
-      float bounceLight=(.31+.69*mask)*(1.-night*.75);
+      float bounceLight=(.31+.69*mask);
       lit+=col*vec3(.161,.117,.086)*(1.-key);
-      lit+=vec3(.029,.006,.003)*cheeks*(1.-night*.65);
+      lit+=vec3(.029,.006,.003)*cheeks;
       lit+=vec3(1.,.844,.761)*bounceLight*(.035*soft+.023*sharp+.027*nose*wrap);
       lit*=1.+(hash21(floor(rest.xy*4275.+rest.z*17.))-.5)*.032*fine;
       lit*=.864+.136*smoothstep(.961,1.005,rest.y+rest.z*.246);
@@ -242,7 +242,7 @@ export const actorSurface = `
    }else if(region>.5){
      float kneecap=exp(-abs(h-.322)*55.)*smoothstep(.012,.036,rest.z);
      float crease=exp(-abs(h-.318)*74.)*(1.-smoothstep(-.032,-.006,rest.z));
-     lit+=vec3(.017,-.008,-.012)*kneecap*(1.-night);
+     lit+=vec3(.017,-.008,-.012)*kneecap;
      lit*=1.-.153*crease;
    }
  }else if(part<1.5){

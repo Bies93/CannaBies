@@ -24,6 +24,8 @@ export const material = {
   ash: 17,
   lining: 18,
   suede: 19,
+  seal: 20,
+  garnet: 21,
 } as const
 
 export const joint = {

@@ -1,7 +1,6 @@
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess'
 import { Effect } from '@babylonjs/core/Materials/effect'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
-import { light } from './lighting'
 import type { Game } from './game'
 const head = `
 precision highp float;
@@ -12,7 +11,6 @@ uniform vec2 pixel;
 Effect.ShadersStore.beachBrightPixelShader =
   head +
   `
-uniform float night;
 
 // Reconstruct view-space positions from the depth attachment already rendered
 // for MSAA. The shorter one-sided derivative at a silhouette belongs to the
@@ -60,7 +58,7 @@ void main(){
  c+=texture2D(textureSampler,vUV+vec2(pixel.x,-pixel.y)).rgb+texture2D(textureSampler,vUV-vec2(pixel.x,-pixel.y)).rgb;
  c*=.25;
  float y=max(max(c.r,c.b),c.g)*.62+dot(c,vec3(.2126,.7152,.0722))*.38;
- gl_FragColor=vec4(c*smoothstep(.725-night*.19,1.,y),ambientContact(vUV));
+ gl_FragColor=vec4(c*smoothstep(.725,1.,y),ambientContact(vUV));
 }`
 Effect.ShadersStore.beachBlurPixelShader =
   head +
@@ -77,13 +75,10 @@ Effect.ShadersStore.beachColorPixelShader =
   head +
   `
 uniform sampler2D beauty,contact;
-uniform float strength,blood;
-uniform vec4 grade;
-uniform float time;
+uniform float strength;
 void main(){
  vec2 uv=vUV-.5;
  float radial=dot(uv,uv);
- float dash=grade.z,vortex=grade.w;
  vec3 c=texture2D(beauty,vUV).rgb;
  // A restrained mid-frequency boost makes roughness and cloth fibres legible
  // after multisampling and upscaling. Clamp along luminous silhouette edges.
@@ -95,33 +90,21 @@ void main(){
  float gain=.54/(1.+13.*dot(contrast,contrast));
  c+=clamp(contrast*gain,-.043,.044);
  vec3 bloom=texture2D(textureSampler,vUV).rgb;
- if(dash+vortex>.01){
-  vec2 stretch=uv*dash+vec2(-uv.y,uv.x)*vortex*.83;
-  c=mix(c,(texture2D(beauty,vUV-stretch*.042).rgb+texture2D(beauty,vUV-stretch*.083).rgb+texture2D(beauty,vUV-stretch*.011).rgb)*.333,clamp(radial*1.55,0.,.61));
-  float angle=atan(uv.y,uv.x);
-  float ray=max(0.,cos(angle*61.+sin(angle*117.+time*.53)*4.+vortex*time*6.));
-  c+=(dash*vec3(1.,.361,.07)+vortex*vec3(.45,1.,.066))*smoothstep(.035,.49,radial)*(.34+.37*pow(ray,8.));
- }
  vec2 stepAO=pixel*.78;
  float shade=texture2D(contact,vUV).a*.39;
  shade+=(texture2D(contact,vUV+stepAO).a+texture2D(contact,vUV-stepAO).a+
          texture2D(contact,vUV+vec2(stepAO.x,-stepAO.y)).a+texture2D(contact,vUV+vec2(-stepAO.x,stepAO.y)).a)*.1525;
  c*=1.-(1.-shade)*strength*vec3(.959,1.,1.04);
- vec3 halos=bloom*vec3(1.0,.925,1.04)*(.086+.315*grade.x-.036*grade.y);
+ vec3 halos=bloom*vec3(1.0,.925,1.04)*.092;
  c+=halos*(1.-c*.89);
  vec3 grad=vec3(.085,.075,.096)*max(0.,.21-dot(c,vec3(.21,.72,.07)));
  c+=grad;
  c=mix(c,c*c*(3.-2.*c),.102);
- c*=mix(vec3(1.019,1.003,.986),vec3(1.,1.,1.),grade.x);
+ c*=vec3(1.019,1.003,.986);
  float luma=dot(c,vec3(.2126,.7152,.0722));
  vec3 tint=mix(vec3(-.013,.003,.022),vec3(.022,.008,-.013),smoothstep(.14,.81,luma));
- c+=tint*(1.-grade.x*.7)*(.34+.66*sin(luma*3.14159));
+ c+=tint*(.34+.66*sin(luma*3.14159));
  c*=1.-smoothstep(.125,.56,radial)*.141;
- if(blood>.001){
-   float edge=smoothstep(.04,.43,radial);
-   c=mix(c,c*vec3(.55,.12,.19)+vec3(.44,.004,.018),edge*blood*.78);
-   c+=vec3(.08,-.03,-.025)*blood;
- }
  gl_FragColor=vec4(c,1.);
 }`
 export class Finish {
@@ -141,7 +124,7 @@ export class Finish {
       const p = new PostProcess(
         name,
         name,
-        ['pixel', 'night', 'grade', 'time', 'strength', 'lens', 'blood'],
+        ['pixel', 'strength', 'lens'],
         name === 'beachColor' ? ['beauty', 'contact'] : name === 'beachBright' ? ['cameraDepth'] : [],
         size,
         cam,
@@ -172,7 +155,6 @@ export class Finish {
       )
       if (attachment) e._bindTexture('cameraDepth', attachment)
       else e.setTextureFromPostProcess('cameraDepth', bright)
-      e.setFloat('night', light.x)
       e.setFloat2('pixel', 1.22 / bright.width, 1.22 / bright.height)
     }
     const x = add('beachBlur', 0.5)
@@ -181,20 +163,10 @@ export class Finish {
     y.onApply = (e) => e.setFloat2('pixel', 0, 1 / y.height)
     const final = add('beachColor', 0.38)
     final.onApply = (e) => {
-      const scale = g.motionScale ?? 1
       e.setTextureFromPostProcess('beauty', bright)
       e.setTextureFromPostProcess('contact', x)
       e.setFloat('strength', this.strength)
       e.setFloat2('pixel', 1 / x.width, 1 / x.height)
-      e.setFloat4(
-        'grade',
-        light.x,
-        light.y,
-        Math.min(1, (g.dash || 0) * 6) * scale,
-        Math.min(1, (g.vortex || 0) * 2.6) * scale,
-      )
-      e.setFloat('time', g.clock)
-      e.setFloat('blood', g.havoc.flash * scale)
     }
   }
 }

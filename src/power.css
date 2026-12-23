@@ -1,0 +1,648 @@
+/* Brass edging and cut gemstones connect the HUD with the armour in the plaza. */
+#hud {
+  --magic: #ffb149;
+  --engraved: linear-gradient(116deg, #311e29f5, #18141ffa 65%, #26172bed);
+}
+#hud.leafMagic {
+  --magic: #a4fa8c;
+}
+#rank {
+  --crest: #ffd781;
+  border-radius: 0.86em;
+  padding: 0.58em 0.76em 0.48em;
+  background: var(--engraved);
+  border: 1px solid #ffc06d75;
+  box-shadow:
+    inset 0 0 0.17em #ffa1512b,
+    0 0.15em 0.38em #12091588;
+}
+.rankName {
+  display: flex;
+  align-items: center;
+  gap: 0.64em;
+  font: 700 1em var(--face);
+}
+.rankName > div {
+  flex: 1;
+}
+#rankCrest {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin: 0.16em;
+  height: 1.55em;
+  width: 1.55em;
+  font-family: Georgia, serif;
+  color: var(--crest);
+  isolation: isolate;
+}
+#rankCrest::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: rotate(45deg);
+  background: linear-gradient(120deg, #784336, #441320);
+  border: 1px solid var(--crest);
+  box-shadow:
+    inset 0 0 0 0.09em #39181f,
+    0 0 0.48em #f67d3e56;
+  z-index: -1;
+}
+#rankName {
+  display: block;
+  min-width: 6.44em;
+  color: var(--crest);
+}
+#rankNext {
+  font: 700 0.79em var(--face);
+  color: #e7d4be;
+}
+#rankPath {
+  background: #ffe5bd38;
+  height: 0.29em;
+  border-radius: 1em;
+  overflow: hidden;
+  margin-top: 0.32em;
+}
+#rankFill,
+#cast i {
+  background: linear-gradient(90deg, #fa7632, var(--magic));
+  display: block;
+  height: 100%;
+  transform-origin: left;
+}
+#rankFill {
+  transition: transform 0.28s;
+}
+.leafMagic #rankFill {
+  background: linear-gradient(90deg, #289570, var(--magic));
+}
+#hud .objective {
+  padding: 0.379em 0.09em 0;
+  box-shadow: none;
+  background: none;
+  gap: 0.22em;
+}
+#rank #score {
+  font-size: 1.32em;
+}
+#rank #outOf {
+  font-size: 1.02em;
+}
+#rank small#scoreLabel {
+  font-size: 0.91em;
+  margin: 0 0.2em 0 0.09em;
+}
+#relicName {
+  font: 700 0.807em var(--face);
+  margin-left: auto;
+  color: #dfc5aa;
+}
+.awake #relicName {
+  color: var(--gold);
+}
+#cast {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  gap: 0.54em;
+  bottom: 9.94em;
+  left: calc(var(--edge) * 1.14);
+  background: var(--engraved);
+  border-radius: 0.71em;
+  padding: 0.55em 0.78em 0.66em;
+  box-shadow:
+    inset 0 0 0 1px #ffcd8d59,
+    0 0.13em 0.25em #1d0c20aa;
+  font: 700 0.88em var(--face);
+  overflow: hidden;
+}
+#cast i {
+  position: absolute;
+  height: 0.22em;
+  background: var(--magic);
+  bottom: 0;
+  left: 0;
+  right: 0;
+}
+#cast span {
+  font-size: 0.95em;
+  color: var(--magic);
+  min-width: 3em;
+  font-variant-numeric: tabular-nums;
+}
+#cast kbd {
+  background: var(--magic);
+}
+#buffs {
+  position: absolute;
+  bottom: calc(1.05em + 10em);
+  right: var(--edge);
+  text-align: right;
+  font-size: 0.95em;
+}
+#buffs > div {
+  display: block;
+  width: max-content;
+  margin: 0.34em 0 0 auto;
+  font-size: 0.89em;
+  padding: 0.38em 0.7em;
+  border: 1px solid;
+  border-radius: 0.61em;
+  box-shadow: 0 0.15em 0.37em #12071799;
+}
+#buffs b {
+  margin-left: 0.44em;
+  color: white;
+  font-variant-numeric: tabular-nums;
+}
+#smokeGrip {
+  color: #81ffd1;
+  background: #0d352ce8;
+}
+#royalDraw {
+  color: #ffde84;
+  background: #382513e8;
+}
+#proclamation {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+}
+#proclamation {
+  top: 16.5%;
+  width: max-content;
+  max-width: 47vw;
+  padding: 0.55em 2.71em 0.66em;
+  background: linear-gradient(90deg, transparent, #1a0d16df 12%, #180d16ed 88%, transparent);
+  color: #ffdf9a;
+  text-shadow: 0 0.12em 0.22em #120514;
+  line-height: 1.21;
+  animation: enter 0.216s ease-out;
+}
+#proclamation::before,
+#proclamation::after {
+  content: '';
+  position: absolute;
+  left: 8%;
+  width: 84%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #e3a757, #fff7bc, #e3a757, transparent);
+}
+#proclamation::before {
+  top: 0;
+}
+#proclamation::after {
+  bottom: 0;
+}
+#proclamation strong {
+  display: block;
+  font: italic 900 1.62em/1.14 var(--poster);
+  letter-spacing: 0.028em;
+  text-transform: uppercase;
+}
+#proclamation span {
+  font: 700 0.94em var(--face);
+  color: #fff3dc;
+}
+#hud.announcing #feedback,
+#hud.ritual :is(#buffs, #cast) {
+  display: none;
+}
+#relics {
+  margin: 0 0 0.87em;
+  text-align: left;
+}
+#relicTitle {
+  font: 700 0.98em var(--face);
+  color: var(--gold);
+}
+#relicChoices button {
+  text-align: left;
+  display: flex;
+  justify-content: flex-start;
+  gap: 0.68em;
+  width: 100%;
+  margin-top: 0.34em;
+  padding: 0.37em 0.51em;
+  background: #181320b8;
+  border: 1px solid #bd9f703b;
+  border-radius: 0.54em;
+  font: 700 0.87em/1.23 var(--face);
+}
+#relicChoices button b {
+  color: #ffd27c;
+  margin-right: 0.37em;
+}
+#relicChoices button[aria-pressed='true'] {
+  border-color: #e9b760;
+  background: #493023;
+}
+#relicChoices button:disabled {
+  opacity: 0.59;
+  cursor: default;
+}
+@media (max-aspect-ratio: 3/2) {
+  #hud .stats,
+  #hud .totals {
+    font-size: 0.89em;
+  }
+  #hud #proclamation {
+    top: 24%;
+  }
+  #hud .tips {
+    font-size: 0.69em;
+  }
+  #hud .tips span:nth-child(2) {
+    display: none;
+  }
+}
+@media (max-height: 520px) {
+  #hud {
+    font-size: clamp(9px, 2.4vh, 12px);
+  }
+  #hud .stats,
+  #hud .totals {
+    font-size: 0.87em;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  #hud .stats,
+  #hud .totals {
+    font-size: 0.8em;
+  }
+  #hud .tips {
+    display: none;
+  }
+  #hud #marker {
+    top: 7.1em;
+  }
+  #hud #cast,
+  #hud #moon {
+    font-size: 0.8em;
+  }
+}
+
+/* Only the help key stays on screen in free play. Transient controls
+   follow the held guest, the aiming arc and smoke powers. */
+#helpKey {
+  position: absolute;
+  bottom: var(--edge);
+  left: var(--edge);
+  display: flex;
+  align-items: center;
+  gap: 0.52em;
+  color: #fff3dc;
+  text-shadow: 0 2px 3px #0e0810;
+  font: 700 1em var(--face);
+  background: linear-gradient(100deg, #18131dd6, #1b141fa3);
+  padding: 0.42em 0.82em 0.42em 0.5em;
+  border: 1px solid #fff4d136;
+  border-radius: 0.59em;
+}
+#helpKey kbd {
+  background: #fff0d3;
+  color: #241d29;
+  text-shadow: none;
+  font-size: 0.94em;
+  border-radius: 0.28em;
+  box-shadow: 0 0.12em 0 #af9374;
+}
+#hud:not(.minimal) #helpKey {
+  left: auto;
+  right: 1.55em;
+  bottom: 10.4em;
+  font-size: 0.81em;
+}
+#hud:not(.minimal):has(#buffs > div:not([hidden])) #helpKey {
+  display: none;
+}
+#hud.minimal
+  :is(
+    #marker,
+    #combo,
+    #ability,
+    #map,
+    #moon,
+    #buffs,
+    #cast,
+    #proclamation,
+    #cargo,
+    #meter,
+    .tips,
+    #relicName,
+    .rankName
+  ),
+#hud.minimal.ritual #helpKey,
+#hud.minimal:not([data-mode='classic']) #rank,
+#hud.minimal:not([data-mode='rush']) .points,
+#hud.minimal[data-mode='free'] .time,
+#hud.minimal #feedback:not(.essential) {
+  display: none !important;
+}
+#hud.minimal #rank {
+  padding: 0.37em 0.67em;
+}
+#hud.minimal .objective {
+  padding: 0;
+}
+#hud.minimal #prompt,
+#hud.minimal :is(#feedback, #actions) {
+  font: 700 0.95em var(--face);
+  color: #fff4db;
+  background: #170f19b8;
+  box-shadow: inset 0 0 0 1px #fff3da35;
+  padding: 0.55em 0.92em;
+  border-radius: 0.61em;
+}
+#hud.minimal #feedback {
+  bottom: 4.7em;
+  top: auto;
+}
+#hud.minimal #prompt {
+  bottom: 1.32em;
+}
+#hud.minimal #actions {
+  position: fixed;
+  bottom: 1.32em;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 14em;
+  text-align: center;
+}
+#hud.minimal #cross {
+  width: 0.44em;
+  height: 0.44em;
+}
+#hud.minimal #cross.aim {
+  box-shadow:
+    0 0 0 0.17em #20122966,
+    0 0 0 0.25em #e1fa94;
+}
+#hud.minimal[data-mode='rush'] #contract,
+#hud.minimal[data-mode='rush'] #bounty {
+  font-size: 0.77em;
+}
+#hud.minimal.ritual .totals {
+  display: none;
+}
+#hud.minimal #powerFill {
+  height: 0.24em;
+}
+#hud.minimal #power > div {
+  margin-top: 0.37em;
+}
+#hud.minimal #power.locked {
+  color: var(--lime);
+}
+/* In-game reference */
+[data-state='options'] .panel:has([data-tab='controls']) {
+  width: min(95vw, 55em);
+}
+[data-state='options'] .panel:has([data-tab='guide']) {
+  width: min(94vw, 60em);
+  padding-block: 0.8em;
+}
+#options[data-tab='guide'] #back {
+  margin-top: 0.65em;
+}
+[data-state='options'] .tabs {
+  max-width: 28em;
+  width: 100%;
+  margin-bottom: 0.67em;
+}
+#options .tabs button {
+  flex: 1;
+}
+#options #back {
+  max-width: 17em;
+  margin: 1.1em auto 0;
+}
+#helpContent h2 {
+  margin-bottom: 0.1em;
+}
+.keyGroups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2.1em;
+}
+#options h3 {
+  text-align: left;
+  font-size: 1.02em;
+  letter-spacing: 0.038em;
+  margin: 0.89em 0 0.65em;
+  color: var(--gold);
+}
+#helpContent .keys {
+  font: 700 0.994em/1.14 var(--face);
+  gap: 0.52em 0.73em;
+}
+#helpContent .keys kbd {
+  background: #fff1d9;
+  color: #221520;
+  font: 700 0.9em var(--face);
+}
+#guideContent {
+  text-align: left;
+  line-height: 1.44;
+}
+#guideContent h2 {
+  text-align: center;
+  margin-bottom: 0.3em;
+}
+#guideContent .fieldGuide {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 1.75em;
+  align-items: start;
+}
+#guideTopics details {
+  border-bottom: 1px solid #dfb87636;
+  padding: 0.49em 0.22em;
+}
+#guideTopics summary {
+  cursor: pointer;
+  font: 800 1.08em/1.26 var(--face);
+  color: #fff1d2;
+}
+#guideTopics summary::marker {
+  color: var(--gold);
+}
+#guideTopics summary:hover,
+#guideTopics details[open] summary {
+  color: var(--gold);
+}
+#harbourMap {
+  margin: 0;
+}
+#mapBoard {
+  position: relative;
+  border-radius: 0.9em;
+  border: 1px solid #ffdc9969;
+  box-shadow: 0 0.31em 0.83em #100c184d;
+  overflow: hidden;
+}
+#overview {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+#mapBoard .mapPin {
+  position: absolute;
+  min-height: 0;
+  white-space: nowrap;
+  transform: translate(-50%, -100%);
+  border: 1px solid #e2bc7c99;
+  font: 800 0.89em/1.19 var(--face);
+  background: #1b1125f2;
+  color: #fff1cd;
+  border-radius: 0.49em;
+  padding: 0.312em 0.67em;
+}
+#mapBoard .mapPin:nth-of-type(3) {
+  transform: translate(-20%, -100%);
+}
+#mapBoard .mapPin:nth-of-type(4) {
+  transform: translate(-80%, -100%);
+}
+#mapBoard .mapPin[data-below='true'] {
+  translate: 0 100%;
+}
+#mapBoard .mapPin[aria-pressed='true'],
+#mapBoard .mapPin:hover {
+  background: linear-gradient(#fff0cc, #eebd6c);
+  color: #231225;
+  border-color: #ffeaa4;
+}
+#mapLegend {
+  display: flex;
+  align-items: center;
+  gap: 1.45em;
+  margin: 0.72em 0;
+  font: 700 0.88em/1.12 var(--face);
+}
+#mapLegend i {
+  display: inline-block;
+  vertical-align: 0.05em;
+  width: 0.65em;
+  height: 0.65em;
+  border-radius: 50%;
+  margin-right: 0.46em;
+  background: currentColor;
+}
+#mapLegend span:first-child i {
+  background: var(--lime);
+  clip-path: polygon(50% 0, 100% 100%, 50% 78%, 0 100%);
+  border-radius: 0;
+  width: 0.9em;
+  height: 0.87em;
+}
+#placeDetail {
+  font: 700 0.95em/1.34 var(--face);
+  color: #e3d8d0;
+}
+#placeDetail b {
+  display: block;
+  color: var(--gold);
+  margin-bottom: 0.24em;
+}
+@media (max-width: 760px) {
+  #guideContent .fieldGuide {
+    grid-template-columns: 1fr;
+    gap: 1em;
+  }
+  #harbourMap {
+    max-width: 24em;
+    margin: 0 auto;
+  }
+}
+#guideContent p {
+  margin: 0.44em 0 0.64em;
+  font-size: 0.95em;
+  color: #e3d8d0;
+}
+#guideContent p b {
+  color: #ebf9b9;
+}
+#livePower,
+#runInfo {
+  font: 700 1em/1.4 var(--face);
+  color: #ffe0a6;
+  margin-top: 1.19em;
+  padding: 0.73em;
+  border: 1px solid #ffdf9a29;
+  background: #160e1880;
+  border-radius: 0.65em;
+}
+#runInfo {
+  margin: -0.22em 0 0.74em;
+  font-size: 0.96em;
+}
+#relics {
+  margin-top: 0.82em;
+}
+[data-state='pause'] .panel {
+  width: min(94vw, 29em);
+  padding: 1.2em 1.62em;
+}
+@media (min-width: 730px) and (max-height: 740px) {
+  [data-state='pause'] .panel {
+    width: min(92vw, 40em);
+    padding: 0.96em 1.55em;
+  }
+  [data-state='pause'] #pause {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.56em 0.7em;
+    align-items: center;
+  }
+  #pause :is(#pausedMode, h2, #runInfo, #relics, #resume) {
+    grid-column: 1/-1;
+    margin-block: 0;
+  }
+  .panel #pause > button {
+    margin-top: 0;
+  }
+  #pause h2 {
+    font-size: 1.9em;
+  }
+  #pause #runInfo {
+    padding: 0.36em;
+  }
+  #pause .go {
+    min-height: 2em;
+  }
+}
+@media (max-width: 770px) {
+  .keyGroups {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  #helpContent .keys {
+    font-size: 0.94em;
+  }
+}
+@media (max-width: 550px) {
+  #hud.minimal #helpKey {
+    font-size: 0.85em;
+  }
+  #hud.minimal.carrying #helpKey {
+    display: none;
+  }
+  #hud.minimal #prompt {
+    max-width: 96vw;
+  }
+}
+
+@media (min-width: 771px) and (max-height: 680px) {
+  [data-state='options'] .panel:has([data-tab='controls']) {
+    padding-block: 0.85em;
+  }
+  #options[data-tab='controls'] :is(h3, #back, #livePower) {
+    margin-top: 0.64em;
+  }
+  #options[data-tab='controls'] .keys {
+    row-gap: 0.39em;
+  }
+}

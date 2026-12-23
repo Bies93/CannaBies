@@ -1,16 +1,11 @@
 import type { Game } from './game'
 import { clamp, sin, cos, pi } from './geo'
-import { turn } from './physics'
 
 export const gravity = 16.45
 export const bodyRadius = 0.383
-export const dashSeconds = 0.418
-export const vortexSeconds = 1.15
 export const maxCatch = 2.76
 export const comboWindow = 4
 
-// Ground movement, buffered jumps, and charge contacts share the same solver.
-// A fast dash is substepped so a missed frame can't tunnel through a lamp.
 export class Movement {
   coyote = 0.105
   buffered = 0
@@ -19,11 +14,9 @@ export class Movement {
   get canDive() {
     return !this.grounded && !this.diving && !this.g.throws.aiming && this.g.player.y - this.lastGround > 0.13
   }
-  dashAngle = 0
   jumpPose = 0
   sprint = 0
   private stride = 0
-  private lastPuff = 0
   private recent = 0
   private jumpLock = 0
   private lastGround = 0
@@ -35,11 +28,9 @@ export class Movement {
     this.diving = false
     this.height = 0
     this.buffered =
-      this.dashAngle =
       this.jumpPose =
       this.sprint =
       this.stride =
-      this.lastPuff =
       this.recent =
       this.jumpLock =
       this.lastGround =
@@ -49,7 +40,7 @@ export class Movement {
     if (this.g.finished || this.g.smoke || this.diving) return
     if (this.canDive) {
       this.diving = true
-      this.buffered = this.g.vortex = this.g.dash = 0
+      this.buffered = 0
       this.g.player.vy = -9.8
       this.g.sound.play('dash', 0.52, 0.81)
       return
@@ -75,32 +66,17 @@ export class Movement {
     const g = this.g,
       p = g.player,
       t = g.town
-    const boost = clamp(g.dash / dashSeconds)
     const acceleration = this.grounded ? 17.43 : 7.6
     const alpha = 1 - Math.exp(-dt * acceleration)
-    if (g.dash > 0) {
-      this.dashAngle = turn(this.dashAngle, g.yaw, dt * 1.72)
-      const velocity = 12.8 + 7.61 * sin(pi * boost * 0.84)
-      p.vx = sin(this.dashAngle) * velocity
-      p.vz = cos(this.dashAngle) * velocity
-    } else {
-      p.vx += (desiredX - p.vx) * alpha
-      p.vz += (desiredZ - p.vz) * alpha
-    }
+    p.vx += (desiredX - p.vx) * alpha
+    p.vz += (desiredZ - p.vz) * alpha
     const a = p.x,
       b = p.z
     p.x += p.vx * dt
     p.z += p.vz * dt
-    const impact = t.resolve(p, bodyRadius, p.y, p, boost > 0 ? 0.104 : 0, true, this.height)
-    if (impact > 3.74 && boost > 0) {
-      g.fx.burst(p.x, p.y + 0.83, p.z, 14)
-      g.sound.play('impact', 0.63, 0.88)
-      g.cam.shake = 0.71
-      g.dash = 0
-    }
+    t.resolve(p, bodyRadius, p.y, p, 0, true, this.height)
     const cap = Math.max(0, t.ceiling(p, bodyRadius - 0.0001) - this.height)
     const floor = t.support(p, bodyRadius, p.y)
-    const high = p.y
     this.coyote = Math.max(0, this.coyote - dt)
     this.jumpLock = Math.max(0, this.jumpLock - dt)
     this.buffered = Math.max(0, this.buffered - dt)
@@ -126,16 +102,6 @@ export class Movement {
       p.vy = 0
       if (this.buffered > 0 && this.jumpLock <= 0) this.takeOff()
     } else this.grounded = false
-    if (boost > 0) {
-      g.dash = Math.max(0, g.dash - dt)
-      this.lastPuff -= dt
-      if (this.lastPuff <= 0) {
-        this.lastPuff = 0.034
-        g.fx.smoke(a, high + 0.232, b, 0.248)
-        g.fx.burst(a, high + 0.214, b, 3)
-      }
-      g.sweep(a, b, p.x, p.z)
-    }
     this.stride += Math.hypot(p.x - a, p.z - b)
   }
   move(dt: number) {
@@ -158,13 +124,13 @@ export class Movement {
     const x = k('KeyD') - k('KeyA'),
       z = k('KeyW') - k('KeyS')
     const quick = k('ShiftLeft') || k('ShiftRight')
-    const speed = (quick ? 8.41 : 5.48) * (z < 0 ? 0.85 : 1)
+    const speed = (quick ? 8.41 : 5.48) * (z < 0 ? 0.85 : 1) * g.reign.speed
     const len = Math.hypot(x, z) || 1,
       dir = sin(g.yaw),
       orth = cos(g.yaw)
     const targetX = ((x * orth + z * dir) * speed) / len,
       targetZ = ((z * orth - x * dir) * speed) / len
-    const count = Math.max(1, Math.ceil(dt * (g.dash > 0 ? 144 : 82)))
+    const count = Math.max(1, Math.ceil(dt * 82))
     this.stride = 0
     this.recent -= dt
     for (let i = 0; i < count; i++) this.slide(dt / count, targetX, targetZ)
@@ -187,8 +153,7 @@ export class Movement {
       g.landing < 0.19 &&
       g.run > 0.43 &&
       old !== Math.floor(g.step / pi + 0.5) &&
-      this.recent <= 0 &&
-      g.dash <= 0
+      this.recent <= 0
     ) {
       this.recent = 0.101
       g.sound.play(

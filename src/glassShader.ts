@@ -1,5 +1,5 @@
 // The reflection probe sits in the neck of the bottle. Its static view of the
-// plaza is captured after loading and whenever lighting or detail changes.
+// plaza is captured after loading and on quality changes.
 export const glassLibrary = `
 #if defined(GLASS) || (defined(TOWN) && !defined(REFLECTION_PASS))
  uniform samplerCube seafront;
@@ -39,10 +39,8 @@ export const glassSurface = `
   vec3 glass=seaProbe(ray,1.3);
   vec3 refracted=refract(-v,n,1./mix(1.09,1.36,wet));
   vec3 inside=seaProbe(normalize(refracted+n*(.073+.25*wet)),2.31);
-  vec3 edge=mix(vec3(.093,.185,.127),vec3(.143,.211,.202),day);
-  vec3 shade=mix(vec3(.538,.764,.605),vec3(.586,.719,.713),day);
-  edge=mix(edge,vec3(.052,.18,.192),urbanLook*.91);
-  shade=mix(shade,vec3(.467,.729,.77),urbanLook*.76);
+  vec3 edge=vec3(.093,.185,.127);
+  vec3 shade=vec3(.538,.764,.605);
   vec4 motionLayer=vec4(0.);
   if(captureRange>0.){
     motionLayer=actors(ray,W);
@@ -50,18 +48,16 @@ export const glassSurface = `
     inside=mix(inside,inside*(1.-farSide.a)+farSide.rgb,.55);
   }
   vec3 surfaceColor=mix(inside*shade,glass,.316+flare*.55);
-  surfaceColor+=vec3(.058,.096,.073)*(1.-night*.59);
+  surfaceColor+=vec3(.058,.096,.073);
   // A cool streak of skylight through the clear neck balances the
   // warmer reflection of the plaza at sunset.
-  surfaceColor+=mix(vec3(.049,.161,.069),vec3(.0,.054,.03),day)*(1.-night)*(1.-wet*.891);
+  surfaceColor+=vec3(.049,.161,.069)*(1.-wet*.891);
   float thickness=clamp(.318+.33*(1.-facing)+.32*thick+.148*wet,0.,1.);
-  vec3 lower=mix(vec3(.291,.578,.283),vec3(.183,.466,.389),day);
-  lower=mix(lower,vec3(.124,.426,.399),urbanLook*.83);
-  lower=mix(lower,vec3(.074,.247,.194),night);
+  vec3 lower=vec3(.291,.578,.283);
   float depth=clamp((waterLine-W.y)*1.072,.0,1.);
   vec3 water=lower*mix(1.36,.63,depth)*(.716+.48*inside.g);
   float caustic=valueNoise(cylinder*9.24+clock*.41+sin(W.y*8.+clock));
-  water+=vec3(.14,.125,.061)*pow(caustic,2.)*(1.-night);
+  water+=vec3(.14,.125,.061)*pow(caustic,2.);
   surfaceColor=mix(surfaceColor,water+glass*.174,wet*.776);
   // A true ray intersection with the inside water plane retains the meniscus
   // when the camera travels from street level to the overhead photo position.
@@ -82,17 +78,15 @@ export const glassSurface = `
               .11*smoothstep(.996,.9995,dot(normalize(ray.xz),vec2(.989,-.148)));
   float band=thick*.72+flare*(.823-.151*thick);
   surfaceColor=mix(surfaceColor,edge,clamp(band,0.,1.)*.769);
-  surfaceColor*=1.-thick*urbanLook*.207;
   float lip=thick*pow(max(0.,n.y),4.);
-  vec3 shine=(.524*hotspot+sharp*1.22+bars+.032+lip*.486)*mix(vec3(1.,.876,.669),vec3(.74,.831,.919),day);
-  shine*=1.-night*.628;
+  vec3 shine=(.524*hotspot+sharp*1.22+bars+.032+lip*.486)*vec3(1.,.876,.669);
   shine+=max(vec3(0.),glass-.544)*(.35+flare*.998);
-  shine+=vec3(.397,.464,.276)*exp(-abs(facing-.214)*30.)*(1.-night*.51);
+  shine+=vec3(.397,.464,.276)*exp(-abs(facing-.214)*30.);
   // Minified transparent texels already contain premultiplied colours.
   float reflection=.512+.271*flare-.093*wet;
   surfaceColor=surfaceColor*(1.-reflection*motionLayer.a)+motionLayer.rgb*reflection;
   thickness+=motionLayer.a*.226;
-  surfaceColor+=shine+night*vec3(.059,.16,.104)*(wet*.72+tube*.48+flare*1.14+thick*.57);
+  surfaceColor+=shine+omen.x*vec3(.046,.145,.096)*(wet*.72+tube*.48+flare*1.14+thick*.57);
   thickness+=length(shine)*.344+flare*.537+seam*.33;
   if(W.y<2.1) {
    float froth=0.;

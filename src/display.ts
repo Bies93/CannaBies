@@ -84,7 +84,10 @@ export class Display {
       this.calm--
       return
     }
-    this.slow = fps < 26 ? this.slow + 1 : 0
+    // Spend the remaining resolution budget before giving up material detail,
+    // contact shadows and bloom on machines comfortable around 24 fps.
+    const changesDetail = this.auto > 0 && budgets[this.auto - 1][0] < budgets[this.auto][0]
+    this.slow = fps < (changesDetail ? 21 : 26) ? this.slow + 1 : 0
     this.fast = fps > 45 ? this.fast + 1 : 0
     if (this.slow >= 2 && this.auto > 0) {
       const before = engine.getRenderWidth()

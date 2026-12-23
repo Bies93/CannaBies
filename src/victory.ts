@@ -17,6 +17,7 @@ export class Victory {
   constructor(private g: Game) {}
   begin() {
     this.time = 0
+    this.g.reign.art.reset()
   }
   frame(dt: number) {
     const g = this.g,

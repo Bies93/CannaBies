@@ -1,6 +1,6 @@
 import { canvasTex } from './coast'
 import { Geo, type Scene, rng, tau } from './geo'
-import { flowerBeds } from './cityGarden'
+import { quayBeds } from './cityGarden'
 
 // Salt-damaged ink on the inner walls of the concrete planters. Coordinates
 // are shared with the planter meshes, so the artwork moves with the masonry.
@@ -85,7 +85,7 @@ export function streetArt(scene: Scene) {
     512,
   )
   tex.anisotropicFilteringLevel = 8
-  for (const { x, z } of flowerBeds) {
+  for (const { x, z } of quayBeds) {
     const s = x < 0 ? -1 : 1,
       wall = x - s * 0.651
     const u = s < 0 ? 0 : 0.5,

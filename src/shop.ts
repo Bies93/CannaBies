@@ -24,7 +24,6 @@ import { cargo, reveal } from './cityMarket'
 import { palmPot, board, plankBox, beachTowel, shirt } from './cityDisplay'
 import { gabledRoof, thatching, tinRoof } from './cityRoofs'
 import { motel, highTide } from './cityStore'
-import { urbanHotel, urbanTide } from './cityUrban'
 
 // The inland street uses the same building footprints as the two large lodges.
 // Fish sheds, a market hall and old rental rooms face the end of the promenade.
@@ -246,8 +245,4 @@ export function storefront(kit: Kit, x: number, z: number, angle: number, w: num
   else if (id === 6) local(kit, 16, 0, 7.36, angle, () => highTide(kit))
   else if (stores[id])
     local(kit, x, 0, z, angle, () => local(kit, 0, 0, -d * 0.5, 0, () => inland(kit, id, w, d)))
-}
-
-export function urbanFront(kit: Kit, s: number) {
-  local(kit, 16 * s, 0, 7.36, (s * pi) / 2, () => (s < 0 ? urbanHotel(kit) : urbanTide(kit)))
 }

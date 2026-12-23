@@ -23,7 +23,7 @@ const slot = (i: number) => {
   if (i < 28) return [512 * (i % 4), 1152 + 192 * Math.floor((i - 12) / 4), 512, 192]
   return [256 * (i % 8), 1920, 256, 128]
 }
-export function createSigns(scene: Scene, prints: Geo, strand: Geo = prints) {
+export function createSigns(scene: Scene, prints: Geo) {
   const tex = canvasTex(scene, 2048, 'Siebdruck', (c) => {
     const cream = '#e5cda9',
       ivory = '#eddec6',
@@ -356,7 +356,5 @@ export function createSigns(scene: Scene, prints: Geo, strand: Geo = prints) {
         ),
       )
     }
-  return { tex, sign: writer(prints), beachSign: writer(strand) }
+  return { tex, sign: writer(prints) }
 }
-
-export { urbanSigns } from './cityUrbanSigns'

@@ -1,0 +1,374 @@
+import type { Game } from './game'
+import type { Guest } from './gameplayCrowd'
+import { sin, cos, clamp, pi, type P } from './geo'
+import { dist, type Point } from './physics'
+import { SpellArt, amber, jade, violet } from './spellArt'
+import { powerHUD } from './powerHUD'
+
+export const milestones = [0, 3, 7, 13, 22]
+const titles = [
+  ['Funke', 'Glutträger', 'Höllenzigarre', 'Aschefürst', 'Die letzte Glut'],
+  ['Keimling', 'Dornenträger', 'Henkerskraut', 'Wurzelkönig', 'Die letzte Ernte'],
+]
+export const relics = [
+  ['Zunder', '28 % kürzere Pause zwischen X-Angriffen'],
+  ['Amboss', 'Würfe lösen ein Beben aus. Größerer Stampfradius'],
+  ['Gewitter', 'X springt auf einen weiteren Gast über'],
+]
+export const vulnerable = (n: Guest) => n.mode === 'free' || n.mode === 'ragdoll'
+const point = (n: Guest): P => [n.x, n.lift + n.size * 0.63, n.z]
+export type Field = Point & { age: number; radius: number; delay: number; leaf: boolean }
+type Strike = Point & {
+  y: number
+  age: number
+  yaw: number
+  leaf: boolean
+  length: number
+  arc: number
+  targets: number
+  hits: number
+  empowered: boolean
+  jumps: number
+}
+
+// Every final outcome passes through eliminate() or ritual(), never both.
+// Inventory, ragdoll contacts, the bounty and timed objectives keep their own rules.
+export class Reign {
+  readonly art: SpellArt
+  slain = 0
+  spellKills = 0
+  clean = false
+  combined = false
+  tier = 0
+  relic = 1
+  joint = 0
+  bong = 0
+  wait = 0
+  interval = 1
+  private rising = 0
+  private strike?: Strike
+  field?: Field
+  private lastReward = 0
+  private announcement = 0
+  private priority = 0
+  message = ''
+  sub = ''
+  constructor(private g: Game) {
+    this.art = new SpellArt(g)
+  }
+  get souls() {
+    return this.g.count + this.slain
+  }
+  get title() {
+    return titles[+this.g.leaf][this.tier]
+  }
+  get attackName() {
+    return this.g.leaf ? 'Dornenfächer' : 'Glutsichel'
+  }
+  get speed() {
+    return 1 + 0.044 * this.tier + (this.joint > 0 ? 0.16 : 0)
+  }
+  get extraReach() {
+    return this.joint > 0 ? 2.25 : 0
+  }
+  get recovery() {
+    return 1 - this.tier * 0.098
+  }
+  get moonRadius() {
+    return 6.1 + 0.61 * this.tier + (this.bong ? 2 : 0)
+  }
+  get castPose() {
+    if (this.g.carried || this.g.smoke) return 0
+    return Math.max(
+      this.strike ? sin(pi * clamp(this.strike.age / 0.47)) : 0,
+      this.field ? sin(pi * clamp(this.field.age / 0.65)) : 0,
+    )
+  }
+  get fury() {
+    return this.relic === 2 && this.tier > 0
+  }
+  reset() {
+    this.slain = this.spellKills = this.tier = this.wait = this.lastReward = 0
+    this.rising = this.joint = this.bong = 0
+    this.announcement = this.priority = 0
+    this.message = this.sub = ''
+    this.combined = this.clean = false
+    this.field = undefined
+    this.relic = 1
+    this.strike = undefined
+    this.art.reset()
+  }
+  announce(message: string, sub: string, priority = 1, duration = 2.45) {
+    if (this.announcement > 0.29 && priority < this.priority) return
+    this.message = message
+    this.sub = sub
+    this.announcement = duration
+    this.priority = priority
+  }
+  choose(which: number) {
+    if (this.g.finished || this.g.smoke) return
+    if (!this.tier) return this.g.say('Relikte ab Stufe II', 0.84, true)
+    if (!relics[which - 1]) return
+    this.relic = which
+    if (this.g.minimal) this.g.say('Relikt · ' + relics[which - 1][0], 0.98, true)
+    this.announce('Relikt · ' + relics[which - 1][0], relics[which - 1][1], 2)
+    this.g.sound.play('latch', 0.6, 1.6)
+  }
+  private promote() {
+    const g = this.g
+    const before = this.tier
+    while (this.souls >= milestones[this.tier + 1]) this.tier++
+    if (before === this.tier) {
+      // After the crown, keep rewarding an endless run without unbounded stat growth.
+      if (this.tier === 4 && this.souls >= this.lastReward + 12) {
+        this.lastReward += 12
+        g.points += 1000
+        g.havoc.refill()
+        g.cooldown = this.wait = 0
+        this.announce('Serie · +1.000', 'C und R sind wieder bereit')
+      }
+      return
+    }
+    this.lastReward = milestones[this.tier]
+    this.rising = 1.52
+    this.wait = g.cooldown = 0
+    if (this.tier === 4) g.havoc.refill()
+    this.announce(
+      'Stufe ' + ['I', 'II', 'III', 'IV', 'V'][this.tier] + ' · ' + this.title,
+      [
+        '',
+        '1 · 2 · 3   Relikt wählen   /   Details in der Pause',
+        'Größere Reichweite und stärkere Magie',
+        'Mehr Reichweite · Kürzere Abklingzeiten',
+        'Endboss · Alle 12 Siege sind R und C wieder bereit',
+      ][this.tier],
+      2,
+      3,
+    )
+    g.sound.cue('rise')
+  }
+  eliminate() {
+    this.slain++
+    if (this.slain >= 12 && !this.g.count) this.clean = true
+    this.promote()
+  }
+  // Smoke only modifies the next actions chosen by the player. There is
+  // no timer that can pick a target or perform an attack on its own.
+  ritual(joint: boolean) {
+    const g = this.g
+    this.promote()
+    this.wait = g.cooldown = 0
+    if (joint) {
+      this.joint = Math.min(24, this.joint + 12)
+      this.announce('Rauchgriff', 'Weiter greifen und schneller laufen', 3)
+    } else {
+      this.bong = Math.min(32, this.bong + 16)
+      g.havoc.refill()
+      this.announce('Königszug', 'Mehr Reichweite für X, R und C · Blutmond bereit', 3)
+    }
+    if (this.bong && this.joint) {
+      this.combined = true
+      this.announce('Doppelrausch', 'Dein erster X-Treffer löst einen Kettenblitz aus', 4)
+    }
+    g.sound.cue(joint ? 'spirit' : 'rise')
+  }
+  skill() {
+    // Find a visible point along the ground, stopping in front of solid scenery.
+    const g = this.g,
+      p = g.player
+    let x = p.x,
+      z = p.z
+    const reach = clamp(6.75 - g.look * 4.85, 2.1, 9.45)
+    for (let i = 0.19; i <= reach; i += 0.19) {
+      const u = p.x + sin(g.yaw) * i,
+        v = p.z + cos(g.yaw) * i
+      if (!g.town.clear(u, v, 0.12, 0.43)) break
+      x = u
+      z = v
+    }
+    const leaf = g.leaf
+    this.field = {
+      x,
+      z,
+      age: 0,
+      leaf,
+      delay: leaf ? 1.86 : 1.13,
+      radius: (leaf ? 4.6 : 4.15) + 0.36 * this.tier + (this.bong ? 1.25 : 0),
+    }
+    g.cam.shake = 0.11
+    this.art.bolt([p.x, p.y + 1.31, p.z], [x, 0.087, z], leaf ? jade : amber)
+    g.sound.play('vortex', 0.83, leaf ? 1.32 : 0.74)
+    g.say(leaf ? 'Dornenkäfig · E zum Greifen' : 'Höllenschlund!', 0.99)
+  }
+  private erupt(dt: number) {
+    const f = this.field!,
+      g = this.g
+    const before = f.age
+    f.age += dt
+    if (before < f.delay && f.age >= f.delay) {
+      let hits = 0
+      for (const n of g.guests) {
+        if (!vulnerable(n) || dist(f, n) > f.radius || !g.town.sight(f, n, 0.83, n.lift + 0.53)) continue
+        this.destroy(n, f.leaf ? jade : amber)
+        hits++
+      }
+      for (const b of g.props.bodies) {
+        const d = dist(f, b)
+        if (d > f.radius || !g.town.sight(f, b, 0.76, b.y)) continue
+        b.vx += ((b.x - f.x) * 9) / Math.max(0.26, d)
+        b.vz += ((b.z - f.z) * 9) / Math.max(0.26, d)
+        b.vy = 6.6
+        b.kicked = 1.98
+      }
+      this.art.flare([f.x, 0.6, f.z], f.leaf ? jade : amber, 1.56)
+      this.art.shock(f, f.radius, f.leaf ? jade : amber)
+      g.cam.shake = Math.max(g.cam.shake, 0.21)
+      g.sound.cue(f.leaf ? 'briar' : 'eclipse')
+      if (hits) g.say((f.leaf ? 'Geerntet' : 'Gegrillt') + ' · ' + hits + ' Treffer  +' + hits * 110, 1)
+    }
+    if (f.age > f.delay + 0.78) this.field = undefined
+  }
+  attack() {
+    const g = this.g,
+      p = g.player
+    if (
+      g.finished ||
+      g.smoke ||
+      g.carried ||
+      g.havoc.crushing ||
+      g.throws.aiming ||
+      g.movement.diving ||
+      this.wait > 0 ||
+      this.strike
+    )
+      return
+    const burst = this.tier && this.relic === 1
+    this.interval = (1.55 - this.tier * 0.14) * (burst ? 0.72 : 1)
+    this.wait = this.interval
+    const empowered = this.bong > 0
+    this.strike = {
+      x: p.x,
+      y: p.y,
+      z: p.z,
+      age: 0,
+      yaw: g.yaw,
+      leaf: g.leaf,
+      length: (g.leaf ? 7.7 : 6.7) + this.tier * 0.9 + (empowered ? 3 : 0),
+      arc: (g.leaf ? 0.49 : 0.71) + this.tier * 0.055 + (empowered ? 0.17 : 0),
+      targets: (g.leaf ? 3 : 4) + this.tier + (empowered ? 3 : 0),
+      hits: 0,
+      empowered,
+      jumps: (this.tier && this.relic === 3 ? 1 : 0) + (empowered && this.joint ? 2 : 0),
+    }
+    g.sound.cue(g.leaf ? 'briar' : 'cut')
+    g.cam.shake = Math.max(0.086, g.cam.shake)
+  }
+  // The travelling crescent checks the entire distance advanced this frame.
+  // Its origin and facing are locked at cast time, including in first person.
+  private sweep(dt: number) {
+    const s = this.strike
+    if (!s) return
+    const g = this.g,
+      t = s.age
+    s.age += dt
+    const progress = (age: number) => clamp((age - 0.074) / 0.315)
+    if (s.age >= 0.074 && t <= 0.389) {
+      const min = progress(t) * s.length,
+        max = progress(s.age) * s.length
+      const inside = (p: Point, h: number, pad: number) => {
+        const d = dist(p, s)
+        const facing = (p.x - s.x) * sin(s.yaw) + (p.z - s.z) * cos(s.yaw)
+        return (
+          d <= max + pad &&
+          d >= min - pad &&
+          facing >= d * cos(s.arc) - pad &&
+          g.town.sight(s, p, s.y + 1.12, h)
+        )
+      }
+      for (const n of g.guests) {
+        if (s.hits >= s.targets) break
+        if (!vulnerable(n) || !inside(n, n.lift + 0.42, 0.37)) continue
+        this.destroy(n, s.leaf ? jade : amber)
+        s.hits++
+        if (s.jumps) {
+          this.chain(n, s.jumps)
+          s.jumps = 0
+        }
+      }
+    }
+    if (s.age >= 0.49) {
+      if (s.hits > 1) g.say((s.leaf ? 'Dornenfächer' : 'Glutsichel') + ' · ' + s.hits + ' auf einmal!', 0.91)
+      this.strike = undefined
+    }
+  }
+  private destroy(n: Guest, color: P) {
+    if (!vulnerable(n)) return
+    const g = this.g,
+      a = point(n)
+    const d = Math.max(0.2, dist(n, g.player))
+    this.art.flare(a, color, 0.55)
+    g.splat(n, n.x, n.z, ((n.x - g.player.x) * 4) / d, ((n.z - g.player.z) * 4) / d, 13, a[1], [0, 1, 0], color)
+    g.points += 110
+    g.havoc.record('spell')
+    this.spellKills++
+  }
+  private nearest(from: Point, reach: number, height = 0.54) {
+    let best: Guest | undefined
+    for (const n of this.g.guests) {
+      if (!vulnerable(n)) continue
+      const d = dist(n, from)
+      if (d >= reach || !this.g.town.sight(from, n, height, n.lift + 0.48)) continue
+      best = n
+      reach = d
+    }
+    return best
+  }
+  private chain(from: Point, jumps: number) {
+    for (let i = 0; i < jumps; i++) {
+      const other = this.nearest(from, 4.65)
+      if (!other) break
+      this.art.bolt([from.x, 0.68, from.z], point(other), violet)
+      this.destroy(other, violet)
+      from = other
+    }
+  }
+  impact(x: number, z: number) {
+    if (!this.fury) return
+    const at = { x, z },
+      radius = 2.63
+    for (const n of this.g.guests)
+      if (vulnerable(n) && dist(at, n) < radius && this.g.town.sight(at, n, 0.79, n.lift + 0.48))
+        this.destroy(n, violet)
+    this.art.shock(at, radius, violet)
+  }
+  tick(dt: number) {
+    const g = this.g
+    this.announcement -= dt
+    if (this.announcement <= 0) {
+      this.message = this.sub = ''
+      this.priority = 0
+    }
+    this.rising = Math.max(0, this.rising - dt)
+    this.joint = Math.max(0, this.joint - dt)
+    this.bong = Math.max(0, this.bong - dt)
+    this.wait = Math.max(0, this.wait - dt)
+    if (g.keys.has('KeyX')) this.attack()
+    this.sweep(dt)
+    if (this.field) this.erupt(dt)
+  }
+  draw(dt: number, menu: boolean) {
+    const g = this.g
+    this.art.environment(dt, menu)
+    if (menu || g.finished) return
+    if (g.smoke) {
+      this.art.rift(undefined)
+      return
+    }
+    if (this.strike) this.art.slash(this.strike)
+    this.art.rift(this.field)
+    this.art.aura(this.rising)
+  }
+  ui() {
+    powerHUD(this.g)
+  }
+}

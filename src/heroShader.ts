@@ -28,14 +28,14 @@ export const heroMotion = `
  float id=abs(color.a),side=sign(color.a),cycle=sin(pose.x),stride=cos(pose.x),t=motion.w;
  float inhale=clamp(-pose.w/.79,0.,1.),grasp=clamp(pose.w,0.,1.);
  float run=clamp(pose.y,0.,1.)*(1.-inhale),jump=motion.x*(1.-inhale);
- float dash=motion.y*(1.-inhale),lateral=motion.z*(1.-inhale);
+ float sprint=motion.y*(1.-inhale),lateral=motion.z*(1.-inhale);
  bool leafHero=rig.z<1.32;
  float hip=rig.x,knee=rig.y,ankle=.195,len=hip-ankle;
  float pace=smoothstep(.35,1.,run),air=smoothstep(.193,.976,abs(stride))*pace;
- float bounce=len*run*(mix(-.058,-.115,pace)+air*(.149+.048*dash))*(1.-jump);
+ float bounce=len*run*(mix(-.058,-.115,pace)+air*(.149+.048*sprint))*(1.-jump);
  if(id==1.||id==2.||id==5.){
    float front=stride*side,swing=max(0.,-side*cycle),back=max(0.,-front);
-   float horiz=front*run*(.491+.018*dash)*(1.+(.442+.041*dash)*(1.-stride*stride));
+   float horiz=front*run*(.491+.018*sprint)*(1.+(.442+.041*sprint)*(1.-stride*stride));
    float reach=.99987+bounce/len-swing*(.341+.103*back)*run;
    horiz=mix(horiz,side*.463,jump);
    reach=mix(reach,side>.0?.512:.791,jump);
@@ -215,7 +215,7 @@ export const heroMotion = `
    float upper=arm?1.:smoothstep(hip-.127,hip+.164,position.y);
    float twist=upper*run*.084*cycle;
    p.xz=spin(twist)*p.xz;n.xz=spin(twist)*n.xz;
-   float lean=upper*(run*.119+.084*dash+.037*grasp+${drawAngle}*inhale-.065*jump);
+   float lean=upper*(run*.119+.084*sprint+.037*grasp+${drawAngle}*inhale-.065*jump);
    p.yz=vec2(hip,0.)+spin(lean)*(p.yz-vec2(hip,0.));
    n.yz=spin(lean)*n.yz;
    // Roll the torso around the hip instead of tipping the soles into

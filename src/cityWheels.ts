@@ -389,69 +389,12 @@ function cabFront(kit: Kit, c: string, Z: number) {
   })
 }
 
-// The same van, seen from the windscreen side, with a bare utility rack.
-function cargoRack(kit: Kit) {
-  const { g, mid, hi, sign } = kit
-  g.paint(iron, () => {
-    for (let s of pair) {
-      for (let j of [-1, 0, 1]) {
-        g.rod(steel, [0.914 * s, 2.073, j * 1.081], [0.839 * s, 2.296, j * 1.081], 0.028, 0.024, 7)
-        mid.box('4d493f', 0.949 * s, 2.112, j * 1.081, 0.067, 0.057, 0.095)
-      }
-      for (let y of [2.302, 2.417]) {
-        const path: P[] = []
-        for (let i = 0; i < 4; i++)
-          for (let k = 0; k < 6; k++) {
-            const a = (i + k / 5) * pi * 0.5
-            path.push([
-              (i === 0 || i === 3 ? 0.656 : -0.656) + 0.207 * cos(a),
-              y,
-              (i < 2 ? 1.191 : -1.191) + 0.207 * sin(a),
-            ])
-          }
-        path.push(path[0])
-        if (s === 1) g.path('736958', path, 0.024, 7)
-      }
-      for (let j = -4; j <= 4; j++)
-        mid.rod(steel, [s * 0.862, 2.306, j * 0.291], [s * 0.86, 2.41, j * 0.291], 0.013, 0.014, 5)
-      for (let j = -2; j <= 2; j++)
-        mid.rod(steel, [j * 0.302, 2.302, s * 1.399], [j * 0.302, 2.422, s * 1.399], 0.016, 0.016, 5)
-    }
-    for (let j = -4; j <= 4; j++) g.box('645442', 0, 2.292, j * 0.294, 1.699, 0.027, 0.063)
-  })
-  local(kit, 0, 0, 0, pi, () => {
-    sign(g, 14, -0.329, 1.044, -2.047, 0.486, 0.177)
-    sign(g, 20, 0.336, 0.969, -2.051, 0.486, 0.213)
-    sign(g, 22, 0, 0.83, -2.044, 1.124, 0.616)
-    for (let s of pair) {
-      const x = s * 0.69
-      g.paint(iron, () => g.plumb('c5ae89', x, 0.827, -2.123, 0.131, 0.034, 0.131, 17))
-      g.paint(reflect, () => g.ball('e2d5b9', x, 0.827, -2.149, 0.113, 0.113, 0.032, 11, 7))
-      mid.paint(iron, () => mid.hoop('82735c', x, 0.827, -2.157, 0.117, 0.012, 17, true))
-      for (let j = -3; j <= 3; j++)
-        hi.flat('b4a890', x, 0.828 + j * 0.022, -2.18, 0.164 - 0.012 * Math.abs(j), 0.005)
-      hi.plumb('66342a', s * 0.813, 1.046, -2.052, 0.049, 0.043, 0.049, 11)
-    }
-    oxidation(mid, 0, 0.528, -2.046, 9, 1.231, 0.152, 224)
-  })
-  for (let s of pair)
-    local(kit, s * 1.049, 0, 0, (-s * pi) / 2, () => {
-      sign(g, 15, -0.613, 0.792, -0.012, 0.648, 0.248)
-      sign(g, 21, 0.443, 0.819, -0.012, 0.709, 0.436)
-      sign(g, 16, -1.427, 0.867, -0.009, 0.434, 0.217)
-      sign(g, 17, 1.177, 1.112, -0.017, 0.459, 0.164)
-    })
-}
-
-// A two-tone, salt-pitted beach shuttle.
-function shuttle(kit: Kit, x: number, z: number, urban = false) {
+export function shuttle(kit: Kit, x: number, z: number) {
   const { g, mid, hi, sign, town, shade } = kit
-  if (!urban) {
-    town.rect(x, z, 2.201, 4.256, 2.565, 'van')
-    shade.base(x, z, 2.221, 4.21, 2.231)
-  }
-  const c = urban ? '507b77' : '427e79'
-  local(kit, x, 0, z, urban ? pi : 0, () => {
+  town.rect(x, z, 2.201, 4.256, 2.565, 'van')
+  shade.base(x, z, 2.221, 4.21, 2.231)
+  const c = '427e79'
+  local(kit, x, 0, z, 0, () => {
     chassis(kit, c, 0)
     shellPanel(
       g,
@@ -504,9 +447,7 @@ function shuttle(kit: Kit, x: number, z: number, urban = false) {
     mid.flat('665d4b', 0, 1.259, -2.044, 1.528, 0.014)
     mid.box(steel, 0, 1.061, -2.057, 0.221, 0.032, 0.066)
     for (let s of pair) {
-      local(kit, s * 1.044, 0, 0, (-s * pi) / 2, () =>
-        sign(g, urban ? (s > 0 ? 22 : 23) : s > 0 ? 15 : 26, 0, 0.791, -0.001, 3.396, 0.782),
-      )
+      local(kit, s * 1.044, 0, 0, (-s * pi) / 2, () => sign(g, s > 0 ? 15 : 26, 0, 0.791, -0.001, 3.396, 0.782))
       for (let j = 0; j < 2; j++) mid.box(steel, s * 0.472, 1.93 + 0.051 * j, -1.994, 0.126, 0.027, 0.055)
       mid.flat('2c514a', 0.656 * s, 0.821, -2.045, 0.012, 0.699)
       local(kit, s * 1.003, 0, -0.048, (-s * pi) / 2, () => {
@@ -526,14 +467,11 @@ function shuttle(kit: Kit, x: number, z: number, urban = false) {
       const y = 1.419 + i * 0.068
       hi.flat('403936', 0, y, -2.036 + (y - 1.626) * 0.114, 1.468, 0.003)
     }
-    sign(g, urban ? 24 : 27, 0, 0.807, -2.051, 1.283, 0.724)
-    sign(g, urban ? 16 : 21, 0.397, 0.938, -2.061, 0.406, 0.164)
-    sign(g, urban ? 17 : 22, -0.417, 1.493, -2.062, 0.492, 0.172)
-    if (urban) cargoRack(kit)
-    else {
-      local(kit, 1.043, 0, 0, -pi / 2, () => sign(g, 22, -0.213, 0.829, -0.009, 0.563, 0.236))
-      deckBoards(kit)
-    }
+    sign(g, 27, 0, 0.807, -2.051, 1.283, 0.724)
+    sign(g, 21, 0.397, 0.938, -2.061, 0.406, 0.164)
+    sign(g, 22, -0.417, 1.493, -2.062, 0.492, 0.172)
+    local(kit, 1.043, 0, 0, -pi / 2, () => sign(g, 22, -0.213, 0.829, -0.009, 0.563, 0.236))
+    deckBoards(kit)
   })
 }
 
@@ -669,10 +607,7 @@ function cantina(kit: Kit, x: number, z: number) {
     for (let k = 0; k < 8; k++) mid.flat('594636', -0.542, 1.236 + k * 0.036, -2.046, 0.379, 0.014)
   })
 }
-export function vehicles(kit: Kit, look: 'all' | 'common' | 'wood' | 'urban' = 'all') {
-  if (look === 'common' || look === 'all') {
-    pickup(kit, 11.21, -5.2)
-    cantina(kit, -7.7, -13.9)
-  }
-  if (look !== 'common') shuttle(kit, -11.23, 5.9, look === 'urban')
+export function vehicles(kit: Kit) {
+  pickup(kit, 11.21, -5.2)
+  cantina(kit, -7.7, -13.9)
 }

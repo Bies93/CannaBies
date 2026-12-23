@@ -4,6 +4,7 @@ import { Fragments } from './fragments'
 import { light } from './lighting'
 
 type Spot = {
+  magic?: P
   y: number
   normal?: P
   x: number
@@ -32,20 +33,51 @@ export class Impacts {
     this.shock.age = 1
     this.fragments.reset()
   }
-  private mark(x: number, z: number, width: number, depth: number, angle: number, y = 0.016, normal?: P) {
+  private mark(
+    x: number,
+    z: number,
+    width: number,
+    depth: number,
+    angle: number,
+    y = 0.016,
+    normal?: P,
+    magic?: P,
+  ) {
     if (this.spots.length >= 210) this.spots.shift()
-    this.spots.push({ x, z, y, normal, width, depth, angle, seed: Math.random() * 81, age: 0 })
+    this.spots.push({ x, z, y, normal, magic, width, depth, angle, seed: Math.random() * 81, age: 0 })
   }
-  burst(x: number, z: number, vx: number, vz: number, power: number, y: number, normal: P) {
+  burst(x: number, z: number, vx: number, vz: number, power: number, y: number, normal: P, magic?: P) {
     const g = this.g,
       r = Math.random
     const speed = Math.hypot(vx, vz)
-    const size = 1.03 + 0.71 * clamp(power / 19)
+    const size = (magic ? 0.74 : 1) * (1.03 + 0.71 * clamp(power / 19))
     const heading = Math.atan2(vx, vz)
     const energy = 0.78 + 0.49 * clamp(power / 19)
-    this.fragments.emit(x, y, z, normal, energy)
+    if (!magic) this.fragments.emit(x, y, z, normal, energy)
+    else {
+      const leaf = magic[1] > 0.8
+      const count = light.z === 3 ? 17 : 9
+      for (let j = 0; j < count; j++) {
+        const a = j * 2.399,
+          v = 0.27 + r() * 1.41
+        const hue: P = j % 3 ? magic : leaf ? [0.27, 0.52, 0.11] : [0.96, 0.54, 0.128]
+        g.fx.spawn(
+          leaf ? 3 : 2,
+          x + sin(a) * 0.11,
+          y + r() * 0.45,
+          z + cos(a) * 0.11,
+          sin(a) * v,
+          2 + r() * 4,
+          cos(a) * v,
+          0.068 + r() * (leaf ? 0.16 : 0.083),
+          hue,
+          0.67 + r() * 0.69,
+          0.93,
+        )
+      }
+    }
     if (y < 0.09 || g.town.clear(x, z, 0.02))
-      this.mark(x, z, size, size * (1 + clamp(speed / 22) * 0.86), heading)
+      this.mark(x, z, size, size * (1 + clamp(speed / 22) * 0.86), heading, 0.016, undefined, magic)
     // Only attach a large vertical decal to a solid, flat wall. Curved glass
     // and moving objects get the burst and runoff without a hovering plane.
     if (y > 0.05 && Math.abs(normal[1]) < 0.07) {
@@ -62,7 +94,7 @@ export class Impacts {
         break
       }
     }
-    const total = light.z >= 3 ? 143 : light.z === 2 ? 98 : 57
+    const total = magic ? 12 : light.z >= 3 ? 143 : light.z === 2 ? 98 : 57
     for (let i = 0; i < total && this.drops.length < 340; i++) {
       const a = i * 2.4 + r() * 0.92,
         v = (0.84 + r() ** 1.3 * 6.7) * energy
@@ -78,7 +110,7 @@ export class Impacts {
         r: 0.013 + r() ** 3.8 * 0.094,
         color,
       })
-      if (i < 18)
+      if (i < (magic ? 2 : 18))
         g.fx.spawn(
           1,
           x,
@@ -96,12 +128,11 @@ export class Impacts {
     const p = g.player
     const distance = Math.hypot(x - p.x, z - p.z)
     const pan = ((x - p.x) * cos(g.yaw) - (z - p.z) * sin(g.yaw)) / Math.max(distance, 0.01)
-    const strength = 1 / (1 + 0.087 * distance)
-    g.havoc.flash = Math.max(g.havoc.flash, 0.61 * strength)
-    g.cam.shake = Math.max(g.cam.shake, 0.76 * strength)
+    const strength = (magic ? 0.52 : 1) / (1 + 0.087 * distance)
+    if (!magic && distance < 5) g.cam.shake = Math.max(g.cam.shake, 0.24 * strength)
     g.sound.play('impact', strength, 0.62, pan)
     g.sound.play('pop', 0.87 * strength, 0.54 + 0.2 * r(), pan)
-    g.sound.foley('splat', strength, pan)
+    if (!magic) g.sound.foley('splat', strength, pan)
     for (const n of g.guests) {
       if (n.mode !== 'free') continue
       const dx = n.x - x,
@@ -120,7 +151,7 @@ export class Impacts {
     const g = this.g,
       p = g.player
     this.shock = { x: p.x, y: p.y, z: p.z, age: 0 }
-    const reach = 1.28 + 0.25 * clamp((speed - 9.8) / 2.2)
+    const reach = 1.28 + 0.25 * clamp((speed - 9.8) / 2.2) + 0.13 * g.reign.tier + (g.reign.fury ? 1.16 : 0)
     let hits = 0
     g.sound.play('impact', 0.91, 0.52)
     for (const n of g.guests) {
@@ -167,7 +198,7 @@ export class Impacts {
         0.78,
       )
     }
-    g.cam.shake = 0.73
+    g.cam.shake = 0.34
     if (hits) {
       g.havoc.record('stomp', hits)
       this.crushed += hits
@@ -190,7 +221,8 @@ export class Impacts {
     for (let i = this.spots.length - 1; i >= 0; i--) {
       const m = this.spots[i]
       m.age += dt
-      if (m.age > 65) {
+      const life = m.magic ? 13 : 65
+      if (m.age > life) {
         this.spots.splice(i, 1)
         continue
       }
@@ -205,9 +237,9 @@ export class Impacts {
         m.z,
         m.normal ? [width * m.normal[2], 0, -width * m.normal[0]] : [width * b, 0, -width * a],
         m.normal ? [0, depth, 0] : [depth * a, 0, depth * b],
-        light.x ? [0.29, 0.013, 0.047] : [0.49, 0.016, 0.027],
-        0.93 * clamp((65 - m.age) / 5),
-        m.normal ? 12 : 10,
+        m.magic ?? [0.49, 0.016, 0.027],
+        0.93 * clamp((life - m.age) / 5),
+        m.magic ? 21 : m.normal ? 12 : 10,
         m.age,
         m.seed,
       )

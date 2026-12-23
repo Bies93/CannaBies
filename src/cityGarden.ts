@@ -2,23 +2,23 @@ import { type P, pi, tau, cos, sin, rng, tone, add, sub, unit, mul, cross, clamp
 import { type Model, type Kit, pair, plant, frond } from './cityModel'
 
 // All growth follows the same tilted centre line, including the woven rope.
-function coconut(kit: Kit, x: number, z: number, h: number, seed: number, urban = false) {
+function palm(kit: Kit, x: number, z: number, h: number, seed: number, datePalm = false) {
   const { g, mid, hi, town, shade } = kit
   const rand = rng(seed * 71321 + 1088)
   const front = z === -3.54
   const side = x > 0 ? 1 : -1
-  const drift = urban
-    ? side * (front ? (side > 0 ? 0.137 : 0.087) : side > 0 ? -1.032 : -0.296)
+  const drift = datePalm
+    ? side * (side > 0 ? -1.032 : -0.296)
     : front
       ? side * (side > 0 ? 1.42 : 1.34)
       : z === 8.86
         ? side * ((side > 0 ? -0.952 : -1.391) + (rand() - 0.54) * 0.34)
         : side * (rand() - 0.59) * 1.95
-  const bow = (urban ? (front ? 0.098 : 0.154) : front ? 0.349 : z === 8.86 ? 0.193 : 0.35) * side
+  const bow = (datePalm ? 0.154 : front ? 0.349 : z === 8.86 ? 0.193 : 0.35) * side
   const lean = front ? (side > 0 ? 0.41 : 0.18) : 1.313 * (rand() - 0.51)
   const track = (t: number): P => [x + t * drift - bow * sin(pi * t), h * t, z + lean * t + 0.094 * sin(t * 5)]
   const rad = (t: number) =>
-    urban
+    datePalm
       ? 0.325 + 0.068 * Math.exp(-t * 11) - 0.093 * t + 0.018 * sin(t * 9)
       : ((front ? 0.286 : 0.237) + 0.074 * Math.exp(-t * 14)) * (1 - t * 0.284) +
         0.036 * Math.pow(Math.sin(t * 7), 4)
@@ -37,7 +37,7 @@ function coconut(kit: Kit, x: number, z: number, h: number, seed: number, urban 
     for (let j = 0; j <= rows; j++) {
       const height = j / rows
       const wash = 0.66 + 0.29 * Math.min(1, height * 2.6)
-      const warm = urban ? '594936' : rand() < 0.56 ? '947054' : '9f7b57'
+      const warm = datePalm ? '594936' : rand() < 0.56 ? '947054' : '9f7b57'
       const variation = rand() * 0.16
       for (const [dy, width, light, tilt] of [
         [-0.16, 0.989, 0.92, -0.27],
@@ -66,7 +66,7 @@ function coconut(kit: Kit, x: number, z: number, h: number, seed: number, urban 
   })
   // Persistent, cut-off petioles form the staggered diamonds on a date palm.
   // Place the heel of each scale below the one above, then open a fibrous lip.
-  if (urban) {
+  if (datePalm) {
     const count = 9,
       rows = Math.ceil(h / 0.142)
     g.paint(22, () => {
@@ -147,7 +147,7 @@ function coconut(kit: Kit, x: number, z: number, h: number, seed: number, urban 
         b = (tau * (j + 1)) / 12 - 0.007
       const p = (a: number, r: number, y: number): P => [x + sin(a) * r, y, z + cos(a) * r]
       const top = 0.238 + rand() * 0.041
-      const color = tone(urban ? '928879' : '97826a', 0.803 + 0.277 * rand())
+      const color = tone(datePalm ? '928879' : '97826a', 0.803 + 0.277 * rand())
       for (const [lo, r, up, R] of [
         [0.013, collar, top - 0.021, collar],
         [top - 0.021, collar, top, collar - 0.021],
@@ -169,7 +169,7 @@ function coconut(kit: Kit, x: number, z: number, h: number, seed: number, urban 
     mid.ball(i % 4 === 0 ? '43332a' : '715743', ...where, w, w * 0.461, w * 0.793, 5, 3)
   }
   // Hemp lashings, raised strands and a short loose tail on the two framing palms.
-  if (!urban && (front || z === 8.86)) {
+  if (!datePalm && (front || z === 8.86)) {
     const level = front ? 0.433 : 0.505
     let prev: P | undefined
     const steps = front ? 99 : 55,
@@ -206,20 +206,19 @@ function coconut(kit: Kit, x: number, z: number, h: number, seed: number, urban 
     height = h
   g.paint(18, () => g.ball('5b4826', ...crown, 0.376, 0.357, 0.367, 13, 9))
   const yaw = rand() * tau
-  const total = urban ? 31 : front ? 23 : 19
+  const total = datePalm ? 31 : front ? 23 : 19
   for (let j = 0; j < total; j++) {
     const a = yaw + j * 2.39996323 + 0.198 * rand()
     const row = j / total
-    const dry = urban ? j < 13 : j < 2
+    const dry = datePalm ? j < 13 : j < 2
     const length =
-      (urban ? 0.843 : front ? 1 : z === 8.86 ? 0.922 : 1) *
+      (datePalm ? 0.843 : front ? 1 : z === 8.86 ? 0.922 : 1) *
       (2.891 + rand() * 0.795) *
       (0.67 + 0.34 * sin(row * 2.89)) *
       (front ? 1 : 0.927)
-    const lift = (urban ? 1.13 : 1.38) + row * 2.03 + rand() * 0.529
+    const lift = (datePalm ? 1.13 : 1.38) + row * 2.03 + rand() * 0.529
     // Lift fronds that grow inward over the two approaches to the plaza.
-    const clear = urban && front ? 0.468 + 0.546 * clamp(0.24 - side * cos(a)) : 0
-    const sag = (urban ? 3.404 : 2.79) + rand() * 0.582 - 0.92 * row - clear
+    const sag = (datePalm ? 3.404 : 2.79) + rand() * 0.582 - 0.92 * row
     const from = add(crown, [0, -0.139 + 0.321 * row, 0])
     const shear = 0.128 * (rand() - 0.5)
     const direction: P = [cos(a), 0, sin(a)],
@@ -235,7 +234,7 @@ function coconut(kit: Kit, x: number, z: number, h: number, seed: number, urban 
     const slope = (t: number): P =>
       unit(add(mul(direction, length * (1.12 - 0.24 * t)), [0, lift - 2 * sag * t, 0]))
     const color =
-      urban && dry
+      datePalm && dry
         ? ['8f6e54', '755a41', '967449', '6b563d'][j % 4]
         : dry
           ? j
@@ -275,10 +274,10 @@ function coconut(kit: Kit, x: number, z: number, h: number, seed: number, urban 
             begin = pt(f)
           const normal = unit(cross(axis, slope(f)))
           const size = radius * (0.86 + 0.25 * rand())
-          const bend = ((urban && dry ? (front ? 0.996 : 1.33) : 0.43) + 0.58 * rand()) * (1 - 0.24 * row)
+          const bend = ((datePalm && dry ? 1.33 : 0.43) + 0.58 * rand()) * (1 - 0.24 * row)
           const lateral = mul(axis, sign * size * (0.83 + 0.14 * rand()))
           const pushOut = mul(slope(f), size * (0.554 + f * 0.46) + 0.091)
-          const width = (urban ? 0.091 : front ? 0.078 : 0.112) * (0.7 + 0.43 * rand()) * (1.02 - 0.431 * t)
+          const width = (datePalm ? 0.091 : front ? 0.078 : 0.112) * (0.7 + 0.43 * rand()) * (1.02 - 0.431 * t)
           const crease = rand() * 0.65 + 0.26
           const albedo = tone(color, (0.747 + rand() * 0.365) * (0.74 + 0.31 * row))
           const A = mesh.pos.length / 3,
@@ -312,7 +311,7 @@ function coconut(kit: Kit, x: number, z: number, h: number, seed: number, urban 
       }
     })
   }
-  if (!urban)
+  if (!datePalm)
     for (let i = 0; i < (front ? 11 : 7); i++) {
       const a = i * 2.4 + yaw
       const r = 0.266 + rand() * 0.196
@@ -617,6 +616,8 @@ function concretePlanter(kit: Kit, x: number, z: number, seed: number) {
   const w = 1.293,
     d = 3.352,
     rand = rng(seed * 18973)
+  kit.town.rect(x, z, w, d, 0.714, 'pot')
+  kit.shade.base(x, z, w, d, 0.714)
   g.paint(20, () => {
     g.slab('686059', x, 0.067, z, w - 0.071, 0.123, d - 0.066, 0.036)
     g.slab('716b64', x, 0.327, z, w, 0.522, d, 0.037)
@@ -658,38 +659,40 @@ function concretePlanter(kit: Kit, x: number, z: number, seed: number) {
     )
 }
 
-export const flowerBeds = [
-  { x: -3.345, z: -8.993 },
-  { x: 4.315, z: -8.993 },
+export const quayBeds = [
+  { x: -31.1, z: -20.24 },
+  { x: 31.1, z: -20.24 },
 ]
-export function garden(
-  append: (name: string, draw: (kit: Kit) => void, style?: '' | 'urban' | 'island') => void,
-) {
+const flowerBeds = [
+  { x: -4.145, z: -8.993 },
+  { x: 5.115, z: -8.993 },
+]
+export function garden(append: (name: string, draw: (kit: Kit) => void) => void) {
   let i = 0
   const rand = rng(11133)
   for (const s of pair) {
     for (const z of [-14, -6, 0.32])
-      append('Seitenpalmen', (kit) => coconut(kit, s * 14.035, z, 5.973 + rand() * 1.462, ++i))
-    append('Promenadenpalme', (kit) => coconut(kit, s * 4.44, -13.21, 6.35 + rand() * 0.98, ++i))
-    append(
-      'Platzpalme',
-      (kit) => coconut(kit, s < 0 ? -3.546 : 4.671, -3.54, s < 0 ? 5.09 : 5.31, ++i),
-      'island',
-    )
-    append(
-      'Platzpalme • Dattel',
-      (kit) => coconut(kit, s < 0 ? -3.546 : 4.671, -3.54, s < 0 ? 5.79 : 5.92, i + 170, true),
-      'urban',
-    )
-    append('Pierpalme', (kit) => coconut(kit, s < 0 ? -4.23 : 3.841, 8.86, s < 0 ? 6.72 : 7.02, ++i), 'island')
-    append(
-      'Pierpalme • Dattel',
-      (kit) => coconut(kit, s < 0 ? -4.23 : 3.841, 8.86, s < 0 ? 6.54 : 6.31, i + 155, true),
-      'urban',
-    )
-    append('Hafenpalme', (kit) => coconut(kit, s < 0 ? -10.97 : 14.217, 16.57, 6.92, ++i))
+      append('Seitenpalmen', (kit) => palm(kit, s * 14.035, z, 5.973 + rand() * 1.462, ++i))
+    append('Promenadenpalme', (kit) => palm(kit, s * 4.44, -13.21, 6.35 + rand() * 0.98, ++i))
+    append('Platzpalme', (kit) => palm(kit, s < 0 ? -4.33 : 5.45, -3.54, s < 0 ? 5.09 : 5.31, ++i))
+    append('Pierpalme', (kit) => palm(kit, s < 0 ? -5.19 : 4.76, 8.86, s < 0 ? 6.72 : 7.02, ++i))
+    append('Hafenpalme', (kit) => palm(kit, s < 0 ? -10.97 : 14.217, 16.57, 6.92, ++i))
+    // Keep the new canopy in separate short rows for frustum culling.
+    for (const [x, z] of [
+      [15.77, -16.43],
+      [24.46, -18.96],
+      [27.87, -32.67],
+      [30.14, -1.54],
+      [26.74, 20.06],
+    ]) {
+      const index = ++i
+      append('Kaipalme', (kit) =>
+        palm(kit, s * x, z, 5.51 + rand() * 1.97, index + 95, x === 27.87 || x === 24.46),
+      )
+    }
     const bed = flowerBeds[s < 0 ? 0 : 1]
-    append('Hibiskus', (kit) => planter(kit, bed.x, bed.z, ++i), 'island')
-    append('Agaven', (kit) => concretePlanter(kit, bed.x, bed.z, i + 201), 'urban')
+    append('Hibiskus', (kit) => planter(kit, bed.x, bed.z, ++i))
+    const trough = quayBeds[s < 0 ? 0 : 1]
+    append('Agaven', (kit) => concretePlanter(kit, trough.x, trough.z, i + 201))
   }
 }

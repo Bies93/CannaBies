@@ -1,10 +1,12 @@
+import { atlasSpan, atlasZ } from './layout'
 import { MirrorTexture } from '@babylonjs/core/Materials/Textures/mirrorTexture'
 import { Plane } from '@babylonjs/core/Maths/math.plane'
 import { Color4 } from '@babylonjs/core/Maths/math.color'
-import { bindSky, skyNames } from './surfaces'
+import { bindSky } from './surfaces'
 import { paving } from './paving'
 import { skyFragment } from './skyShader'
 import { light } from './lighting'
+import { omen } from './eventLight'
 import { Geo, Scene, ShaderMaterial } from './geo'
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
@@ -28,12 +30,12 @@ export function canvasTex(
   tex.update(false)
   return tex
 }
-export function floorTex(scene: Scene, urban = false) {
+export function floorTex(scene: Scene) {
   const t = canvasTex(
     scene,
-    !urban && scene.getEngine().getCaps().maxTextureSize >= 3072 ? 3072 : 2048,
-    urban ? 'Küstenstraße' : 'Ocean Drive',
-    (c) => paving(c, urban),
+    scene.getEngine().getCaps().maxTextureSize >= 3072 ? 3072 : 2048,
+    'Ocean Drive',
+    paving,
   )
   t.anisotropicFilteringLevel = 8
   return t
@@ -48,7 +50,8 @@ export function shadows(
     c.fillRect(0, 0, 1536, 1536)
     c.save()
     c.translate(768, 768)
-    c.scale(24, 24)
+    c.scale(1536 / atlasSpan, 1536 / atlasSpan)
+    c.translate(0, -atlasZ)
     c.fillStyle = '#303030'
     draw(c)
     c.restore()
@@ -82,18 +85,18 @@ export function sky(scene: Scene) {
     },
     {
       attributes: ['position'],
-      uniforms: ['viewProjection', 'eye', 'clock', 'lighting'],
-      samplers: [...skyNames, 'waterMirror'],
+      uniforms: ['viewProjection', 'eye', 'clock', 'lighting', 'omen'],
+      samplers: ['dusk', 'waterMirror'],
     },
   )
   bindSky(m, scene)
   m.setVector4('lighting', light)
+  m.setVector4('omen', omen)
   m.backFaceCulling = false
   m.onBindObservable.add(() =>
     m.setVector3('eye', scene._forcedViewPosition ?? scene.activeCamera!.globalPosition),
   )
   let g = new Geo()
-  g.box('ffffff', 0, 0, 0, 260, 260, 260)
   g.face(
     'ffffff',
     [
@@ -104,6 +107,7 @@ export function sky(scene: Scene) {
     ],
     [0, 1, 0],
   )
+  g.box('ffffff', 0, 0, 0, 260, 260, 260)
   g.mesh(scene, 'Himmel', m).alwaysSelectAsActiveMesh = true
   return m
 }
@@ -120,7 +124,10 @@ export function waterReflection(scene: Scene, sky: ShaderMaterial, distant: Shad
   return (quality: number) => {
     const targets = scene.customRenderTargets,
       index = targets.indexOf(mirror)
-    if (quality === 3 && index < 0) targets.push(mirror)
+    if (quality === 3 && index < 0) {
+      mirror.renderList = scene.meshes.filter((m) => m.material === distant)
+      targets.push(mirror)
+    }
     if (quality !== 3 && index >= 0) targets.splice(index, 1)
   }
 }

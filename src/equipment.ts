@@ -58,7 +58,7 @@ export const equipmentFinish = `
     float ashLine=uv.y+.025*weave+.016*sin(uv.x*69.+1.);
     float toast=smoothstep(.813,.993,ashLine);
     float scorch=smoothstep(.911,1.,ashLine);
-    lit=mix(wrap,pigment*(.57+.32*gain+.27*exposure+.56*weave)*(1.-.52*night),ink);
+    lit=mix(wrap,pigment*(.57+.32*gain+.27*exposure+.56*weave),ink);
     lit=mix(lit,vec3(.366,.211,.116)*tint,toast*.818);
     lit=mix(lit,vec3(.092,.061,.041)*(.71+weave),scorch);
     // The hemp wrap compresses the paper and leaves a contact stain.
@@ -94,27 +94,26 @@ export const equipmentFinish = `
     float curve=1.-smoothstep(.021,.213,rib);
     float fold=1.-smoothstep(.025,.123,across);
     gathered*=1.-.219*fold-.217*curve*(1.-across*.47);
-    gathered+=vec3(.113,.106,.064)*ink*(1.-night*.737);
+    gathered+=vec3(.113,.106,.064)*ink;
     if(outfit>.5){
      vec3 cold=lagoon?vec3(.057,.381,.317):club?vec3(.267,.115,.266):vec3(.532,.384,.112);
      gathered=mix(gathered,cold*(.321+.435*gain+.44*exposure+.468*weave)*(.31+dark*2.7),.824);
     }
-    float lightBack=max(0.,dot(-microsurface,sun))*(1.-night);
+    float lightBack=max(0.,dot(-microsurface,sun));
     float cuticle=smoothstep(.395,.501,abs(uv.x-.5));
     lit=gathered+vec3(.315,.331,.122)*(.254*veinlets+.117*lightBack+.246*sheen);
-    lit+=cuticle*vec3(.185,.174,.082)*(.319+.54*lum+.327*lightBack)*(1.-night*.677);
+    lit+=cuticle*vec3(.185,.174,.082)*(.319+.54*lum+.327*lightBack);
     float rim=pow(across,18.)*(.407+.319*lum);
-    lit+=rim*vec3(.221,.216,.122)*(1.-night*.741);
+    lit+=rim*vec3(.221,.216,.122);
     float facing=clamp(dot(microsurface,normalize(vec3(-.69,.583,-.47))),.0,1.);
     float satin=pow(facing,5.)*(.093+.107*weave);
-    lit+=vec3(.952,.91,.589)*(satin+.081*veinlets*lightBack)*(1.-.67*night);
-    lit+=vec3(.045,.037,.021)*(1.-night)*smoothstep(.064,.284,abs(uv.x-.5))*max(.0,microsurface.y);
+    lit+=vec3(.952,.91,.589)*(satin+.081*veinlets*lightBack);
+    lit+=vec3(.045,.037,.021)*smoothstep(.064,.284,abs(uv.x-.5))*max(.0,microsurface.y);
     lit+=vec3(.36,.312,.151)*edge*.314;
-    if(outfit<.5)lit*=mix(vec3(1.),vec3(.942,.958,.893),day);
  }else if(piece==6.||piece==7.){
     vec3 tendon=outfit>.5?mix(tinted,dye*(.37+dark*.817),.564):tinted;
     lit=tendon*(.94+weave*.576)+vec3(.082,.069,.049)*(edge+.614*sheen);
-    if(piece==6.)lit+=vec3(.711,.658,.384)*(.076*lum+.135*bounce+.107*sheen)*(1.-night*.72);
+    if(piece==6.)lit+=vec3(.711,.658,.384)*(.076*lum+.135*bounce+.107*sheen);
  }else if(denim||hide){
     float twill=sin(uv.x*551.+uv.y*328.)*sin(uv.x*317.-uv.y*353.);
     vec3 leather=tinted*(1.01+weave*.475+.046*twill);
@@ -124,17 +123,17 @@ export const equipmentFinish = `
     }
     float lustre=denim?.34:piece==19.?.671:1.;
     lit=leather+lustre*(sunTint*.102*sheen+.073*bounce+.12*edge)+.009*fabric.a;
-    lit+=lustre*vec3(.039,.032,.025)*(1.-night*.777)*smoothstep(.05,.96,lum);
+    lit+=lustre*vec3(.039,.032,.025)*smoothstep(.05,.96,lum);
     if(piece==19.){
      float dust=(1.-smoothstep(.0,.619,uv.y))*(.601+.684*weave);
-     lit+=vec3(.091,.072,.054)*dust*(1.-night*.8);
+     lit+=vec3(.091,.072,.054)*dust;
     }
  }else if(piece==10.||piece==11.||piece==12.){
     float twist=sin(uv.x*69.+uv.y*261.);
     float grit=piece==10.?.842+.312*weave:.926+.214*weave+.074*twist;
     vec3 trim=outfit>.5?mix(tinted,thread*(.318+.73*dark),piece==10.?.192:.616):tinted;
     lit=trim*grit+.035*sheen+.03*edge;
-    if(piece==10.||piece==11.)lit+=col*(piece==10.?.184:.095)*(1.-night);
+    if(piece==10.||piece==11.)lit+=col*(piece==10.?.184:.095);
  }else if(piece==14.){
     float inhale=clamp(-pose.w/.79,0.,1.);
     vec3 core=col.g>col.r?vec3(.373,.712,.39):vec3(1.,.426,.061);
@@ -147,7 +146,7 @@ export const equipmentFinish = `
 
 export const equipmentSurface = `
 #ifdef HAND
- lit+=col*(.065+.233*night);
+ lit+=col*(.065+.158*omen.x);
 ${equipmentFinish}
 #endif
 #ifdef PROP
@@ -164,7 +163,7 @@ ${equipmentFinish}
   lit+=sky*pow(max(0.,dot(mirror,normalize(vec3(.43,.64,.68)))),17.)*.35;
  }else if(surface>1.5){
   lit+=.221*glint+.136*fres*sky+grain*.049;
-  lit+=col*step(.74,col.b)*(.127+.28*night);
+  lit+=col*step(.74,col.b)*(.127+.224*omen.x);
  }
 }
 #endif

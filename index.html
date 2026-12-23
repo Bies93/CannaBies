@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#201531" />
-    <title>CannaBies · Bong Beach — Prototyp 02</title>
+    <title>CannaBies · Bong Beach — Prototyp 03.1</title>
     <link rel="icon" href="./leaf.svg" />
   </head>
   <body data-state="boot">
@@ -12,18 +12,6 @@
       <defs>
         <symbol id="i-trophy" viewBox="0 0 24 24">
           <path d="M7 4h10v5c0 3-2 6-5 6s-5-3-5-6ZM7 6H3q0 7 5 6m9-6h4q0 7-5 6m-4 3v4m-5 2h10M10 19h4" />
-        </symbol>
-        <symbol id="i-sun" viewBox="0 0 24 24">
-          <circle cx="12" cy="12" r="4.3" />
-          <path
-            d="M12 2v2m0 16v2M2 12h2m16 0h2M4.6 4.6l1.5 1.5m11.8 11.8 1.5 1.5M4.6 19.4l1.5-1.5m11.8-11.8 1.5-1.5"
-          />
-        </symbol>
-        <symbol id="i-sunset" viewBox="0 0 24 24">
-          <path d="M7 15a5 5 0 0 1 10 0M2 16h20M6 20h12M12 3v3M4 7l2 2m12 0 2-2M2 12h1m18 0h1" />
-        </symbol>
-        <symbol id="i-night" viewBox="0 0 24 24">
-          <path d="M20 14a8 8 0 0 1-10-10 9 9 0 1 0 10 10ZM17 3v5m-2.5-2.5h5" />
         </symbol>
         <symbol id="i-star" viewBox="0 0 24 24">
           <path
@@ -38,8 +26,10 @@
             d="M8 3Q9 7 6 10C1 15 5 22 11 22Q7 17 13 13C12 17 16 17 14 22C20 21 24 13 15 6Q16 10 14 10Q14 5 8 3"
           />
         </symbol>
-        <symbol id="i-vortex" viewBox="0 0 24 24">
-          <path d="M19.5 6C17 3 3 3 3 8s18 5 18 .5C21 6 16 6 13 7M5 13c1 3 13 3 14 0M7 17q4 3 9 0M9 21h3" />
+        <symbol id="i-thorns" viewBox="0 0 24 24">
+          <path
+            d="M5 21C3 13 10 5 12 3C14 5 21 13 19 21ZM12 3V21M3 9l4 4 2-1M21 9l-4 4-2-1M9 17l3 2 3-2M6 4l2 4m10-4-2 4"
+          />
         </symbol>
         <symbol id="i-time" viewBox="0 0 24 24">
           <circle cx="12" cy="13" r="8" />
@@ -70,13 +60,11 @@
           <button id="records" class="label">
             <svg><use href="#i-trophy" /></svg>Rekorde
           </button>
-          <button id="help" class="label"><span class="question">?</span>Spielhilfe</button>
+          <button id="help" class="label" aria-keyshortcuts="H">
+            <span class="question">?</span>Spielhilfe
+          </button>
         </div>
         <div class="controls">
-          <button id="sky" class="label" title="Tageszeit wechseln (T)">
-            <svg><use id="skyIcon" href="#i-sunset" /></svg><span id="skyName">Abend</span
-            ><span id="settingName">Tropenstrand</span>
-          </button>
           <button id="sound" title="Ton (M)" aria-label="Ton umschalten">
             <svg viewBox="0 0 24 24">
               <path d="M3 9h4l5-5v16l-5-5H3z" fill="currentColor" stroke="none" />
@@ -132,9 +120,9 @@
           </div>
           <div class="menuLabel" id="modeLabel">Spielmodus</div>
           <div class="choice modes" role="group" aria-labelledby="modeLabel" aria-describedby="intro">
-            <button id="classic" class="chosen"></button>
+            <button id="free" class="chosen"></button>
+            <button id="classic"></button>
             <button id="rush"></button>
-            <button id="free"></button>
           </div>
           <p class="intro" id="intro" aria-live="polite"></p>
           <div class="roundSettings">
@@ -193,19 +181,31 @@
         <span id="moveHint"></span>
         <span id="skillNotice" hidden>Erst in der Runde mit R oder Rechtsklick auslösen.</span>
       </div>
-      <div class="version">PROTOTYP &nbsp;02</div>
+      <div class="version">PROTOTYP &nbsp;03.1</div>
     </div>
-    <div id="hud">
+    <div id="hud" class="minimal">
+      <div id="helpKey"><kbd>H</kbd> Hilfe</div>
       <div class="stats">
-        <div class="objective">
-          <span id="score">0</span><span id="outOf">/ 12</span><small>Geraucht</small>
+        <div id="rank">
+          <div class="rankName">
+            <b id="rankCrest">I</b>
+            <div>
+              <strong id="rankName"></strong>
+              <div id="rankPath"><i id="rankFill"></i></div>
+            </div>
+            <small id="rankNext"></small>
+          </div>
+          <div class="objective">
+            <span id="score">0</span><span id="outOf">/ 12</span><small id="scoreLabel">Besiegt</small>
+            <span id="relicName"></span>
+          </div>
         </div>
         <div id="cargo"><span id="capacity"></span><span id="pending"></span></div>
         <div id="actions" hidden>
           <div id="throwHelp">
             <kbd>Linksklick</kbd><span>Werfen <small>Halten zum Zielen</small></span> <kbd>Rechtsklick</kbd
             ><span>Blutfaust</span> <kbd>F</kbd>
-            <span>Joint drehen <b id="jointPoints"></b><small>Gast rauchen</small></span>
+            <span>Joint drehen <b id="jointPoints"></b><small>Gast rauchen · Rauchgriff</small></span>
           </div>
           <div id="power">
             <b id="aimText">Halten zum Aufladen</b>
@@ -250,6 +250,14 @@
         </div>
       </div>
       <div id="cross"></div>
+      <div id="proclamation" aria-live="polite" hidden>
+        <strong id="powerTitle"></strong><span id="powerSub"></span>
+      </div>
+      <div id="buffs">
+        <div id="smokeGrip" hidden>Rauchgriff <b></b></div>
+        <div id="royalDraw" hidden>Königszug <b></b></div>
+      </div>
+      <div id="cast"><kbd>X</kbd> <b id="spellName"></b> <span id="spellWait"></span><i></i></div>
       <div id="speech" hidden></div>
       <canvas id="map" width="288" height="288"></canvas>
       <div id="prompt"></div>
@@ -274,7 +282,8 @@
       </div>
       <div class="tips">
         <span><kbd>WASD</kbd> Laufen</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>E</kbd> Greifen</span>
-        <span><kbd>Q</kbd> Figur</span><span><kbd>V / Rad</kbd> Kamera</span><span><kbd>Esc</kbd> Pause</span>
+        <span><kbd>X</kbd> Angriff halten</span><span><kbd>V / Rad</kbd> Kamera</span
+        ><span><kbd>Esc</kbd> Pause</span>
       </div>
       <div id="meter"><i></i></div>
     </div>
@@ -283,7 +292,6 @@
         <button id="leavePhoto" class="label">
           <svg><use href="#i-left" /></svg>Zurück
         </button>
-        <button id="photoTime" class="label">Abend</button>
         <button id="hideUi" class="label">Anzeige aus</button>
         <button id="snap" class="label">
           <svg><use href="#i-camera" /></svg>Foto speichern
@@ -300,95 +308,187 @@
         <section id="pause">
           <div id="pausedMode" class="eyebrow"></div>
           <h2>Pause</h2>
+          <div id="runInfo"></div>
           <button id="resume" class="go">Weiterspielen</button>
+          <div id="relics">
+            <strong id="relicTitle">Relikte ab Stufe II</strong>
+            <div id="relicChoices"></div>
+          </div>
           <button id="again">Neu starten</button>
           <button id="photo">
             <svg><use href="#i-camera" /></svg>Fotomodus
           </button>
-          <button id="pauseHelp">Steuerung &amp; Optionen</button>
+          <button id="pauseHelp">Hilfe &amp; Optionen</button>
           <button id="endFree">Runde beenden</button>
           <button id="exit" class="quiet">Zum Startbild</button>
         </section>
         <section id="options">
           <div class="choice tabs" role="group" aria-label="Ansicht">
-            <button id="controlsTab">Spielhilfe</button><button id="optionTab">Optionen</button>
+            <button id="controlsTab">Tasten</button><button id="guideTab">Spielwelt</button
+            ><button id="optionTab">Optionen</button>
           </div>
           <div id="helpContent">
-            <h2>Auf die Jagd!</h2>
-            <p>
-              Mit <b>E</b> oder Linksklick greifst du einen Gast. Mit Gast wirft <b>Linksklick</b> immer. Halte
-              die Taste und ziele von der offenen Seite auf den Bongkopf. Ein grüner Ring zeigt die Zielhilfe.
-              Lass los, sobald du bereit bist. Jeder Treffer füllt den Kopf um 25 % und bringt 200 Punkte plus
-              25 pro vollem Meter. Mit <b>E</b> kannst du direkt einfüllen. Der vierte Gast startet die
-              Rauchsequenz.
-            </p>
-            <div class="keys">
-              <kbd>WASD</kbd><span>Laufen · Umschalt zum Sprinten</span> <kbd>Maus</kbd
-              ><span>Umsehen · alternativ Pfeiltasten</span> <kbd>Leertaste</kbd
-              ><span>Springen · in der Luft erneut zum Stampfen</span> <kbd>E</kbd
-              ><span>Greifen · loslassen · Kopf füllen</span> <kbd>Linksklick</kbd
-              ><span>Greifen · mit Gast werfen</span> <kbd>G / Mittelklick</kbd
-              ><span>Ebenfalls zielen und werfen</span> <kbd>Rechtsklick</kbd
-              ><span>Blutfaust · ohne Gast Figurenfähigkeit</span> <kbd>F</kbd
-              ><span>Gast in der Hand zum Joint drehen und rauchen</span> <kbd>R</kbd><span>Figurenfähigkeit auslösen</span>
-              <kbd>C</kbd><span>Blutmond entfesseln</span> <kbd>Mausrad</kbd
-              ><span>In fünf Schritten bis zur Ego-Sicht zoomen</span> <kbd>V</kbd
-              ><span>Direkt zwischen 1. und 3. Person wechseln</span> <kbd>Q</kbd
-              ><span>Zwischen Joint und Blatt wechseln</span> <kbd>F</kbd
-              ><span>Mit leerer Hand Vollbild umschalten</span> <kbd>M / T</kbd
-              ><span>Ton oder Tageszeit wechseln</span> <kbd>B / Esc</kbd
-              ><span>Fotomodus oder Pause</span>
+            <h2>Steuerung</h2>
+            <div class="keyGroups">
+              <div>
+                <h3>Unterwegs</h3>
+                <div class="keys">
+                  <kbd>WASD</kbd><span>Laufen</span> <kbd>Shift</kbd><span>Sprinten</span>
+                  <kbd>Maus / Pfeile</kbd><span>Umsehen</span> <kbd>Leertaste</kbd
+                  ><span>Springen · erneut zum Stampfen</span> <kbd>Rad / V</kbd
+                  ><span>Zoomen / Ego- und Außenansicht</span> <kbd>Q</kbd><span>Joint und Blatt wechseln</span>
+                </div>
+                <h3>Mit einem Gast in der Hand</h3>
+                <div class="keys">
+                  <kbd>Linksklick</kbd><span>Werfen · halten zum Zielen</span> <kbd>G / Mitteltaste</kbd
+                  ><span>Ebenfalls zielen und werfen</span> <kbd>Rechtsklick</kbd><span>Blutfaust</span>
+                  <kbd>F</kbd><span>Joint drehen und Gast rauchen</span> <kbd>E</kbd
+                  ><span>Loslassen · an der Bong einfüllen</span>
+                </div>
+              </div>
+              <div>
+                <h3>Jagd und Kräfte</h3>
+                <div class="keys">
+                  <kbd>E / Linksklick</kbd><span>Gast greifen</span> <kbd>X</kbd
+                  ><span id="helpAttack">Magie · halten für weitere Angriffe</span> <kbd>R / Rechtsklick</kbd
+                  ><span id="helpSkill">Figurenfähigkeit</span> <kbd>C</kbd
+                  ><span>Blutmond auslösen · ab vier Treffern</span> <kbd>1 / 2 / 3</kbd
+                  ><span>Relikt wechseln ab Stufe II</span>
+                </div>
+                <h3>Spiel und Kamera</h3>
+                <div class="keys">
+                  <kbd>H / Esc</kbd><span>Hilfe umschalten / Pause</span> <kbd>M</kbd
+                  ><span>Ton umschalten</span> <kbd>B</kbd><span>Fotomodus · dort H für Anzeige</span>
+                  <kbd>F</kbd><span>Mit leerer Hand Vollbild</span> <kbd>E / Leertaste</kbd
+                  ><span>Rauchszene überspringen</span>
+                </div>
+              </div>
             </div>
-            <p>
-              <b>Glutspur</b> stößt Gäste beim Sprint um. Jeder Treffer bringt 40 Punkte.
-              <b>Blattwirbel</b> zieht Gäste in der Nähe zum Blatt. Drück <b>R</b> oder mit leerer Hand die
-              rechte Maustaste. Links unten siehst du, wann die Fähigkeit wieder bereit ist.
-            </p>
-            <p class="hint">
-              <b>Stampfattacke</b> landet direkt unter dir. Drück beim Sprung noch einmal die Leertaste. Direkte
-              Treffer bringen je 90 Punkte. Die Druckwelle schleudert Gäste und Strandbälle weg.
-            </p>
-            <p class="hint">
-              <b>Menschenkegeln</b> bringt 125 Punkte für den ersten Treffer, 250 für den zweiten. Der erste
-              Aufprall auf dem Boden zählt 100 Punkte, an einem Gegenstand 150. Die Wurflinie zeigt die
-              Flugbahn. Ein Hindernis kann den Wurf abfangen.
-            </p>
-            <p class="hint">
-              <b>Blutfaust</b> zerquetscht den Gast in deiner Hand und schleudert Umstehende weg. Vier
-              erfolgreiche Würfe, Stampftreffer, Blutfäuste oder Joints laden den <b>Blutmond</b> auf. Drück
-              <b>C</b> in einer Gruppe, um eine tödliche Welle auszulösen. Für den Auftrag oben rechts hast du
-              35 Sekunden.
-            </p>
-            <p class="hint">
-              <b>Mehr Punkte?</b> VIPs mit Stern zählen doppelt. An der Bong bekommst du 50 % mehr Fangpunkte
-              als mit einem Joint. Nur gerauchte Gäste zählen. Greife kurz nacheinander verschiedene Gäste für
-              eine Kombo. Fang den VIP mit zwei Sternen vor Ablauf der Zeit und rauch ihn für das Kopfgeld. Bei
-              einem Fehlwurf oder beim Loslassen verfällt es.
-            </p>
+            <div id="livePower" hidden></div>
+          </div>
+          <div id="guideContent" hidden>
+            <h2>Bong Beach</h2>
+            <div class="fieldGuide">
+              <figure id="harbourMap">
+                <div id="mapBoard" role="group" aria-label="Hafenplan und Orte">
+                  <canvas
+                    id="overview"
+                    width="864"
+                    height="792"
+                    role="img"
+                    aria-label="Die Bucht im Norden und der Aschenring im Süden"
+                  ></canvas>
+                  <button type="button" class="mapPin">Bong</button>
+                  <button type="button" class="mapPin">Aschenring</button>
+                  <button type="button" class="mapPin">Leuchtturm</button>
+                  <button type="button" class="mapPin">Pumpwerk</button>
+                </div>
+                <div id="mapLegend">
+                  <span><i></i>Du</span><span><i></i>Gäste</span>
+                </div>
+                <figcaption id="placeDetail" aria-live="polite"></figcaption>
+              </figure>
+              <div id="guideTopics">
+                <details name="guideTopic" open>
+                  <summary>Freies Spiel</summary>
+                  <p>
+                    <b>Du bist der Endboss.</b> Alle Gäste sind wehrlos. Sie fliehen, stolpern und lassen sich
+                    mit <b>E</b> greifen. Drück <b>F</b>, um den Gast in deiner Hand als Joint zu rauchen. Im
+                    freien Spiel gibt es weder Zeitdruck noch Aufträge. Über <b>Esc → Runde beenden</b> kommst
+                    du zur Auswertung. Für mehr Anzeigen wähle <b>Optionen → Spielanzeige → Ausführlich</b>.
+                  </p>
+                </details>
+                <details name="guideTopic">
+                  <summary>Vom Funken zum Endboss</summary>
+                  <p>
+                    Jeder besiegte oder gerauchte Gast zählt einmal. Bei <b>3, 7, 13 und 22</b> Siegen steigen
+                    Tempo und Reichweite. <b>R</b> lädt schneller. Danach füllen je zwölf Siege <b>C</b> und
+                    <b>R</b>. Jede Runde beginnt auf Stufe I.
+                  </p>
+                  <p>
+                    <b>1 Zunder</b> verkürzt die Pause zwischen X-Angriffen um 28 %. <b>2 Amboss</b> verstärkt
+                    Stampfer und lässt Würfe ein Beben auslösen. <b>3 Gewitter</b> lässt X auf ein zweites Ziel
+                    überspringen.
+                  </p>
+                </details>
+                <details name="guideTopic">
+                  <summary>Magie und Blutmond</summary>
+                  <p>
+                    Halte <b>X</b> für Glutsicheln oder Dornenfächer. Mit <b>R</b> saugt der Joint Gäste in den
+                    Höllenschlund. Das Blatt fängt sie im Dornenkäfig. Schnapp dir noch einen, bevor die Dornen
+                    zuschlagen.
+                  </p>
+                  <p>
+                    Vier Treffer laden den <b>Blutmond</b>. Drück <b>C</b>, um alle in Reichweite zu treffen.
+                    Die roten Steine am Handschuh zeigen die Ladung. Die Blattgravur leuchtet, wenn
+                    <b>R</b> bereit ist.
+                  </p>
+                </details>
+                <details name="guideTopic">
+                  <summary>Bong oder Joint</summary>
+                  <p>
+                    Mit <b>E</b> füllst du an der Bong ein Viertel des Kopfs. Oder wirf den Gast von der offenen
+                    Seite hinein. Ein Treffer bringt 200 Punkte plus 25 pro vollem Meter. Nach dem vierten Gast
+                    rauchst du den Kopf und bekommst den <b>Königszug</b>.
+                  </p>
+                  <p>
+                    Mit <b>F</b> drehst du unterwegs einen Joint und bekommst den <b>Rauchgriff</b>. Bereits
+                    eingefüllte Gäste bleiben im Bongkopf.
+                  </p>
+                </details>
+                <details name="guideTopic">
+                  <summary>Deine Kräfte nach dem Rauchen</summary>
+                  <p>
+                    <b>Rauchgriff · 12 Sekunden</b> Du läufst schneller. Mit <b>E</b> oder Linksklick greifst du
+                    2,25 m weiter.
+                  </p>
+                  <p>
+                    <b>Königszug · 16 Sekunden</b> Deine Angriffe mit <b>X</b> und <b>R</b> treffen größere
+                    Gruppen. <b>C</b> ist sofort bereit und reicht weiter. Kombinierst du beide Kräfte, springt
+                    der erste Treffer mit <b>X</b> auf bis zu zwei weitere Gäste über.
+                  </p>
+                </details>
+                <details name="guideTopic">
+                  <summary>Rund um den Hafen</summary>
+                  <p>
+                    Der <b>Aschenring</b> liegt hinter dem Startplatz. Am <b>Leuchtturm</b> im Westen und am
+                    <b>Pumpwerk</b> im Osten findest du weitere Gäste. Die Gebäude dienen zur Orientierung.
+                  </p>
+                  <p>
+                    Wähle einen Ort auf dem Hafenplan. Du siehst die Entfernung und wie viele Gäste sich im
+                    Umkreis von acht Metern aufhalten. Bei der Bong siehst du den Füllstand.
+                  </p>
+                </details>
+                <details name="guideTopic">
+                  <summary>Bestzeit und Punktejagd</summary>
+                  <p>
+                    Für die <b>Bestzeit</b> rauchst du zwölf Gäste. In der <b>Punktejagd</b> zählen auch Würfe,
+                    Aufträge und Kopfgelder. Fang den VIP mit zwei Sternen rechtzeitig und rauch ihn. Ein
+                    Fehlwurf oder Loslassen kostet dich das Kopfgeld.
+                  </p>
+                  <p>
+                    VIPs zählen doppelt. Schnelle Fänge erhöhen die Kombo. Die Bong bringt 50 % mehr Fangpunkte
+                    als ein Joint. Beim Menschenkegeln bringen die ersten beiden Treffer 125 und 250 Punkte.
+                  </p>
+                </details>
+              </div>
+            </div>
           </div>
           <div id="optionContent">
             <h2>Optionen</h2>
             <div class="rows">
+              <label
+                >Spielanzeige<select id="interfaceMode">
+                  <option value="minimal" selected>Minimal</option>
+                  <option value="full">Ausführlich</option>
+                </select></label
+              >
               <label
                 >Grafik<select id="quality">
                   <option value="0">Automatisch</option>
                   <option value="1">Schwach</option>
                   <option value="2">Mittel</option>
                   <option value="3">Hoch</option>
-                </select></label
-              >
-              <label
-                >Tageszeit<select id="lighting">
-                  <option value="day">Tag</option>
-                  <option value="sunset" selected>Abend</option>
-                  <option value="night">Nacht</option>
-                </select></label
-              >
-              <label
-                >Kulisse<select id="setting">
-                  <option value="auto" selected>Automatisch</option>
-                  <option value="island">Tropenstrand</option>
-                  <option value="urban">Westküste</option>
                 </select></label
               >
               <label
@@ -403,6 +503,7 @@
                   <option value="beach">Beach Funk</option>
                   <option value="rush">Surf Ska</option>
                   <option value="night">Night Drive</option>
+                  <option value="crown">Aschekrone</option>
                 </select></label
               >
               <label>Musik<input type="range" min="0" max="100" id="music" value="34" /></label>

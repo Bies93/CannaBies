@@ -1,7 +1,8 @@
 import { glassLibrary, glassSurface } from './glassShader'
-import { bindDistrict, skyNames } from './surfaces'
+import { bindDistrict } from './surfaces'
 import { light, sunProject, lightingLibrary, surfaceLighting, lightFinish } from './lighting'
 import { equipmentSurface } from './equipment'
+import { eventGrade, eventUniforms, omen, source, nova, sigil } from './eventLight'
 import { actorMotion, actorSurface, skinMotion } from './actorShader'
 import { heroMotion, heroSurface } from './heroShader'
 import { cityMotion } from './cityShader'
@@ -347,13 +348,14 @@ uniform vec3 eye;
 varying float propCover;
 #endif
 uniform float outfit;
-uniform float urbanLook;
 uniform sampler2D tex,shade,heroMap;
 uniform vec4 pose,rig,complexion;
 #if defined(ACTOR) && !defined(HERO)
 varying vec3 rest;
+uniform vec4 dissolve;
 #endif
 ${lightingLibrary}
+${eventUniforms}
 ${glassLibrary}
 uniform float clock; uniform vec4 motion;
 void main(){
@@ -383,7 +385,7 @@ void main(){
  vec4 ink=texture2D(tex,U);if(ink.a<.4)discard;col=ink.rgb;
  #endif
  #ifdef FLOOR
- col=texture2D(tex,(U-.5)*1.5+.5).rgb;
+ col=texture2D(tex,U).rgb;
  #endif
 ${surfaceLighting}
  #ifdef ACTOR
@@ -391,6 +393,14 @@ ${surfaceLighting}
 ${heroSurface}
  #else
 ${actorSurface}
+ if(dissolve.w>0.){
+   vec2 crust=rest.xy*vec2(23.4,17.2)+rest.zz*vec2(11.,-8.);
+   float fleck=.5*valueNoise(crust)+.3*valueNoise(crust*2.7)+.2*valueNoise(crust*.43);
+   float lip=clamp(rest.y*.71+.56*(fleck-.27),0.,1.)-dissolve.w;
+   if(lip<0.) discard;
+   float hot=exp(-lip*11.4);
+   lit=lit*mix(.83,.19,hot)+dissolve.rgb*(hot*1.6+.17)+vec3(1.,.87,.55)*exp(-lip*61.);
+ }
  #endif
  #endif
 ${equipmentSurface}
@@ -408,6 +418,7 @@ ${equipmentSurface}
  lit=mix(lit,lit*.31+vec3(1.61,.39,.033)*(.53+.6*coal+.29*max(0.,n.y)),fire);
  #endif
 ${glassSurface}
+${eventGrade}
 ${lightFinish}
 }`
 export function shader(scene: Scene, name: string, mode = '', tex?: Texture, shade?: Texture) {
@@ -431,11 +442,15 @@ export function shader(scene: Scene, name: string, mode = '', tex?: Texture, sha
         'leftLeg',
         'rightLeg',
         'stepMix',
+        'dissolve',
         'clock',
         'motion',
         'lighting',
+        'omen',
+        'sourceLight',
+        'nova',
+        'sigil',
         'outfit',
-        'urbanLook',
       ],
       samplers: [
         'tex',
@@ -449,13 +464,16 @@ export function shader(scene: Scene, name: string, mode = '', tex?: Texture, sha
         'stoneNormal',
         'seafront',
         'movingReflection',
-        ...skyNames,
       ],
       defines: name === 'Held' ? ['#define ACTOR', '#define HERO'] : mode ? ['#define ' + mode] : [],
     },
   )
   m.backFaceCulling = false
   m.setVector4('lighting', light)
+  m.setVector4('omen', omen)
+  m.setVector4('sourceLight', source)
+  m.setVector4('nova', nova)
+  m.setVector4('sigil', sigil)
   m.metadata = { pass: mode, reflectionOrigin: null }
   if (mode === 'ACTOR') m.setFloat('localCapture', 0)
   bindDistrict(m, scene, mode)

@@ -34,6 +34,12 @@ const jokes: Record<Personality, string[]> = {
     'Ich steh auf der Liste!',
   ],
 }
+const sorcery = [
+  'Ich dachte, das sei eine Palme!',
+  'Das war mein letzter Strandtag!',
+  'Ich wollte nur ein Feuerzeug!',
+  'Mein Handtuch liegt da noch!',
+]
 const stunned = ['Falsche Sportart!', 'Elfmeter!', 'Das gibt Gelb!', 'Wer war das?!']
 
 // Pick a single visible speaker away from the reticle. The bubble follows a
@@ -96,7 +102,7 @@ export class Banter {
       this.speaker = n
       this.ends = g.time + 1.62
       this.next = g.time + 6.11 + Math.random() * 1.7
-      const words = n.stun > 0.05 ? stunned : jokes[n.personality]
+      const words = n.stun > 0.05 ? stunned : g.reign.field || g.reign.bong ? sorcery : jokes[n.personality]
       this.el.textContent = words[(n.id + this.index++) % words.length]
       this.el.hidden = false
     }

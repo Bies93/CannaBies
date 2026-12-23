@@ -1,6 +1,8 @@
 import { ReflectionProbe } from '@babylonjs/core/Probes/reflectionProbe'
 import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
+import { Frustum } from '@babylonjs/core/Maths/math.frustum'
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
 import { Color4 } from '@babylonjs/core/Maths/math.color'
 import { ShaderMaterial, vertexProgram } from './geo'
 import { light } from './lighting'
@@ -24,7 +26,6 @@ export class Cinema {
   private panorama: ReflectionProbe
   finish: Finish
   private casters: ShaderMaterial[] = []
-  setting = 'auto'
   detail = 0
   constructor(public game: Game) {
     const scene = game.scene
@@ -142,6 +143,52 @@ export class Cinema {
       target.renderList!.push(body)
       target.setMaterialForRendering(body, caster)
     }
+    // The moving shadow pass sees the whole island from above. Reject only
+    // freely walking guests whose complete shadow misses the player's view.
+    // Thrown bodies, tall palms, the hero and props may cast much farther.
+    const silhouettes = new Map<AbstractMesh, (typeof crowd)[number]['n']>(
+      crowd.map(({ proxy, n }) => [proxy, n]),
+    )
+    const planes = Frustum.GetPlanes(game.camera.getTransformationMatrix())
+    const casters: AbstractMesh[] = []
+    this.map.getCustomRenderList = (_, list) => {
+      if (!list) return null
+      Frustum.GetPlanesToRef(game.camera.getTransformationMatrix(), planes)
+      casters.length = 0
+      for (const m of list) {
+        const n = silhouettes.get(m)
+        if (n?.mode === 'free') {
+          const p = n.mesh.position
+          // The longest sunset shadow reaches 1.59 times the caster height.
+          if (planes.some((plane) => plane.dotCoordinate(p) < -2.7)) continue
+        }
+        casters.push(m)
+      }
+      return casters
+    }
+    // Give the depth buffer a chance to reject expensive fragments. In
+    // particular, most of the procedural sea is behind opaque paving. Keep
+    // materials together and leave transparent glass/particle sorting alone.
+    const drawOrder = new Map<AbstractMesh, number>()
+    for (const mesh of scene.meshes) {
+      const pass = mesh.material?.metadata?.pass
+      const group =
+        mesh.name === 'Himmel'
+          ? 8
+          : pass === 'COAST'
+            ? 7
+            : pass === 'PRINT'
+              ? 5
+              : pass === 'FLOOR'
+                ? 4
+                : pass === 'TOWN'
+                  ? 3
+                  : pass === 'ACTOR' && mesh.name !== 'Held'
+                    ? 2
+                    : 1
+      drawOrder.set(mesh, group)
+    }
+    scene.setRenderingOrder(0, (a, b) => (drawOrder.get(a.getMesh()) ?? 1) - (drawOrder.get(b.getMesh()) ?? 1))
     scene.onBeforeRenderObservable.add(() => {
       if (this.detail > 1) for (const m of this.casters) m.setFloat('clock', game.clock)
       // Keep features that actually resolve on screen. Hysteresis prevents
@@ -153,6 +200,8 @@ export class Cinema {
       const portrait = this.detail === 3 ? 89 : this.detail === 2 ? 141 : 167
       for (const { n, proxy, visible } of crowd) {
         if (!n.mesh.isEnabled()) continue
+        const dissolving = n.dissolve.w > 0
+        if (proxy.isEnabled() === dissolving) proxy.setEnabled(!dissolving)
         n.feet.update(n.pose, n.motion.x, n.rig)
         const p = n.mesh.position
         const dist2 = (eye.x - p.x) ** 2 + (eye.y - p.y - 0.35) ** 2 + (eye.z - p.z) ** 2
@@ -174,13 +223,6 @@ export class Cinema {
   refreshReflections() {
     this.panorama.cubeTexture.resetRefreshCounter()
     this.permanent.resetRefreshCounter()
-  }
-  setLight(name: string) {
-    this.game.world.setLook(this.setting === 'auto' ? name !== 'sunset' : this.setting === 'urban')
-    this.refreshReflections()
-    light.x = name === 'night' ? 1 : 0
-    light.y = name === 'day' ? 1 : 0
-    this.map.resetRefreshCounter()
   }
   setLevel(level: number) {
     if (this.detail === level) return

@@ -92,8 +92,8 @@ export class FirstPersonHands {
       sway = g.run * g.motionScale
     const drop = Math.min(1, Math.abs(g.player.vy) * 0.156) * g.motionScale
     const lead = g.grip.weight > 0 ? Math.sign(g.grip.target.w) : 1
-    const pull = clamp(g.vortex * 3),
-      rush = clamp(g.dash * 8)
+    const pull = g.leaf ? g.reign.castPose : 0,
+      rush = g.leaf ? 0 : g.reign.castPose
     for (const { base, knuckles, s, leaf, pose, motion } of this.hands) {
       const on = visible && leaf === g.leaf
       base.setEnabled(on)
@@ -122,6 +122,11 @@ export class FirstPersonHands {
         base.position.y += g.havoc.squeeze * 0.123 + wind * 0.062 + swing * 0.087
         base.position.z += swing * 0.176 - wind * 0.056
         base.rotation.x -= wind * 0.41 + swing * 0.24
+        const cast = g.reign.castPose
+        base.position.x -= cast * 0.17
+        base.position.y += cast * 0.086
+        base.position.z += cast * 0.27
+        base.rotation.z -= cast * 1.15
       }
       // The fingers anticipate contact and close as the hand is withdrawn.
       const close = clamp((catchPhase - 0.529) * 4.84) * grab

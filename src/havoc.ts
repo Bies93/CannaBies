@@ -3,6 +3,7 @@ import type { Guest } from './gameplayCrowd'
 import { clamp, sin, cos, tau, type P } from './geo'
 
 const contracts = [
+  { event: 'spell', label: 'Besiege 3 Gäste mit Magie', goal: 3, bonus: 300 },
   { event: 'splat', label: 'Lande 2 blutige Würfe', goal: 2, bonus: 250 },
   { event: 'basket', label: 'Triff den Bongkopf', goal: 1, bonus: 450 },
   { event: 'crush', label: 'Zerquetsche 2 Gäste', goal: 2, bonus: 300 },
@@ -25,8 +26,7 @@ export class Havoc {
   private pulse = 0
   private victim?: Guest
   private squeezeTime = 0
-  private blast = { x: 0, z: 0, y: 0, t: 2, hits: 0 }
-  flash = 0
+  private blast = { x: 0, z: 0, y: 0, t: 2, hits: 0, radius: 6.1 }
   constructor(private g: Game) {}
   get crushing() {
     return !!this.victim
@@ -34,16 +34,20 @@ export class Havoc {
   get squeeze() {
     return clamp(this.squeezeTime / 0.265)
   }
+  refill() {
+    this.rage = maxRage
+  }
   reset() {
     this.victim = undefined
     this.squeezeTime = 0
     this.blast.t = 2
-    this.rage = this.crushed = this.moonKills = this.completed = this.flash = 0
+    this.rage = this.crushed = this.moonKills = this.completed = 0
     this.progress = this.index = this.pulse = 0
     this.left = 35
   }
   record(event: Event, count = 1) {
     if (event !== 'moon' && event !== 'strike') this.rage = Math.min(maxRage, this.rage + count)
+    if (this.g.mode !== 'rush') return
     const c = contracts[this.index]
     if (event !== c.event || this.pulse > 0) return
     this.progress += count
@@ -59,7 +63,6 @@ export class Havoc {
     if (!g.carried || g.finished || g.smoke || g.throws.aiming || this.crushing) return
     this.victim = g.carried
     this.squeezeTime = 0.001
-    g.dash = g.vortex = 0
     g.sound.play('latch', 0.82, 0.72)
   }
   private burst(n: Guest, hand: P) {
@@ -69,7 +72,6 @@ export class Havoc {
     this.squeezeTime = 0
     g.releaseGuest(n)
     g.splat(n, x, z, sin(g.yaw) * 5, cos(g.yaw) * 5, 17, y, [0, 1, 0])
-    this.flash = 0.95
     this.crushed++
     this.record('crush')
     let h = 0
@@ -91,25 +93,30 @@ export class Havoc {
   cast() {
     const g = this.g
     if (g.finished || g.smoke || this.crushing || g.throws.aiming || this.blast.t < 1.2) return
-    if (this.rage < maxRage) return g.say('Blutmond · Noch ' + (maxRage - this.rage) + ' Treffer', 0.85)
+    if (this.rage < maxRage) return g.say('Blutmond · Noch ' + (maxRage - this.rage) + ' Treffer', 0.85, true)
     this.rage = 0
-    this.blast = { x: g.player.x, z: g.player.z, y: g.player.y, t: 0, hits: 0 }
+    this.blast = { x: g.player.x, z: g.player.z, y: g.player.y, t: 0, hits: 0, radius: g.reign.moonRadius }
+    g.reign.art.eclipse()
+    g.sound.cue('eclipse')
     g.sound.play('vortex', 0.93, 0.66)
-    this.flash = 0.77
   }
   private moon(dt: number) {
     const s = this.blast,
       g = this.g
     const last = s.t
     s.t += dt
-    const r = 6.1 * clamp((s.t - 0.17) / 0.62),
+    const r = s.radius * clamp((s.t - 0.17) / 0.62),
       fade = clamp((1.22 - s.t) * 2.65)
     const angle = s.t * 1.52
     if (last < 0.79) {
       for (const n of g.guests) {
         if (n.mode !== 'free' && n.mode !== 'ragdoll') continue
         const d = Math.hypot(n.x - s.x, n.z - s.z)
-        if (d > r || d < 6.1 * clamp((last - 0.17) / 0.62) || !g.town.sight(s, n, s.y + 0.75, n.lift + 0.53))
+        if (
+          d > r ||
+          d < s.radius * clamp((last - 0.17) / 0.62) ||
+          !g.town.sight(s, n, s.y + 0.75, n.lift + 0.53)
+        )
           continue
         const k = 4 / Math.max(0.1, d)
         g.splat(n, n.x, n.z, (n.x - s.x) * k, (n.z - s.z) * k, 16, n.lift + 0.44)
@@ -123,7 +130,7 @@ export class Havoc {
       g.say(s.hits ? 'Blutmond · ' + s.hits + ' Treffer  +' + s.hits * 120 : 'Blutmond · Kein Treffer', 1.22)
       g.sound.play('wave', 1, 0.84)
     }
-    const w = 6.25 * clamp(0.3 + s.t * 2.7),
+    const w = (s.radius + 0.15) * clamp(0.3 + s.t * 2.7),
       a = cos(angle) * w,
       b = sin(angle) * w
     g.fx.quad(s.x, s.y + 0.044, s.z, [a, 0, b], [-b, 0, a], crimson, fade, 13, s.t)
@@ -145,7 +152,6 @@ export class Havoc {
   }
   update(dt: number, hand: P) {
     const g = this.g
-    this.flash = Math.max(0, this.flash - 2.7 * dt)
     if (g.smoke) return
     if (this.victim) {
       const n = this.victim
@@ -158,6 +164,7 @@ export class Havoc {
       if (this.squeeze >= 1) this.burst(n, hand)
     }
     if (this.blast.t < 1.22) this.moon(dt)
+    if (g.mode !== 'rush') return
     if (this.pulse > 0) this.pulse -= dt
     else this.left -= dt
     if (this.left <= 0 || this.pulse < 0 || (this.pulse === 0 && this.progress >= contracts[this.index].goal)) {
@@ -173,12 +180,15 @@ export class Havoc {
       const el = document.getElementById(id)!
       if (el.textContent !== v) el.textContent = v
     }
+    label('moonCharge', ready ? 'Bereit' : this.rage + '/' + maxRage)
+    document.getElementById('moon')!.classList.toggle('charged', ready)
+    const contract = document.getElementById('contract')!
+    contract.hidden = this.g.mode !== 'rush'
+    if (contract.hidden) return
     label('contractName', this.pulse > 0 ? 'Auftrag erfüllt!' : c.label)
     label('contractBonus', '+' + c.bonus)
     label('contractTime', this.pulse > 0 ? '✓' : Math.ceil(this.left) + ' s')
     label('contractProgress', c.goal === 1 || this.pulse > 0 ? '' : this.progress + '/' + c.goal)
-    label('moonCharge', ready ? 'Bereit' : this.rage + '/' + maxRage)
-    document.getElementById('moon')!.classList.toggle('charged', ready)
-    document.getElementById('contract')!.classList.toggle('done', this.pulse > 0)
+    contract.classList.toggle('done', this.pulse > 0)
   }
 }

@@ -1,17 +1,18 @@
+import { bounds } from './layout'
+export { bounds } from './layout'
 import { clamp, cos, sin, tau } from './geo'
 
 export type Point = { x: number; z: number }
 export type Obstacle = Point & { w: number; d: number; h: number; r: number; kind: string }
 export type Velocity = { vx: number; vz: number }
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
-export const bounds = { x: 20, z0: -18, z1: 19.6 }
 export const wrap = (a: number) => Math.atan2(sin(a), cos(a))
 export const turn = (a: number, b: number, t: number) => a + wrap(b - a) * clamp(t)
 
 // Static obstacles are indexed as the town is created. This is intentionally a broad
 // phase only. Contact solving and line-of-sight queries still use the actual shapes.
-const stride = 12
-const cell = (x: number) => clamp(Math.floor((x + 24) / 4), 0, stride - 1)
+const stride = 2 * (Math.ceil(Math.max(bounds.x, -bounds.z0, bounds.z1) / 4) + 1)
+const cell = (x: number) => clamp(Math.floor(x / 4) + stride / 2, 0, stride - 1)
 const padding = 1.75
 function overlap(x: number, z: number, r: number, o: Obstacle) {
   const dx = Math.max(0, Math.abs(x - o.x) - o.w)

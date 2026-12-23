@@ -18,8 +18,8 @@ const data = (f, t) => 'data:' + t + ';base64,' + readFileSync(f).toString('base
 const visitors = data('public/models/visitors.bin', 'application/octet-stream')
 const clips = Object.fromEntries(
   readdirSync('public/audio')
-    .filter((n) => n.endsWith('.wav'))
-    .map((n) => [n.slice(0, -4), data('public/audio/' + n, 'audio/wav')]),
+    .filter((n) => n.endsWith('.wav') || n === 'crown.mp3')
+    .map((n) => [n.slice(0, -4), data('public/audio/' + n, n.endsWith('.mp3') ? 'audio/mpeg' : 'audio/wav')]),
 )
 const maps = Object.fromEntries(
   readdirSync('public/textures')

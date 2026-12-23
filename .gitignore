@@ -24,14 +24,13 @@
 !/public/licenses.txt
 !/public/audio/
 !/public/audio/*.wav
+!/public/audio/crown.mp3
 !/public/models/
 !/public/models/visitors.bin
 !/public/textures/
 !/public/textures/district.webp
 !/public/textures/dusk.webp
 !/public/textures/faces.webp
-!/public/textures/grey.webp
-!/public/textures/moon.webp
 !/public/textures/stone.webp
 !/public/textures/grain.jpg
 !/public/textures/stone-n.jpg

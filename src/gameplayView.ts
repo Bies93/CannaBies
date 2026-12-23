@@ -104,7 +104,7 @@ export class Tags {
     let j = 0,
       k = 0
     this.bounty.setEnabled(false)
-    if (!inMenu && !g.smoke)
+    if (!inMenu && !g.smoke && (!g.minimal || g.mode === 'rush'))
       for (const n of g.guests)
         if (n.mode === 'free' || n.mode === 'ragdoll') {
           if (n === g.bountyTarget && !g.bountyCarried) {
@@ -140,7 +140,7 @@ export class Tags {
         }
     for (; j < this.stars.length; j++) this.stars[j].setEnabled(false)
     for (; k < this.panic.length; k++) this.panic[k].setEnabled(false)
-    this.focused.setEnabled(!!focused && !inMenu && !g.smoke)
+    this.focused.setEnabled(!!focused && !inMenu && !g.smoke && !g.minimal)
     if (focused) {
       this.focused.position.set(focused.x, 0.037, focused.z)
       this.focused.rotation.y = g.clock * 1.45
@@ -157,6 +157,7 @@ export const eyeStep = 5
 export class CameraRig {
   thirdStep = 0
   private zoom = 0
+  private mantle = 0
   firstMix = 0
   wallMix = 0
   wallClose = false
@@ -175,6 +176,7 @@ export class CameraRig {
     this.wallClose = false
     this.firstMix = this.g.first ? 1 : 0
     this.zoom = this.thirdStep / (eyeStep - 1)
+    this.mantle = 0
   }
   view(menu: boolean, dt: number) {
     const g = this.g,
@@ -201,23 +203,25 @@ export class CameraRig {
     this.firstMix = clamp(this.firstMix + (g.first ? 1 : -1) * dt * 4.74)
     const fp = smooth(this.firstMix)
     this.zoom += (this.thirdStep / (eyeStep - 1) - this.zoom) * (1 - Math.exp(-dt * 17))
+    this.mantle += (clamp((g.reign.tier - 1) / 2) - this.mantle) * (1 - Math.exp(-dt * 2.08))
     const nearShoulder = this.zoom
     const movement = clamp(Math.hypot(p.vx, p.vz) / 8.4)
     this.velocity += (movement - this.velocity) * lag
-    const roll = g.lateral * 0.027 + g.vortex * 0.024 * sin(g.clock * 9)
+    const roll = g.lateral * 0.027
     this.bank += (roll - this.bank) * lag
     this.bob += (Math.cos(g.step * 2) * 0.023 * g.run - this.bob) * lag
     const shake = this.shake * g.motionScale
     const viewHeight = 1.636 + p.y + (this.bob * fp - 0.083 * g.landing) * g.motionScale
     const shoulder = (g.leaf ? 0.858 : 0.993) + 0.33 * this.velocity * (1 - 0.66 * nearShoulder)
-    const far = (g.leaf ? 3.84 : 4.93) + 0.52 * this.velocity,
+    const far = (g.leaf ? 3.84 : 4.93) + 0.52 * this.velocity + this.mantle * (g.leaf ? 1.57 : 1.16),
       back = far + ((g.leaf ? 1.94 : 1.72) - far) * nearShoulder,
       flat = cos(g.look) * back
     const dx = -sin(g.yaw) * flat + cos(g.yaw) * shoulder,
       dz = -cos(g.yaw) * flat - sin(g.yaw) * shoulder
     const normalY =
       sin(g.look) * back +
-      (1 - 0.64 * nearShoulder) * ((g.leaf ? 0.241 : 0.343) + (g.leaf ? 0.855 : 0.753) * this.velocity)
+      (1 - 0.64 * nearShoulder) *
+        ((g.leaf ? 0.241 : 0.343) + (g.leaf ? 0.855 : 0.753) * this.velocity + this.mantle * 0.53)
     const natural = fp > 0.999 ? 1 : g.town.boom(p.x, viewHeight, p.z, dx, normalY, dz)
     // Rise to clear low vehicles instead of repeatedly diving into their roof.
     const overhead =
@@ -236,7 +240,7 @@ export class CameraRig {
     this.wallMix = clamp(this.wallMix + (this.wallClose ? 1 : -1) * dt * 7.9)
     const offset = clearance * (1 - fp) * (1 - smooth(this.wallMix))
     this.aimOffset = shoulder * offset * 0.367
-    const speedFov = 0.045 * this.velocity ** 2 + 0.139 * clamp(g.dash * 6) + 0.061 * clamp(g.vortex)
+    const speedFov = 0.045 * this.velocity ** 2 + 0.048 * g.reign.castPose
     c.fov = 0.98 + 0.255 * fp + (0.069 * this.velocity + speedFov) * g.motionScale
     c.position.set(p.x + dx * offset, Math.max(0.314, viewHeight + up * offset), p.z + dz * offset)
     c.rotation.set(

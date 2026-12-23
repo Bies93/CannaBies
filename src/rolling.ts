@@ -1,6 +1,5 @@
 import type { Game } from './game'
 import { Geo, ShaderMaterial, V, Vector4, clamp, cos, sin, tau, rng, type Mesh } from './geo'
-import { light } from './lighting'
 
 const ramp = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t))
 
@@ -50,7 +49,7 @@ void main(){
 }`
 const fragmentSource = `
 precision highp float;
-uniform vec4 phase,lighting;
+uniform vec4 phase;
 varying vec3 P,N;
 varying vec4 C;
 float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -72,7 +71,7 @@ void main(){
    if(abs(P.x+.240)<.003)col=vec3(.94,.69,.27)*diffuse;
    col*=1.-.13*pow(.5+.5*sin(P.x*173.+P.y*26.+mottled*7.),13.);
  }
- col*=mix(vec3(1.,.96,.89),vec3(.6,.68,.87),lighting.x);
+ col*=vec3(1.,.96,.89);
  float ash=phase.y*smoothstep(.253,.296,P.x+.021*mottled);
  float heat=phase.y*(.63+.2*sin(phase.z*32.)+.17*sin(phase.z*53.+fibers));
  vec3 coal=mix(vec3(.067,.043,.039),vec3(.45,.44,.43),.48*mottled+.19*fibers);
@@ -162,12 +161,11 @@ export class Rolling {
       { vertexSource, fragmentSource },
       {
         attributes: ['position', 'normal', 'color'],
-        uniforms: ['worldViewProjection', 'phase', 'lighting'],
+        uniforms: ['worldViewProjection', 'phase'],
       },
     )
     mat.backFaceCulling = false
     mat.setVector4('phase', this.phase)
-    mat.setVector4('lighting', light)
     this.sheet = paper().mesh(g.scene, 'Strandmischung', mat)
     this.sheet.renderingGroupId = 1
     this.sheet.alwaysSelectAsActiveMesh = true

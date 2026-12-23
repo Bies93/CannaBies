@@ -1,3 +1,4 @@
+import { bounds, pierEdge } from './layout'
 import { type P, pi, tau, sin, cos, add, tone, rng } from './geo'
 import { type Kit, timber, enamel, reflect, pair } from './cityModel'
 import {
@@ -17,7 +18,6 @@ import {
   lantern,
   mix,
 } from './cityCraft'
-import { urbanPromenade } from './cityUrbanPier'
 
 function lamp(kit: Kit, x: number, z: number) {
   const { g, mid, hi, town, shade } = kit
@@ -323,10 +323,10 @@ function pier(kit: Kit) {
     }
     g.paint(linen, () => g.path('ad8b59', points, 0.035, 6))
   }
-  for (let j = -10; j <= 10; j++) post(j * 2, 19.83, j < 10 ? 2 : 0, 0)
+  for (let x = -bounds.x; x <= bounds.x; x += 2) post(x, pierEdge, x < bounds.x ? 2 : 0, 0)
   for (let s of pair) {
-    for (let j = -9; j < 10; j++) post(20 * s, j * 2 - 0.169, 0, 2)
-    g.at(6 * s, 0, 19.83, 0, () => {
+    for (let z = pierEdge - 2; z > bounds.z0; z -= 2) if (z >= -4 || z < -18) post(bounds.x * s, z, 0, 2)
+    g.at(6 * s, 0, pierEdge, 0, () => {
       for (let j = 0; j < 20; j++) {
         const p = (a: number): P => [0.373 * sin(a), 0.713 + 0.373 * cos(a), -0.188]
         g.paint(linen, () =>
@@ -377,12 +377,11 @@ function pier(kit: Kit) {
     })
   }
 }
-export function street(kit: Kit, urban = false) {
-  if (urban) return urbanPromenade(kit)
+export function street(kit: Kit) {
   for (let side of pair) {
     for (let j of [-10.7, -0.83]) lamp(kit, side * 13.63, j)
     for (let j of [-15.4, 11.45]) lamp(kit, side * 4.61, j)
-    lamp(kit, side < 0 ? -4.02 : 6.01, -0.28)
+    lamp(kit, side < 0 ? -4.91 : 6.83, -0.28)
     bench(kit, 1.85 * side, 17.8)
   }
   umbrella(kit, -8.6, 15.32, '8d6a41')

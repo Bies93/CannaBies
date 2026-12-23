@@ -1,0 +1,111 @@
+import type { Game } from './game'
+import { milestones, relics } from './reign'
+import { clamp } from './geo'
+
+const byId = (id: string) => document.getElementById(id)!
+const label = (id: string, value: string) => {
+  const el = byId(id)
+  if (el.textContent !== value) el.textContent = value
+}
+const keys = ['I', 'II', 'III', 'IV', 'V']
+export function helpStatus(g: Game, live: boolean) {
+  const r = g.reign
+  label('helpAttack', r.attackName + ' · halten zum Wiederholen')
+  label('helpSkill', g.abilityName + ' · R auch mit Gast')
+  byId('livePower').hidden = !live
+  if (!live) return
+  const lines = [
+    'Stufe ' + keys[r.tier] + ' · ' + r.title,
+    r.slain + ' direkt erledigt',
+    g.count + ' geraucht',
+    r.tier ? relics[r.relic - 1][0] : '',
+    g.abilityName + (g.skillWait ? ' in ' + Math.ceil(g.skillWait) + ' s' : ' bereit'),
+    'Blutmond ' + (g.havoc.rage >= 4 ? 'bereit' : g.havoc.rage + '/4'),
+    'Bong ' + g.bowl.count * 25 + ' %',
+    r.joint ? 'Rauchgriff · +2,25 m · ' + Math.ceil(r.joint) + ' s' : '',
+    r.bong ? 'Königszug · X, R, C · ' + Math.ceil(r.bong) + ' s' : '',
+  ]
+  label('livePower', lines.filter(Boolean).join('  ·  '))
+}
+export function relicMenu(g: Game) {
+  const choices = byId('relicChoices'),
+    r = g.reign
+  label(
+    'runInfo',
+    'Stufe ' +
+      keys[r.tier] +
+      ' · ' +
+      r.title +
+      ' · ' +
+      r.souls +
+      ' besiegt · ' +
+      g.points.toLocaleString('de-DE') +
+      ' Pkt.',
+  )
+  if (!choices.childElementCount)
+    relics.forEach(([title, desc], i) => {
+      const b = document.createElement('button')
+      b.innerHTML = '<kbd>' + (i + 1) + '</kbd><span><b>' + title + '</b> ' + desc + '</span>'
+      b.onclick = () => {
+        r.choose(i + 1)
+        relicMenu(g)
+      }
+      choices.append(b)
+    })
+  Array.from(choices.children).forEach((el, i) => {
+    const b = el as HTMLButtonElement
+    b.disabled = !r.tier || !!g.smoke
+    b.setAttribute('aria-pressed', String(!!r.tier && r.relic === i + 1))
+  })
+}
+function buff(id: string, time: number) {
+  const el = byId(id)
+  el.hidden = !time
+  if (time) {
+    const t = Math.ceil(time) + ' s'
+    if (el.firstElementChild!.textContent !== t) el.firstElementChild!.textContent = t
+  }
+}
+export function powerHUD(g: Game) {
+  const r = g.reign,
+    hud = byId('hud')
+  if (g.minimal) {
+    hud.classList.remove('announcing')
+  } else {
+    const tier = r.tier,
+      next = milestones[tier + 1]
+    const bar = next ? (r.souls - milestones[tier]) / (next - milestones[tier]) : 1
+    label('rankName', r.title)
+    label('rankCrest', keys[tier])
+    label('rankNext', next ? 'Noch ' + (next - r.souls) : 'MAX')
+    label(
+      'relicName',
+      tier
+        ? '◆ ' + relics[r.relic - 1][0]
+        : g.mode === 'classic'
+          ? r.slain + ' direkt erledigt'
+          : g.count + ' geraucht',
+    )
+    byId('rankFill').style.transform = 'scaleX(' + bar + ')'
+    hud.classList.toggle('leafMagic', g.leaf)
+    hud.classList.toggle('advanced', tier >= 2)
+    hud.classList.toggle('awake', tier > 0)
+    const cast = byId('cast')
+    cast.hidden = !!g.carried || !!g.smoke
+    label('spellName', r.attackName)
+    label(
+      'spellWait',
+      r.wait > 0 ? (Math.ceil(r.wait * 10) / 10).toFixed(1).replace('.', ',') + ' s' : 'Halten',
+    )
+    cast.lastElementChild!.setAttribute('style', 'transform:scaleX(' + clamp(1 - r.wait / r.interval) + ')')
+    buff('smokeGrip', r.joint)
+    buff('royalDraw', r.bong)
+    const show = !!r.message && !g.smoke
+    byId('proclamation').hidden = !show
+    hud.classList.toggle('announcing', show)
+    if (show) {
+      label('powerTitle', r.message)
+      label('powerSub', r.sub)
+    }
+  }
+}

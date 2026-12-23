@@ -1,4 +1,5 @@
 import './style.css'
+import './power.css'
 import initJolt from 'jolt-physics'
 import { paintTitle } from './title'
 import { Engine } from '@babylonjs/core/Engines/engine'
@@ -8,10 +9,12 @@ import { Cinema } from './render'
 import { Arcade, records, read, save, modes, difficulties, nameOf } from './arcade'
 import { Display } from './display'
 import { Victory } from './victory'
+import { relicMenu, helpStatus } from './powerHUD'
 import { Banter } from './banter'
 import { Wardrobe } from './wardrobe'
 import { PhotoMode } from './photo'
 import { eyeStep } from './gameplayView'
+import { harbourGuide } from './gameplayMap'
 import { makeWorld } from './world'
 import { loadVisitors } from './guestLevels'
 import { prepareSurfaces } from './surfaces'
@@ -110,6 +113,7 @@ async function boot() {
     }
     if (s === 'menu') wardrobe.notify()
     if (s === 'pause') {
+      relicMenu(game)
       $('photo').hidden = game.roll.active
       $('endFree').hidden = game.mode !== 'free'
       $('exit').hidden = game.mode === 'free'
@@ -136,7 +140,6 @@ async function boot() {
     game.mode = mode
     for (const key of Object.keys(modes)) chosen(key, key === mode)
     $('intro').innerHTML = modes[mode].goal
-    save('mode', mode)
     music()
   }
   function difficulty(tier: number) {
@@ -152,36 +155,8 @@ async function boot() {
   }
   function music() {
     const song = field('song').value
-    sound.song =
-      song === 'auto'
-        ? game.mode === 'rush'
-          ? 'rush'
-          : field('lighting').value === 'night'
-            ? 'night'
-            : 'beach'
-        : song
+    sound.song = song === 'auto' ? (game.mode === 'rush' ? 'rush' : 'beach') : song
     sound.update()
-  }
-  const skies = ['day', 'sunset', 'night'],
-    names = ['Tag', 'Abend', 'Nacht']
-  function lighting() {
-    const name = field('lighting').value
-    const label = names[skies.indexOf(name)]
-    cinema.setting = field('setting').value
-    cinema.setLight(name)
-    $('skyIcon').setAttribute('href', '#i-' + (name === 'day' ? 'sun' : name))
-    $('skyName').textContent = label
-    $('photoTime').textContent = label
-    const place = game.world.look === 'urban' ? 'Westküste' : 'Tropenstrand'
-    $('settingName').textContent = place
-    $('sky').setAttribute('aria-label', 'Tageszeit wechseln · ' + label + ' · ' + place)
-    music()
-    save('lighting', name)
-  }
-  function cycleSky() {
-    const input = field('lighting')
-    input.value = skies[(skies.indexOf(input.value) + 1) % 3]
-    lighting()
   }
   function mute(muted: boolean) {
     sound.muted = muted
@@ -191,9 +166,11 @@ async function boot() {
     $('sound').title = (muted ? 'Ton an' : 'Ton aus') + ' (M)'
     sound.update()
     save('soundOff', String(+muted))
-    if (state === 'play') game.say(muted ? 'Ton aus' : 'Ton an', 0.79)
+    if (state === 'play') game.say(muted ? 'Ton aus' : 'Ton an', 0.79, true)
   }
   function configure() {
+    game.minimal = field('interfaceMode').value === 'minimal'
+    $('hud').classList.toggle('minimal', game.minimal)
     display.showFps = field('showfps').checked
     display.configure(+field('quality').value)
     if (!display.showFps) $('fps').textContent = ''
@@ -217,15 +194,20 @@ async function boot() {
     game.reset()
     change('menu')
   }
-  function optionsTab(help: boolean) {
-    chosen('controlsTab', help)
-    chosen('optionTab', !help)
-    $('helpContent').hidden = !help
-    $('optionContent').hidden = help
+  function optionsTab(tab: 'controls' | 'guide' | 'option') {
+    for (const key of ['controls', 'guide', 'option']) chosen(key + 'Tab', key === tab)
+    $('helpContent').hidden = tab !== 'controls'
+    $('guideContent').hidden = tab !== 'guide'
+    $('optionContent').hidden = tab !== 'option'
+    $('options').dataset.tab = tab
+    document.querySelector('.panel')?.scrollTo(0, 0)
+    if (tab === 'controls') helpStatus(game, previous === 'pause' || previous === 'play')
+    if (tab === 'guide') harbourGuide(game)
+    $('back').textContent = previous === 'play' ? 'Weiterspielen · H' : 'Zurück'
   }
   function options(help: boolean) {
     previous = state
-    optionsTab(help)
+    optionsTab(help ? 'controls' : 'option')
     change('options')
   }
   function takePhoto() {
@@ -256,14 +238,13 @@ async function boot() {
   press('resume', () => change('play'))
   press('help', () => options(true))
   press('settings', () => options(false))
-  press('pauseHelp', () => options(false))
-  press('controlsTab', () => optionsTab(true))
-  press('optionTab', () => optionsTab(false))
+  press('pauseHelp', () => options(true))
+  press('controlsTab', () => optionsTab('controls'))
+  press('guideTab', () => optionsTab('guide'))
+  press('optionTab', () => optionsTab('option'))
   press('back', () => change(previous))
   press('sound', () => mute(!sound.muted))
   press('fullscreen', fullscreen)
-  press('sky', cycleSky)
-  press('photoTime', cycleSky)
   press('records', () => {
     records()
     change('book')
@@ -287,9 +268,8 @@ async function boot() {
     'effects',
     'sensitivity',
     'showfps',
+    'interfaceMode',
     'song',
-    'lighting',
-    'setting',
     'motion',
     'soundOff',
     'banter',
@@ -303,7 +283,6 @@ async function boot() {
     }
     el.oninput = () => {
       save(id, el.type === 'checkbox' ? String(+el.checked) : el.value)
-      if (id === 'lighting' || id === 'setting') lighting()
       if (id === 'soundOff') mute(el.checked)
       configure()
     }
@@ -311,12 +290,10 @@ async function boot() {
   select(read('leaf') === '1')
   game.cam.thirdStep = clamp(Math.round(Number(read('zoom')) || 0), 0, eyeStep - 1)
   setCamera(read('first') === '1')
-  const mode = read('mode')
-  chooseMode(mode === 'rush' || mode === 'free' ? mode : 'classic')
+  chooseMode('free')
   difficulty(+read('difficulty', '1'))
   configure()
   display.apply()
-  lighting()
   mute(field('soundOff').checked)
   game.onWin = () => {
     arcade.finish()
@@ -364,6 +341,11 @@ async function boot() {
     }
     if (e.repeat) return
     if (state === 'menu' && wardrobe.active && wardrobe.key(k)) return
+    if (k === 'KeyH' && state !== 'photo') {
+      if (state === 'options') change(previous)
+      else if (state === 'play' || state === 'pause' || state === 'menu') options(true)
+      return
+    }
     if (k === 'KeyC' && state === 'menu') {
       wardrobe.open()
       return
@@ -383,7 +365,6 @@ async function boot() {
       return
     }
     if (k === 'KeyM') mute(!sound.muted)
-    if (k === 'KeyT' && state !== 'options') cycleSky()
     if (k === 'KeyB') {
       if (state === 'play' || state === 'pause') takePhoto()
       else if (state === 'photo') change(fromPhoto)
@@ -405,11 +386,18 @@ async function boot() {
       start()
       return
     }
+    if (state === 'pause' && ['Digit1', 'Digit2', 'Digit3'].includes(k)) {
+      game.reign.choose(Number(k.slice(-1)))
+      relicMenu(game)
+      return
+    }
     if (state !== 'play') return
     if (k === 'Space') game.smoke ? game.skip() : game.jump()
     if (k === 'KeyE') game.action()
     if (k === 'KeyR') game.ability()
     if (k === 'KeyC') game.havoc.cast()
+    if (k === 'KeyX') game.reign.attack()
+    if (['Digit1', 'Digit2', 'Digit3'].includes(k)) game.reign.choose(Number(k.slice(-1)))
     if (k === 'KeyG') game.throws.begin(k)
   })
   window.addEventListener('keyup', (e) => {
@@ -495,9 +483,7 @@ async function boot() {
     display.apply()
     if (playing) {
       display.frame(now)
-      const p = game.player
-      game.fx.follow(p.x, p.y, p.z, game.yaw, game.dash, game.vortex, dt)
-      game.fx.impactWave(game.waveRadius, !!game.carried && !game.smoke, game.clock, game.waveOrigin)
+      game.fx.impactWave(game.waveRadius, !!game.carried && !game.smoke, game.waveOrigin)
     }
     if (won) victory.frame(dt)
     if (menu) wardrobe.update(dt)

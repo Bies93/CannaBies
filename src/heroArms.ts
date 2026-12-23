@@ -115,6 +115,27 @@ export function palm(g: HeroModel, s: number) {
         g.line('201e1c', (t) => back(x * (1 + 0.035 * t), -0.132 - 0.043 * t), 0.00218, 9, 5)
       }
       for (const k of side) g.stitches('92755a', (t) => back(k * 0.071, -0.147 + 0.096 * t), 11, 0.00141)
+      // Four garnets and a leaf-shaped seal let the player read both
+      // cooldowns on the gloves, including in first person with no HUD.
+      for (let j = 0; j < 4; j++) {
+        const x = (j - 1.5) * 0.021
+        g.surface(M.brass, () => g.ball('ab7f45', x, -0.064, 0.068, 0.011, 0.011, 0.005, 7, 5))
+        g.surface(M.garnet + j, () => g.ball('ac1929', x, -0.064, 0.073, 0.0082, 0.0082, 0.0052, 6, 5))
+      }
+      g.surface(M.seal, () => {
+        for (let j = 0; j < 3; j++) {
+          const a = 0.601 * (j - 1)
+          g.rod(
+            'd99a50',
+            [0, -0.116, 0.071],
+            [sin(a) * 0.044, -0.116 + cos(a) * 0.039, 0.071],
+            0.006,
+            0.001,
+            6,
+            false,
+          )
+        }
+      })
       // A stamped manufacturer's mark on the wrist plate.
       for (let j = 0; j < 3; j++) {
         const a = 0.601 * (j - 1)

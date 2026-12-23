@@ -3,18 +3,9 @@ import { add, sub, mul, unit, cross, cos, sin, pi, tau, type P, tone } from './g
 
 // The mouth of the angled bowl is also the endpoint for the capture animation.
 export const glassRadius = 1.228
-const tilted: P = [0.794, 2.351, 1.574],
-  upright: P = [0, 2.351, 1.378]
-export const bowlLip: P = [...tilted]
-// Axis of the one shared bowl. Both the metalwork and the contents follow
-// the downstem when switching between the two versions of the plaza.
-const start = (urban: boolean): P => (urban ? [0, 0.204, 2.036] : [-0.342, 0.887, 2.87])
-export let bowlAxis = unit(sub(tilted, start(false)))
-export function alignBowl(urban: boolean) {
-  const position = urban ? upright : tilted
-  for (let k = 0; k < 3; k++) bowlLip[k] = position[k]
-  bowlAxis = unit(sub(position, start(urban)))
-}
+export const bowlLip: P = [0.794, 2.351, 1.574]
+const stemFoot: P = [-0.342, 0.887, 2.87]
+export const bowlAxis = unit(sub(bowlLip, stemFoot))
 const bronze = '966e44',
   iron = '39312a'
 function foot({ g, mid, hi }: Kit) {
@@ -179,31 +170,23 @@ function stamp(g: Model, angle: number) {
   }
 }
 
-function stem({ g, mid }: Kit, urban: boolean) {
-  const end = start(urban),
-    b = urban ? upright : tilted
+function stem({ g, mid }: Kit) {
+  const end = stemFoot,
+    b = bowlLip
   const axis = unit(sub(b, end)),
     tangent = unit(cross([0, 1, 0], axis)),
     lateral = unit(cross(axis, tangent))
   const along = (t: number) => add(end, mul(sub(b, end), t))
   // Smoked borosilicate downstem, perforated diffuser and detachable brass rim.
-  if (urban) {
-    const elbow = along(0.654)
-    g.paint(4, () => g.rod('274643', [0, 0.869, 3.456], elbow, 0.126, 0.131, 32))
-    g.paint(9, () => g.ball('4b4c39', ...elbow, 0.148, 0.142, 0.144, 20, 12))
-  }
-  g.paint(4, () =>
-    g.rod(urban ? '315352' : '364d39', urban ? along(0.647) : end, along(0.887), 0.119, 0.133, 36),
-  )
+  g.paint(4, () => g.rod('364d39', end, along(0.887), 0.119, 0.133, 36))
   g.paint(9, () => {
     g.rod(bronze, along(0.668), along(0.729), 0.183, 0.167, 32)
     g.rod(iron, along(0.72), along(0.743), 0.176, 0.176, 32)
     g.rod('b99660', along(0.751), along(0.821), 0.153, 0.152, 32)
     g.rod(iron, along(0.808), along(0.84), 0.185, 0.184, 32)
   })
-  if (!urban)
-    for (let i = 0; i < 3; i++)
-      mid.rod('384037', along(0.026 + i * 0.049), along(0.039 + i * 0.049), 0.125, 0.126, 18)
+  for (let i = 0; i < 3; i++)
+    mid.rod('384037', along(0.026 + i * 0.049), along(0.039 + i * 0.049), 0.125, 0.126, 18)
   function band(t: number, r: number, u: number, R: number, col: string, inside = false) {
     const axisSlope = mul(axis, (r - R) / (Math.abs(u - t) * 2.277 + 0.001))
     for (let i = 0; i < 42; i++) {
@@ -220,7 +203,7 @@ function stem({ g, mid }: Kit, urban: boolean) {
   g.paint(9, () => {
     band(0.838, 0.165, 0.871, 0.154, '695444')
     band(0.871, 0.154, 0.895, 0.25, '53483d')
-    band(0.895, 0.25, 0.956, 0.413, urban ? '293e3b' : '5c4d39')
+    band(0.895, 0.25, 0.956, 0.413, '5c4d39')
     band(0.956, 0.413, 0.964, 0.436, 'bf9a5c')
     band(0.964, 0.436, 0.996, 0.477, '3e352a')
     band(0.996, 0.477, 1.012, 0.476, 'a88142')
@@ -245,161 +228,11 @@ function stem({ g, mid }: Kit, urban: boolean) {
     }
   })
 }
-export function pedestal(kit: Kit, urban: boolean) {
-  if (urban) ceramic(kit)
-  else foot(kit)
-  stem(kit, urban)
+export function pedestal(kit: Kit) {
+  foot(kit)
+  stem(kit)
 }
-// Small sections of faience with real seams, worn limestone and brass studs.
-function ceramic({ g, mid, hi }: Kit) {
-  g.paint(20, () =>
-    g.lathe(
-      '847b71',
-      0,
-      0,
-      3,
-      [
-        [0.01, 0.012],
-        [1.832, 0.012],
-        [1.858, 0.049],
-        [1.854, 0.089],
-        [1.824, 0.14],
-        [1.741, 0.161],
-        [1.717, 0.522],
-        [1.761, 0.552],
-        [1.764, 0.59],
-        [1.671, 0.634],
-        [0.125, 0.64],
-      ],
-      80,
-    ),
-  )
-  g.paint(9, () =>
-    g.lathe(
-      '96815d',
-      0,
-      0,
-      3,
-      [
-        [1.718, 0.509],
-        [1.766, 0.532],
-        [1.777, 0.558],
-        [1.748, 0.565],
-      ],
-      88,
-    ),
-  )
-  // Trace the two horizontal profiles inward for upward-facing normals.
-  // Glazed radial tiles share the alignment of the ceramic skirt.
-  g.paint(23, () =>
-    g.lathe(
-      '397775',
-      0,
-      0,
-      3,
-      [
-        [1.735, 0.595],
-        [1.731, 0.607],
-        [1.57, 0.642],
-        [1.309, 0.671],
-        [0.91, 0.68],
-        [0.433, 0.643],
-      ],
-      128,
-    ),
-  )
-  g.paint(20, () =>
-    g.lathe(
-      'd8cbb1',
-      0,
-      0,
-      3,
-      [
-        [1.325, 0.66],
-        [1.307, 0.675],
-        [1.258, 0.683],
-        [1.132, 0.671],
-      ],
-      128,
-    ),
-  )
-  const p = (a: number, y: number, r: number): P => [r * sin(a), y, 3 + r * cos(a)]
-  const count = 64
-  for (let i = 0; i < count; i++) {
-    const angle = (i * tau) / count,
-      w = tau / (count * 2) - 0.002
-    const rad = 1.754 + 0.003 * sin(i * 9.575)
-    const color = tone(i % 3 ? '406968' : '416868', 0.826 + 0.22 * sin(i * 314.35) ** 2)
-    const n: P = [sin(angle), 0, cos(angle)]
-    g.paint(1, () => {
-      g.face(
-        color,
-        [
-          p(angle - w, 0.157, rad),
-          p(angle + w, 0.157, rad),
-          p(angle + w, 0.515, rad),
-          p(angle - w, 0.515, rad),
-        ],
-        n,
-      )
-      g.face(
-        tone(color, 1.23),
-        [
-          p(angle - w, 0.515, rad),
-          p(angle + w, 0.515, rad),
-          p(angle + w, 0.527, rad - 0.018),
-          p(angle - w, 0.527, rad - 0.018),
-        ],
-        unit(add(n, [0, 1, 0])),
-      )
-    })
-    if (i % 8 === 0) {
-      // An eight-petal motif repeats around the collar in ivory enamel.
-      const point = (u: number, v: number) => p(angle + u / 1.76, 0.342 + v, 1.766)
-      for (let j = 0; j < 8; j++) {
-        const a = (tau * j) / 8
-        const flower = (u: number, v: number) => point(u * cos(a) + v * sin(a), v * cos(a) - u * sin(a))
-        const col = j % 2 ? 'aebab0' : 'ddd3bf'
-        const tip = j % 2 ? 0.13 : 0.158
-        mid.face(
-          col,
-          [
-            flower(0, 0.026),
-            flower(0.026, 0.093),
-            flower(0.015, 0.133),
-            flower(0, tip),
-            flower(-0.019, 0.126),
-            flower(-0.021, 0.096),
-          ],
-          n,
-        )
-        hi.face(
-          '7fada4',
-          [flower(0, 0.029), flower(0.011, 0.09), flower(0, 0.114), flower(-0.008, 0.08)].map((q) =>
-            add(q, mul(n, 0.003)),
-          ),
-          n,
-        )
-      }
-      mid.ball('d3a959', ...point(0, 0), 0.033, 0.033, 0.033, 9, 6)
-    } else if (i % 4 === 0) {
-      mid.ball('baad87', ...p(angle, 0.334, 1.753), 0.031, 0.057, 0.032, 7, 5)
-    }
-    if (i % 9 === 1)
-      mid.paint(20, () =>
-        mid.face(
-          '8d8576',
-          [
-            p(angle - w, 0.158, rad + 0.006),
-            p(angle - w * 0.12, 0.157, rad + 0.006),
-            p(angle - w * 0.8, 0.212, rad + 0.006),
-            p(angle - w, 0.25, rad + 0.006),
-          ],
-          n,
-        ),
-      )
-  }
-}
+
 export function landmark(kit: Kit, glass: Model) {
   const { g, town, shade } = kit
   town.circle(0, 3, 1.787, 4.76, 'bong')

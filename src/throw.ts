@@ -62,15 +62,14 @@ export class Throws {
     this.held = n
     this.trigger = key
     this.age = this.follow = 0
-    g.dash = g.vortex = g.grab = 0
+    g.grab = 0
     g.sound.play('latch', 0.53, 1.24)
   }
   release(key: string) {
     if (key === this.trigger) this.trigger = ''
   }
-  // Same drag and gravity as the 120 Hz Jolt integration. Solve for a
-  // launch velocity only when the player aims at the open side of the bowl.
-  // No changes to the skeleton trajectory after release.
+  // Use the same drag and gravity as the 120 Hz Jolt integration. Only a
+  // shot aimed at the open side of the bowl receives assistance at launch.
   private launch(): Body {
     const g = this.g,
       p = g.player
@@ -98,10 +97,11 @@ export class Throws {
       az = bowlLip[2] - offset.z
     const yaw = cam.rotation.y,
       look = cam.rotation.x
-    const alignment = ((ax * sin(yaw) + az * cos(yaw)) * cos(look) - ay * sin(look)) / Math.hypot(ax, ay, az)
+    const bowlRange = Math.hypot(ax, ay, az)
+    const alignment = ((ax * sin(yaw) + az * cos(yaw)) * cos(look) - ay * sin(look)) / bowlRange
     if (alignment < Math.cos(0.119 + Math.min(0.056, 0.2 / d))) return b
     // A flat shot catches the lower rim with the feet. Aim for an arc that
-    // enters close to the bowl normal; upright bowls need a steeper lob.
+    // enters close to the normal of the inclined bowl.
     const delta = 1 / 120,
       q = 1 - 0.07 * delta
     const lob = Math.sqrt((2 * d) / gravity) * (0.99 + 0.36 * bowlAxis[1]) + 0.054

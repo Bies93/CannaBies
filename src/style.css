@@ -284,20 +284,6 @@ header {
   width: 1.28em;
   height: 1.28em;
 }
-#sky {
-  min-width: 7.35em;
-}
-#settingName {
-  color: var(--gold);
-  font-size: 0.865em;
-  padding-left: 0.66em;
-  border-left: 1px solid #fff3;
-}
-@media (max-width: 760px) {
-  #settingName {
-    display: none;
-  }
-}
 .question {
   font: 700 0.95em var(--face);
   width: 1.21em;
@@ -589,7 +575,7 @@ button.chosen:focus-visible {
   height: 1em;
   width: 1em;
 }
-.skillIntro #menuSkillIcon[href='#i-vortex'] {
+.skillIntro #menuSkillIcon[href='#i-thorns'] {
   color: var(--lime);
 }
 .skillIntro span {

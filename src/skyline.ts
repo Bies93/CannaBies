@@ -14,7 +14,7 @@ export function skyline(g: Geo) {
   for (let i = 0; i < 95; i++) {
     const a = (tau * i) / 95
     if (cos(a) > 0.419) continue
-    const r = 45 + rand() * 29,
+    const r = 54 + rand() * 27,
       h = 6.2 + rand() ** 1.73 * 12,
       w = 3.76 + rand() * 4.1
     const color = ['857571', 'a29587', '786f6a', '7c848c', '776c61', '848c87', '886854'][i % 7]
@@ -122,11 +122,11 @@ export const skylineSurface = `
    float glow=step(.657,state);
    vec3 tint=mix(vec3(.876,.734,.547),vec3(.69,.78,.883),step(.837,state));
    vec3 roomLight=tint*(.68+state*.338)*glow;
-   vec3 mirror=mix(vec3(.141,.159,.18),sky,mix(.37,.2,night)+.14*state);
+   vec3 mirror=mix(vec3(.141,.159,.18),sky,.37+.14*state);
    float blind=smoothstep(.78*state-.36,.82*state-.347,pane.y);
    vec3 curtain=mix(vec3(.39,.335,.326),vec3(.67,.58,.52),style)*(.72+.26*state);
    vec3 inside=mix(mirror,curtain,blind*.47);
-   inside=mix(inside,.063*mirror+roomLight*(1.-blind*.356),night);
+   inside=mix(inside,.13*mirror+roomLight*(1.-blind*.356),.26+.48*omen.x);
    float mullion=1.-smoothstep(.006,.026,d.x);
    inside=mix(inside,lit*.568,mullion*.914);
    float frame=smoothstep(.261,.341,pane.y);
@@ -135,6 +135,6 @@ export const skylineSurface = `
    lit*=1.-smoothstep(.281,.5,pane.y)*.343;
    lit=mix(lit,lit*.34+.029,surround);
    lit=mix(lit,inside,windowPane);
-   lit+=vec3(.17,.159,.15)*step(d.x,win+.031)*(1.-smoothstep(.009,.031,abs(pane.y+.374)))*(1.-night);
+   lit+=vec3(.17,.159,.15)*step(d.x,win+.031)*(1.-smoothstep(.009,.031,abs(pane.y+.374)));
  }
 `

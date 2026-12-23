@@ -65,6 +65,10 @@ const locations = [
   [-9.61, 17.12],
   [1.73, 15.46],
   [-11.47, -2.16],
+  [-24.12, 17.92],
+  [26.4, 17.1],
+  [18.07, -17.21],
+  [-16.21, -25.6],
   // Cones mark a short slalom along either road.
   [-6.91, -8.44],
   [-6.93, -12.51],
@@ -74,6 +78,12 @@ const locations = [
   [7.88, -9.01],
   [10.47, -11.45],
   [10.45, -12.77],
+  [-17.2, -12.52],
+  [-18.32, -12.61],
+  [-19.55, -12.81],
+  [19.08, -25.92],
+  [20.41, -24.83],
+  [21.7, -23.98],
 ]
 type Body = {
   mesh: Mesh
@@ -113,7 +123,7 @@ export class LooseObjects {
       focus.set(p.x, p.y + 1.21, p.z, g.at.mesh.layerMask && !g.smoke ? 1 : 0)
     })
     locations.forEach(([x, z], i) => {
-      const ball = i < 8,
+      const ball = i < 12,
         r = ball ? 0.347 : 0.267
       const mesh = (ball ? beachBall(r, i % 2) : cone()).mesh(g.scene, ball ? 'Wasserball' : 'Pylon', material)
       mesh.rotationQuaternion = Quaternion.Identity()
@@ -180,7 +190,7 @@ export class LooseObjects {
       z = b.z - p.z
     const nx = d > 0.001 ? x / d : 0,
       nz = d > 0.001 ? z / d : 1
-    const active = this.g.dash > 0
+    const active = this.g.reign.tier >= 2
     const force = Math.max(0, p.vx * nx + p.vz * nz)
     const power = clamp((force + 1.9) * (b.ball ? 1.34 : 1.04), 2.1, active ? 19 : 13.9)
     const facing = nx * sin(this.g.yaw) + nz * cos(this.g.yaw)
@@ -321,16 +331,25 @@ export class LooseObjects {
           }
         }
         if (!g.smoke) this.kick(b)
-        if (g.vortex > 0) {
-          const d = dist(b, g.player)
-          if (d > 0.88 && d < 6.45) {
-            const a = Math.atan2(g.player.x - b.x, g.player.z - b.z) + 0.68
+        const field = g.reign.field
+        if (!g.smoke && field && !field.leaf && field.age < field.delay) {
+          const d = dist(b, field)
+          if (d > 0.45 && d < field.radius && g.town.sight(b, field, b.y, 0.86)) {
+            const a = Math.atan2(field.x - b.x, field.z - b.z) + 0.68
             b.vx += dt * 13.8 * sin(a)
             b.vz += dt * 13.8 * cos(a)
             b.vy += dt * 17.7
             b.kicked = 1.85
           }
         }
+        if (
+          b.idle > 0.74 &&
+          dist(b, g.player) > 17 &&
+          !b.vy &&
+          b.kicked <= 0 &&
+          Math.abs(b.vx) + Math.abs(b.vz) < 0.011
+        )
+          continue
         const steps = Math.max(1, Math.ceil((dt * Math.hypot(b.vx, b.vz)) / 0.184))
         for (let i = 0; i < steps; i++) this.move(b, dt / steps)
         b.idle = Math.hypot(b.vx, b.vz) < 0.08 ? b.idle + dt : 0

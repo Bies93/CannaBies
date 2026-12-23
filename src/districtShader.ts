@@ -1,3 +1,4 @@
+import { arena } from './layout'
 // The facade atlas contains 16 physical surface scans. Each cell has its own
 // periodic gutter. Coordinate gradients are evaluated before the wrap, so a
 // roof edge or a repeating plank does not suddenly pick up the last mip.
@@ -141,6 +142,7 @@ export const districtSurface = `
    vec2 street=W.xz;
    float plazaR=length(street-vec2(0.,3.));
    float ritual=1.-smoothstep(3.892,3.951,plazaR);
+   if(W.z<-15.)ritual=1.-smoothstep(7.7,7.9,length(street-vec2(${arena.x.toFixed(1)},${arena.z.toFixed(1)})));
    float drive=step(9.745,abs(W.x))*step(abs(W.x),13.11)*step(W.z,12.722);
    float pier=step(12.722,W.z);
    vec2 grid=street/12.67+vec2(.217,.657);

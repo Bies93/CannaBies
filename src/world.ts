@@ -1,15 +1,17 @@
+import { quays } from './quays'
+import { bounds, pierEdge, districtUV } from './layout'
 import { Geo, Scene, pi, tau, shader, type P, add } from './geo'
 import { sky, horizon, shadows, floorTex, waterReflection } from './coast'
 import { contact } from './paving'
 import { Town } from './physics'
-import { storefront, urbanFront } from './shop'
+import { storefront } from './shop'
 import { streetArt } from './streetArt'
 import { garden } from './cityGarden'
 import { street } from './cityPier'
-import { vehicles } from './cityWheels'
-import { createSigns, urbanSigns } from './citySigns'
+import { vehicles, shuttle } from './cityWheels'
+import { createSigns } from './citySigns'
 import { type Kit, Model, pair, cream } from './cityModel'
-import { landmark, pedestal, alignBowl } from './cityBong'
+import { landmark, pedestal } from './cityBong'
 
 export type World = Awaited<ReturnType<typeof makeWorld>>
 export async function makeWorld(scene: Scene, step: (message: string, percent: number) => Promise<void>) {
@@ -23,8 +25,6 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
   await step('Schilder und Fassaden vorbereiten …', 14)
   const town = new Town(),
     letters = new Geo(),
-    beachLetters = new Geo(),
-    cityLetters = new Geo(),
     glass = new Model()
   const cast: Array<(c: CanvasRenderingContext2D) => void> = []
   function polygon(points: P[], col = '#333333') {
@@ -69,31 +69,38 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
   function pole(a: P, b: P, r: number) {
     polygon([add(a, [-r, 0, -r]), add(b, [-r, 0, -r]), add(b, [r, 0, r]), add(a, [r, 0, r])])
   }
-  // The promenade, the play space and the collisions are shared between the
-  // two architectural styles. A kit may add visible detail without duplicating
-  // obstacles or pathfinding nodes. The empty string marks shared scenery.
-  type Style = '' | 'island' | 'urban'
-  const { tex: atlas, sign, beachSign } = createSigns(scene, letters, beachLetters)
-  const city = urbanSigns(scene, cityLetters)
+  const { tex: atlas, sign } = createSigns(scene, letters)
   await step('Promenade aufbauen …', 22)
   const streets = shader(scene, 'Fassaden', 'TOWN')
   const streetsInGlass = shader(scene, 'Fassaden im Spiegelbild', 'TOWN')
   streetsInGlass.options.defines.push('#define REFLECTION_PASS')
-  const dynamic: Array<{ mesh: ReturnType<Model['mesh']>; tier: number; style: Style }> = []
-  const discard = () => {}
-  const proxy = new Town(),
-    unlit = { base: discard, pole: discard, disk: discard, polygon: discard }
-  function construct(style: Style = ''): Kit {
+  // Only cull extra trim. The silhouette, collision, baked shadows and signs
+  // stay put even on a view spanning the whole district. Use the closest wall
+  // instead of the centre of a long building as the distance reference.
+  const trim: { mesh: ReturnType<Model['mesh']>; mask: number; range: number; tier: number }[] = []
+  scene.onBeforeRenderObservable.add(() => {
+    const eye = scene.activeCamera?.position
+    if (!eye) return
+    for (const { mesh, mask, range } of trim) {
+      if (!mesh.isEnabled()) continue
+      const { minimumWorld: lo, maximumWorld: hi } = mesh.getBoundingInfo().boundingBox
+      const x = Math.max(0, lo.x - eye.x, eye.x - hi.x)
+      const z = Math.max(0, lo.z - eye.z, eye.z - hi.z)
+      const draw = range + (mesh.layerMask ? 1.7 : 0)
+      mesh.layerMask = x * x + z * z < draw * draw ? mask : 0
+    }
+  })
+  function construct(): Kit {
     return {
       g: new Model(),
       mid: new Model(),
       hi: new Model(),
-      sign: style === 'urban' ? city.sign : style === 'island' ? beachSign : sign,
-      shade: style === 'urban' ? unlit : { base, pole, disk, polygon },
-      town: style === 'urban' ? proxy : town,
+      sign,
+      shade: { base, pole, disk, polygon },
+      town,
     }
   }
-  function bake(kit: Kit, name: string, style: Style = '') {
+  function bake(kit: Kit, name: string) {
     for (const [tier, source] of [
       [1, kit.g],
       [2, kit.mid],
@@ -102,21 +109,25 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
       if (source.pos.length === 0) continue
       const mesh = source.mesh(scene, name + ' ' + tier, streets)
       mesh.freezeWorldMatrix()
-      if (tier > 1 || style) dynamic.push({ mesh, tier, style })
+      if (tier > 1) trim.push({ mesh, tier, mask: mesh.layerMask, range: tier === 3 ? 19.5 : 31 })
     }
   }
   for (const s of pair) {
     for (let j = 0; j < 4; j += 2) {
-      const style = j === 2 ? 'island' : ''
-      const kit = construct(style)
+      const kit = construct()
       for (let k = j; k < j + 2; k++)
-        storefront(kit, 19.1 * s, -14.45 + k * 7.55, (s * pi) / 2, 7.43, 6.2, k + (s > 0 ? 4 : 0))
+        storefront(
+          kit,
+          (j === 0 ? bounds.x + 3.1 : 19.1) * s,
+          -14.45 + k * 7.55,
+          (s * pi) / 2,
+          7.43,
+          6.2,
+          k + (s > 0 ? 4 : 0),
+        )
       if (j === 2) storefront(kit, 19.6 * s, 14.9, (s * pi) / 2, 5.93, 4.7, s > 0 ? 11 : 8)
-      bake(kit, (s > 0 ? 'Leuchtturm' : 'Sonnenallee') + j, style)
+      bake(kit, (s > 0 ? 'Pumpenstraße' : 'Sonnenallee') + j)
     }
-    const west = construct('urban')
-    urbanFront(west, s)
-    bake(west, s > 0 ? 'High Tide • Halle' : 'Seaside Motel', 'urban')
     if (s < 0) {
       streets.isReady(scene.meshes.find((m) => m.material === streets))
       await step('Motel und Strandläden ausstatten …', 31)
@@ -124,32 +135,35 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
   }
   {
     const kit = construct()
-    for (let j = 0; j < 4; j++) storefront(kit, j * 7.98 - 12, -20.74, pi, 7.92, 5.6, [9, 10, 13, 12][j])
+    for (let j = 0; j < 4; j++)
+      storefront(kit, j * 7.98 - 12, bounds.z0 - 2.8, pi, 7.92, 5.6, [9, 10, 13, 12][j])
     bake(kit, 'Marktplatz')
   }
 
   await step('Palmen und Blumen pflanzen …', 38)
   // Keep small groups so a first-person view skips foliage behind the camera.
-  garden((name, draw, style = '') => {
-    const kit = construct(style)
+  garden((name, draw) => {
+    const kit = construct()
     draw(kit)
-    bake(kit, name, style)
+    bake(kit, name)
   })
   await step('Steg und Strandstraße einrichten …', 46)
-  for (const style of ['island', 'urban'] as const) {
-    const urban = style === 'urban'
-    const pier = construct(style)
-    street(pier, urban)
-    bake(pier, urban ? 'Westküste' : 'Seebrücke', style)
-    const camper = construct(style)
-    vehicles(camper, urban ? 'urban' : 'wood')
-    bake(camper, urban ? 'Küstenbus' : 'Surfbus', style)
-    const base = construct(style)
-    pedestal(base, urban)
-    bake(base, urban ? 'Glaskunst • Keramik' : 'Glaskunst • Bronze', style)
-  }
+  const pier = construct()
+  street(pier)
+  bake(pier, 'Seebrücke')
+  const camper = construct()
+  shuttle(camper, -11.23, 5.9)
+  bake(camper, 'Surfbus')
+  const bronze = construct()
+  pedestal(bronze)
+  bake(bronze, 'Glaskunst • Bronze')
+  quays(scene, (name, draw) => {
+    const kit = construct()
+    draw(kit)
+    bake(kit, name)
+  })
   const cars = construct()
-  vehicles(cars, 'common')
+  vehicles(cars)
   bake(cars, 'Küstenflotte')
   const sculpture = construct()
   landmark(sculpture, glass)
@@ -163,68 +177,44 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
     (c) => contact(c, town),
   )
   const floor = new Geo()
+  const w = bounds.x + 0.48,
+    south = bounds.z0 - 0.52,
+    north = pierEdge + 0.39
+  const corners: P[] = [
+    [-w, 0, south],
+    [w, 0, south],
+    [w, 0, north],
+    [-w, 0, north],
+  ]
   floor.face(
     cream,
-    [
-      [-20.48, 0, -19],
-      [20.48, 0, -19],
-      [20.48, 0, 20.22],
-      [-20.48, 0, 20.22],
-    ],
+    corners,
     [0, 1, 0],
-    [0.18, 0.5 - 19 / 64, 0.82, 0.5 - 19 / 64, 0.82, 0.5 + 20.22 / 64, 0.18, 0.5 + 20.22 / 64],
+    corners.flatMap(([x, , z]) => districtUV(x, z)),
   )
-  const islandPaving = floorTex(scene)
-  let urbanPaving: ReturnType<typeof floorTex> | undefined
-  const road = shader(scene, 'Belag', 'FLOOR', islandPaving, shade)
+  const road = shader(scene, 'Belag', 'FLOOR', floorTex(scene), shade)
   floor.mesh(scene, 'Promenade', road).freezeWorldMatrix()
   const signs = shader(scene, 'Typografie', 'PRINT', atlas)
   letters.mesh(scene, 'Schilder', signs).freezeWorldMatrix()
-  const prints = (geo: Geo, style: Style, mat: typeof signs) => {
-    if (!geo.pos.length) return
-    const mesh = geo.mesh(scene, 'Beschriftung ' + style, mat)
-    mesh.freezeWorldMatrix()
-    dynamic.push({ mesh, tier: 1, style })
-  }
-  prints(beachLetters, 'island', signs)
-  prints(cityLetters, 'urban', shader(scene, 'Reklame', 'PRINT', city.tex))
   road.isReady(scene.meshes.find((m) => m.material === road))
   signs.isReady(scene.meshes.find((m) => m.material === signs))
   const tags = streetArt(scene)
-  prints(tags.prints, 'urban', shader(scene, 'Aufkleber', 'PRINT', tags.tex))
-  // Only the tropical tables have a canopy. Everything at pavement level
-  // remains in the same place so the current round may continue on a switch.
-  const roofs = town.roofs
-  const westRoofs = roofs.filter((roof) => !(roof.r === 1.954 && roof.h === 2.705))
-  let detail = 1,
-    look: Style = 'island'
+  tags.prints
+    .mesh(scene, 'Hafen • Aufkleber', shader(scene, 'Aufkleber', 'PRINT', tags.tex))
+    .freezeWorldMatrix()
+  let detail = 1
   function setDetail(level: number) {
     detail = level
-    mirror(detail)
-    for (const { mesh, tier, style } of dynamic) mesh.setEnabled(detail >= tier && (!style || style === look))
+    mirror(level)
+    for (const { mesh, tier } of trim) mesh.setEnabled(detail >= tier)
   }
-  function setLook(urban: boolean) {
-    look = urban ? 'urban' : 'island'
-    town.roofs = urban ? westRoofs : roofs
-    alignBowl(urban)
-    if (urban && !urbanPaving) urbanPaving = floorTex(scene, true)
-    road.setTexture('tex', urban ? urbanPaving! : islandPaving)
-    streets.setFloat('urbanLook', Number(urban))
-    streetsInGlass.setFloat('urbanLook', Number(urban))
-    glassMat.setFloat('urbanLook', Number(urban))
-    setDetail(detail)
-  }
-  setLook(false)
+  setDetail(1)
   return {
     town,
     shade,
     setDetail,
-    setLook,
     get detail() {
       return detail
-    },
-    get look() {
-      return look
     },
     streets,
     streetsInGlass,

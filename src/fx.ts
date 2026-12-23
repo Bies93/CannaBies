@@ -21,10 +21,9 @@ const corners = [
   [1, 1],
   [-1, 1],
 ]
-const pool = 1650
+const pool = 2900
 const dark: P = [0.066, 0.045, 0.049],
   mint: P = [0.56, 1, 0.2],
-  lime: P = [0.87, 1, 0.21],
   amber: P = [1, 0.72, 0.098]
 const shader = `
 precision highp float;
@@ -63,6 +62,31 @@ void main(){
    float dist=length(U);
    a=(.039/(dist*dist+.04)-.035)*(1.-smoothstep(.87,1.,dist));
    c=1.28*c+.195*a;
+ }else if(fx.x>20.5){
+   // A cooling scorch with thin fractures radiating from the impact.
+   float radius=length(U);
+   float fuel=vapor(U*4.3+fx.z)*.62+vapor(U*16.+fx.z)*.38;
+   float edge=radius+fuel*.39;
+   float heat=exp(-.84*fx.y);
+   float angle=atan(U.y,U.x);
+   float fissure=abs(sin(angle*6.+vapor(U*8.6+fx.z)*3.1));
+   float lava=exp(-fissure*19.)*smoothstep(.09,.28,radius)+.83*exp(-abs(edge-.781)*25.);
+   a=(1.-smoothstep(.701,1.095,edge))*(.49+.44*fuel);
+   c=vec3(.113,.064,.071)*(.49+.76*fuel)+c*heat*(lava*2.53+.207);
+ }else if(fx.x>16.5){
+   // Each fire plume has an eroded silhouette and independently moving filaments.
+   vec2 q=vec2(U.x,U.y*.67)*3.1+vec2(fx.z,-fx.y*3.4);
+   float fuel=.59*vapor(q)+.29*vapor(q*2.7)+.12*vapor(q*6.21);
+   float stem=(1.-p.x)*(.68-.36*U.y);
+   float heat=stem+fuel*.68-.41*U.y-.558;
+   a=smoothstep(.119,.376,heat)*smoothstep(-1.,-.74,U.y)*(1.-smoothstep(.61,.99,U.y))*(1.-smoothstep(.65,1.,p.x));
+   c=mix(c*.58,c*1.39+.29,smoothstep(.23,.71,heat));
+ }else if(fx.x>14.5){
+   float strip=abs(U.y+.16*sin(U.x*3.14159));
+   float line=exp(-strip*11.);
+   float fall=1.-smoothstep(.774,1.,p.x);
+   c=mix(c*1.25,vec3(1.,.94,.76),line*.94);
+   a=(line+.4*exp(-strip*3.41))*fall;
  }else if(fx.x>13.5){
    float radius=length(U);
    c=mix(c,vec3(.11,.048,.095),smoothstep(.48,.71,radius));
@@ -138,7 +162,6 @@ export class FX {
   data = new Float32Array(pool * 12)
   colors = new Float32Array(pool * 16)
   attr = new Float32Array(pool * 12)
-  anchor: P = [0, 0, 0]
   motionScale = 1
   time = 0
   constructor(scene: Scene) {
@@ -221,7 +244,7 @@ export class FX {
     this.quad(x, 0.012, z, [w * b, 0, -w * a], [d * a, 0, d * b], dark, opacity)
   }
   shadow(x: number, z: number, k: number, y = 0) {
-    if (light.z < 1.5 || light.x > 0.01)
+    if (light.z < 1.5)
       this.quad(
         x + 0.39 * k,
         0.017,
@@ -229,7 +252,7 @@ export class FX {
         [0.81 * k, 0, -0.52 * k],
         [0.143 * k, 0, 0.224 * k],
         dark,
-        light.x > 0.01 ? 0.16 : 0.26,
+        0.26,
       )
     this.quad(x, 0.021, z, [0.456 * k, 0, 0], [0, 0, 0.315 * k], dark, 0.359 / (1 + y * 4))
   }
@@ -302,114 +325,11 @@ export class FX {
       this.spawn(5, x, y, z, 0, 0.85, 0, 0.557, leaf ? [0.885, 0.943, 0.361] : [1, 0.551, 0.181], 0.183, 0.826)
     }
   }
-  skill(x: number, y: number, z: number, leaf: boolean, yaw: number) {
-    this.anchor = [x, y, z]
-    const n = light.z > 1.5 ? 54 : 24
-    if (leaf) {
-      for (let i = 0; i < n; i++)
-        this.spawn(
-          7,
-          x,
-          y,
-          z,
-          Math.random() * tau,
-          0.16 + Math.random() * 1.8,
-          1.4 + Math.random() * 4.43,
-          0.063 + Math.random() * 0.08,
-          i % 4 ? [0.63, 0.784, 0.231] : [0.898, 0.839, 0.357],
-          0.65 + Math.random() * 0.58,
-        )
-    } else {
-      for (let i = 0; i < n * 0.64; i++) {
-        const a = 2.2 * (Math.random() - 0.5) + yaw
-        this.spawn(
-          2,
-          x,
-          y + Math.random(),
-          z,
-          -sin(a) * 3,
-          1 + Math.random() * 2,
-          -cos(a) * 3,
-          0.073,
-          i % 2 ? amber : [1, 0.34, 0.15],
-          0.3 + Math.random() * 0.26,
-        )
-      }
-    }
-  }
-  follow(x: number, y: number, z: number, yaw: number, dash: number, vortex: number, dt: number) {
-    this.anchor = [x, y, z]
-    if (vortex > 0) {
-      const strength = clamp(vortex * 3) * clamp((1.17 - vortex) * 8)
-      const steps = light.z > 1 ? 26 : 14
-      for (let j = 0; j < 3; j++)
-        for (let i = 0; i < steps; i++) {
-          const f = i / steps,
-            t = this.time * 6.28 + f * 4.9 + j * 2.0944
-          const radius = 1.11 + f * 2.88
-          const a = ((0.691 * tau) / steps) * radius
-          this.quad(
-            x + radius * sin(t),
-            y + 0.24 + 1.48 * f,
-            z + radius * cos(t),
-            [a * cos(t) + 0.064 * sin(t), 0.042, -a * sin(t) + 0.064 * cos(t)],
-            [0, 0.063, 0],
-            j === 1 ? lime : mint,
-            (1 - f) * 0.463 * strength,
-            4,
-          )
-        }
-    }
-    if (dash > 0) {
-      const emit = Math.random() < Math.min(1, dt * 61)
-      for (let j of [-1, 1]) {
-        let u = x + cos(yaw) * j * 0.32,
-          w = z - sin(yaw) * j * 0.32
-        if (emit)
-          this.spawn(
-            1,
-            u,
-            y + 0.21,
-            w,
-            -sin(yaw) * 1.61,
-            0.62 + Math.random(),
-            -cos(yaw) * 1.61,
-            0.51,
-            Math.random() > 0.5 ? amber : [1, 0.263, 0.077],
-            0.43,
-            0.79,
-          )
-        if (emit)
-          this.spawn(
-            2,
-            u,
-            y + 0.31,
-            w,
-            -sin(yaw) * 4 + j * 1.1,
-            1.42 + Math.random(),
-            -cos(yaw) * 4,
-            0.088,
-            amber,
-            0.43,
-          )
-        this.quad(
-          u - sin(yaw),
-          y + 0.28,
-          w - cos(yaw),
-          [1.45 * sin(yaw), -0.17, 1.45 * cos(yaw)],
-          [0, 0.23, 0],
-          [1, 0.475, 0.052],
-          0.93,
-          4,
-        )
-      }
-    }
-  }
-  impactWave(radius: number, load: boolean, time: number, origin: { x: number; z: number }) {
+  impactWave(radius: number, load: boolean, origin: { x: number; z: number }) {
     // Concentric rings trace the radius used by the physics front. They are
     // drawn in world space so the hero and the street furniture occlude them.
     if (radius > 0.06 && radius < 8.5) {
-      const f = clamp((8.5 - radius) * 0.41) * clamp((radius - 1.42) * 1.6)
+      const f = 0.62 * clamp((8.5 - radius) * 0.41) * clamp((radius - 1.42) * 1.6)
       for (let j = 0; j < 2; j++) {
         const r = (radius - j * 0.39) / 0.82
         if (r <= 0) continue
@@ -443,50 +363,14 @@ export class FX {
       }
     } else if (load) {
       const r = 3.92 / 0.82
-      const pulse = sin(time * 5)
-      this.quad(0, 0.041, 3, [r, 0, 0], [0, 0, r], mint, 0.66 + 0.226 * pulse, 8, 2)
-      // Small lights move inwards at the four compass points.
-      for (let i = 0; i < 8; i++) {
-        const a = (i * tau) / 8,
-          u = cos(a),
-          v = sin(a)
-        for (let j = 0; j < 3; j++) {
-          const t = (0.97 * time + j * 0.21) % 1,
-            d = 4.37 - 0.87 * t
-          this.quad(
-            u * d,
-            0.087,
-            v * d,
-            [v * 0.108, 0, -u * 0.108],
-            [u * 0.091, 0, v * 0.091],
-            lime,
-            0.93 * sin(t * 3.1416),
-            3,
-          )
-        }
-      }
+      // A steady outline marks the distance for depositing a guest.
+      this.quad(0, 0.041, 3, [r, 0, 0], [0, 0, r], mint, 0.47, 8, 2)
     }
   }
   render(dt: number, yaw: number) {
     this.time += dt
     const u = cos(yaw),
       w = -sin(yaw)
-    const [x, y, z] = this.anchor
-    if (light.x > 0 && light.z > 1.5) {
-      for (const s of [-1, 1]) {
-        for (const [a, b] of [
-          [4.61, -15.4],
-          [4.61, -0.28],
-          [4.61, 11.45],
-          [13.63, -10.7],
-          [13.63, -0.83],
-          [13.63, 6.73],
-          [13.63, 12.26],
-        ]) {
-          this.quad(a * s, 3.83, b, [u * 1.22, 0, w * 1.22], [0, 1.22, 0], [1, 0.595, 0.241], 0.32 * light.x, 5)
-        }
-      }
-    }
     for (let j = this.particles.length - 1; j >= 0; j--) {
       const p = this.particles[j]
       p.age += dt
@@ -495,13 +379,7 @@ export class FX {
         continue
       }
       const t = p.age / p.life
-      if (p.style === 7) {
-        const ang = p.vx + 8.81 * t,
-          rad = 0.47 + p.vz * (1 - t * t)
-        p.x = x + sin(ang) * rad
-        p.z = z + cos(ang) * rad
-        p.y = y + p.vy + 0.15 * sin(t * 9) + 0.37 * t
-      } else {
+      {
         if (p.style === 2 || p.style === 3) {
           p.vy -= 8.7 * dt
           if (p.y < 0.032 && p.vy < 0) {
@@ -517,24 +395,36 @@ export class FX {
       const angle = p.style === 2 ? Math.atan2(p.vy, p.vx * u + p.vz * w) : p.spin * (0.31 + t * 0.75),
         b = r * cos(angle),
         a = r * sin(angle)
-      const alpha = p.a * (1 - t) * (p.style === 7 ? clamp(t * 10) : 1)
-      this.quad(
-        p.x,
-        p.y,
-        p.z,
-        [u * b, a, w * b],
-        [-u * a, b, -w * a],
-        p.c,
-        alpha,
-        p.style === 7 ? 3 : p.style,
-        t,
-        p.spin,
+      const alpha = p.a * (1 - t)
+      this.quad(p.x, p.y, p.z, [u * b, a, w * b], [-u * a, b, -w * a], p.c, alpha, p.style, t, p.spin)
+    }
+    // Keep a single buffer allocation even during a crowd hit.
+    // The unused indices would otherwise draw thousands of empty quads.
+    this.mesh.subMeshes[0].indexCount = this.count * 6
+    if (this.count) {
+      // The mesh keeps its full allocation and the CPU copies for context
+      // restoration. Upload just the live prefix of each stream.
+      const engine = this.mesh.getScene().getEngine()
+      const bytes = this.count * 4 * Float32Array.BYTES_PER_ELEMENT
+      engine.updateDynamicVertexBuffer(
+        this.mesh.getVertexBuffer('position')!.getBuffer()!,
+        this.data,
+        0,
+        bytes * 3,
+      )
+      engine.updateDynamicVertexBuffer(
+        this.mesh.getVertexBuffer('color')!.getBuffer()!,
+        this.colors,
+        0,
+        bytes * 4,
+      )
+      engine.updateDynamicVertexBuffer(
+        this.mesh.getVertexBuffer('normal')!.getBuffer()!,
+        this.attr,
+        0,
+        bytes * 3,
       )
     }
-    this.data.fill(0, this.count * 12)
-    this.mesh.updateVerticesData('position', this.data)
-    this.mesh.updateVerticesData('color', this.colors)
-    this.mesh.updateVerticesData('normal', this.attr)
     this.count = 0
   }
 }
