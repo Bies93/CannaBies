@@ -94,6 +94,7 @@ export class Game {
   smoke = 0
   cry = 0
   feedback = 0
+  private bowlNoticeTime = 0
   puff = 0
   drag = false
   mapTick = 0
@@ -242,6 +243,8 @@ export class Game {
     this.crowd.reset()
     this.newBounty()
     $('feedback').textContent = ''
+    this.bowlNoticeTime = 0
+    $('bowlNotice').hidden = true
     this.ui()
     this.mapTick = 0
   }
@@ -392,6 +395,21 @@ export class Game {
   get smokeDuration() {
     return this.roll.active ? smokeTime : bongTime
   }
+  private get bowlFraction() {
+    return this.bowl.count + '/' + capacity
+  }
+  // A throw can land during another action. Keep its confirmation separate
+  // from combat messages and the controls for the guest currently in hand.
+  private showBowlFill(shot = '') {
+    const notice = $('bowlNotice')
+    const left = capacity - this.bowl.count
+    $('bowlFraction').textContent = this.bowlFraction
+    $('bowlNext').textContent = left ? 'Noch ' + left + (left === 1 ? ' Gast' : ' Gäste') : 'Kopf voll!'
+    $('bowlShot').textContent = shot
+    notice.style.setProperty('--filled', (this.bowl.count / capacity) * 100 + '%')
+    notice.hidden = false
+    this.bowlNoticeTime = this.bowl.full ? 1.65 : 2.15
+  }
   basket(n: Guest, flight: Flight) {
     this.bowl.put(n, flight.value, flight.bounty, true)
     this.throws.baskets++
@@ -400,7 +418,7 @@ export class Game {
     this.havoc.record('basket')
     this.sound.play('combo', 1, 1.35)
     this.fx.burst(...bowlLip, 38, true)
-    this.say('Kopf getroffen! · ' + Math.floor(flight.distance) + ' m  +' + bonus, 1.47)
+    this.showBowlFill('Volltreffer · ' + Math.floor(flight.distance) + ' m · +' + bonus + ' Pkt.')
     if (this.bowl.full && !this.smoke && !this.havoc.crushing) this.beginSmoke(false)
   }
   private deposit(n: Guest) {
@@ -414,17 +432,9 @@ export class Game {
       this.newBounty()
     }
     this.sound.play('latch', 0.67, 0.88 + this.bowl.count * 0.14)
-    if (this.bowl.full) {
-      this.feedback = 0
-      this.beginSmoke(false)
-    } else {
-      this.fx.burst(...bowlLip, 10)
-      const left = capacity - this.bowl.count
-      this.say(
-        'Kopf ' + this.bowl.count * 25 + ' % voll · Noch ' + left + (left === 1 ? ' Gast' : ' Gäste'),
-        1.23,
-      )
-    }
+    this.showBowlFill()
+    if (this.bowl.full) this.beginSmoke(false)
+    else this.fx.burst(...bowlLip, 10)
   }
   skip() {
     if (this.smoke >= this.skipAfter && !this.finished) this.cancelSmoke = true
@@ -444,10 +454,8 @@ export class Game {
     this.player.vx = this.player.vz = this.player.vy = 0
     this.player.y = this.town.support(this.player, bodyRadius, this.player.y)
     this.movement.reset()
-    if (joint || !this.feedback || !this.bowl.full) {
-      this.feedback = 0
-      $('feedback').textContent = ''
-    }
+    this.feedback = 0
+    $('feedback').textContent = ''
     this.grip.clear()
     if (joint) {
       this.ragdolls.stop(this.carried!)
@@ -474,7 +482,8 @@ export class Game {
     if (n) this.catch(n)
     else {
       this.grab = 0.238
-      this.say(dist(this.player, center) < 3.92 ? 'Erst einen Gast greifen!' : 'Näher ran!', 0.49)
+      if (dist(this.player, center) < 3.92) this.say('Greif einen Gast und füll ihn hier mit E ein.', 2, true)
+      else this.say('Näher ran!', 0.49)
     }
   }
   endFree() {
@@ -565,6 +574,7 @@ export class Game {
     this.cry -= dt
     this.cooldown = Math.max(0, this.cooldown - dt)
     if (this.feedback > 0 && (this.feedback -= dt) <= 0) $('feedback').textContent = ''
+    if (this.bowlNoticeTime > 0 && (this.bowlNoticeTime -= dt) <= 0) $('bowlNotice').hidden = true
     if (this.bowl.full && !this.smoke && !this.havoc.crushing) this.beginSmoke(false)
     this.throws.update(dt)
     if (this.smoke) {
@@ -706,27 +716,41 @@ export class Game {
   cameraView(menu: boolean, dt: number) {
     this.cam.view(menu, dt)
   }
-  private minimalPrompt() {
-    if (this.smoke) return this.smoke >= this.skipAfter ? '<kbd>E</kbd> Überspringen' : ''
-    if (!this.carried || this.throws.aiming || this.havoc.crushing) return ''
+  private carryPrompt(arrow: string) {
     const joint = this.movement.grounded ? '<span><kbd>F</kbd> Als Joint rauchen</span>' : ''
-    const bowl = this.near ? '<span><kbd>E</kbd> Bong füllen · ' + this.bowl.count * 25 + ' %</span>' : ''
-    return joint + bowl
+    if (this.near) {
+      const action = this.bowl.count === capacity - 1 ? 'Bong füllen & rauchen' : 'Bong füllen'
+      return `<span><kbd>E</kbd> ${action} · ${this.bowlFraction}</span>${joint}`
+    }
+    if (this.minimal)
+      return `<span class="bongGuide">${arrow} Zur Bong bringen · ${this.bowlFraction}</span>${joint}`
+    return `<span><kbd>E</kbd> Loslassen</span>${joint}`
   }
-  private carryPrompt() {
-    const action = !this.near
-      ? 'Loslassen'
-      : this.bowl.count === capacity - 1
-        ? 'Vierten Gast einfüllen & rauchen'
-        : 'Kopf füllen · +25 %'
-    const joint = this.movement.grounded ? '<span><kbd>F</kbd> Als Joint rauchen</span>' : ''
-    return `<span><kbd>E</kbd> ${action}</span>${joint}`
+  private actionPrompt(focused: Guest | undefined, arrow: string) {
+    if (this.smoke) {
+      if (this.minimal || !this.roll.active || this.smoke >= this.skipAfter) return ''
+      return this.smoke < 1.17 ? 'Tabak einstreuen …' : 'Joint drehen …'
+    }
+    if (this.havoc.crushing) return this.minimal ? '' : 'Blutfaust!'
+    if (this.throws.aiming || this.movement.diving) return ''
+    if (!this.minimal && this.movement.canDive) return '<kbd>Leertaste</kbd> Stampfattacke'
+    if (this.carried) return this.carryPrompt(arrow)
+    if (this.minimal) return ''
+    if (focused) {
+      const tag = focused === this.bountyTarget ? ' · Kopfgeld' : focused.personality === 'vip' ? ' · VIP' : ''
+      return '<kbd>E</kbd> Greifen' + tag
+    }
+    return this.mode !== 'free' && this.time < 6 && !this.reign.souls
+      ? 'Mit E oder Linksklick einen Gast greifen'
+      : ''
   }
   ui() {
     const p = this.player,
       d = dist(p, center),
       n = this.carried
     this.near = d < 3.92
+    const delta = !this.minimal || n ? angle(Math.atan2(center.x - p.x, center.z - p.z) - this.yaw) : 0
+    const arrow = Math.abs(delta) > 2.64 ? '↓' : Math.abs(delta) > 0.23 ? (delta < 0 ? '←' : '→') : '↑'
     // A real grab always calls pick() itself. Only scan for a preview when a
     // visible reticle or a ground marker can display it.
     const preview = !this.minimal || this.first
@@ -748,34 +772,7 @@ export class Game {
           ? 'Volle Kraft · Loslassen!'
           : 'Halten zum Aufladen'
     }
-    const prompt = this.minimal
-      ? this.minimalPrompt()
-      : this.havoc.crushing
-        ? 'Blutfaust!'
-        : this.smoke
-          ? this.smoke < this.skipAfter
-            ? this.roll.active
-              ? this.smoke < 1.17
-                ? 'Tabak einstreuen …'
-                : 'Joint drehen …'
-              : 'Kopf voll · Vier auf einen Zug!'
-            : '<kbd>E</kbd> Überspringen'
-          : this.throws.aiming || this.movement.diving
-            ? ''
-            : this.movement.canDive
-              ? '<kbd>Leertaste</kbd> Stampfattacke'
-              : n
-                ? this.carryPrompt()
-                : focused
-                  ? '<kbd>E</kbd> Greifen' +
-                    (focused === this.bountyTarget
-                      ? ' · Kopfgeld'
-                      : focused.personality === 'vip'
-                        ? ' · VIP'
-                        : '')
-                  : this.mode !== 'free' && this.time < 6 && !this.reign.souls
-                    ? 'Mit E oder Linksklick einen Gast greifen'
-                    : ''
+    const prompt = this.actionPrompt(focused, arrow)
     const text = (id: string, s: string) => {
       if ($(id).textContent !== s) $(id).textContent = s
     }
@@ -794,12 +791,11 @@ export class Game {
     text('bowlLevel', this.bowl.count * 25 + ' %')
     $('bowlBar').style.transform = 'scaleX(' + this.bowl.count / capacity + ')'
     text('bowlPoints', this.bowl.count ? '+' + this.bowl.value.toLocaleString('de-DE') : '')
-    const delta = angle(Math.atan2(-p.x, 3 - p.z) - this.yaw)
     $('marker').style.left = 50 + 29 * clamp(delta / 1.3, -1, 1) + '%'
     $('marker').classList.toggle('on', !!n)
-    $('marker').style.display = this.smoke ? 'none' : 'flex'
+    $('marker').style.display = this.smoke || this.bowlNoticeTime > 0 ? 'none' : 'flex'
     text('distance', 'Bong · ' + Math.round(Math.max(0, d - glassRadius)) + ' m')
-    text('arrow', Math.abs(delta) > 2.64 ? '↓' : Math.abs(delta) > 0.23 ? (delta < 0 ? '←' : '→') : '↑')
+    text('arrow', arrow)
     $('hud').classList.toggle(
       'opening',
       !this.smoke &&
