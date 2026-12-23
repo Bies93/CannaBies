@@ -1,0 +1,313 @@
+// Bind pose faces +Z. One set of precomputed joint angles drives the
+// visible mesh, far silhouette, glass reflection and shadow pass.
+// Palette layout matches anatomy() in ragRig.ts. Smooth transitions at each
+// joint attach clothes, shoes, fingers, accessories and facial geometry too.
+export const skinMotion = `
+uniform vec4 doll[33];
+void ragSkin(inout vec3 p,inout vec3 n,float id,float side,vec3 source){
+ int arm=side<0.?4:10;
+ int leg=arm+3;
+ int a=0,b=0;
+ float f=0.,h=position.y;
+ if(id>.5&&id<2.5){
+   if(id>1.5){a=leg+2;b=a;}
+   else if(h<.13){a=leg+2;b=leg+1;f=smoothstep(.04,.113,h);}
+   else if(h<.475){a=leg+1;b=leg;f=smoothstep(.264,.372,h);}
+   else{a=leg;b=0;f=smoothstep(.491,.596,h);}
+ }else if(abs(id-3.)<.45||abs(id-7.)<.45){
+   if(h<.625){a=arm+2;b=arm+1;f=smoothstep(.497,.568,h);}
+   else if(h<.808){a=arm+1;b=arm;f=smoothstep(.671,.762,h);}
+   else{a=arm;b=2;f=smoothstep(.821,.941,h)*(1.-.73*smoothstep(rig.w-.03,rig.w+.034,abs(position.x)));}
+ }else if(id>8.5||abs(id-4.)<.45||abs(id-5.)<.45){
+   a=2;b=3;f=id>8.5?smoothstep(.926,.992,h):1.;
+ }else if(abs(id-6.)<.45){a=2;b=2;}
+ else if(h<.704){a=0;b=1;f=smoothstep(.594,.704,h);}
+ else{a=1;b=2;f=smoothstep(.704,.819,h);}
+ vec4 qa=doll[2*a],qb=doll[2*b];
+ float flip=dot(qa,qb)<0.?-1.:1.;
+ vec4 r=mix(qa,qb*flip,f);
+ vec4 d=mix(doll[2*a+1],doll[2*b+1]*flip,f);
+ float inv=inversesqrt(max(.0001,dot(r,r)));
+ r*=inv;d*=inv;
+ vec3 t=2.*(r.w*d.xyz-d.w*r.xyz+cross(r.xyz,d.xyz));
+ vec3 v=source+2.*cross(r.xyz,cross(r.xyz,source)+r.w*source)+t;
+ vec3 dir=normal+2.*cross(r.xyz,cross(r.xyz,normal)+r.w*normal);
+ p=mix(p,v,doll[32].x);
+ n=mix(n,dir,doll[32].x);
+}
+`
+export const actorMotion = `
+{
+ rest=position;
+ const float full=6.28318530718;
+ float id=abs(color.a),side=sign(color.a),t=motion.w;
+ float move=clamp(pose.y,0.,1.),panic=clamp(pose.z,0.,1.);
+ float confined=clamp(-pose.w,0.,1.);
+ float carried=max(confined,(1.-step(.001,pose.w))*step(.02,move));
+ float hips=stepMix.x,air=stepMix.y,jog=stepMix.z,effort=stepMix.w;
+ float alarm=motion.x,bank=motion.y,look=motion.z;
+ float phase=fract(pose.x/full);
+ float hip=rig.x,knee=rig.y,ankle=.058;
+ float gait=cos((phase+.08)*full)*move;
+ float shoulderBeat=sin((phase+.03)*full)*move;
+ float breathe=sin(t*2.7+.23*pose.x);
+ float lateral=.012*shoulderBeat*(1.-.6*jog)+.013*(1.-move)*sin(.87*t+pose.x);
+ if(id>.5&&id<2.5){
+   vec4 joint=side<0.?leftLeg:rightLeg;
+   float upper=hip-knee,lower=knee-ankle;
+   mat2 high=spin(joint.x),low=spin(joint.y);
+   vec2 hinge=vec2(hip,0.)+high*vec2(-upper,0.);
+   if(id<1.5){
+     // Blend around one common knee pivot. A simple blend of the two
+     // positions pinches off the kneecap in the return phase of a run.
+     float weight=smoothstep(knee-.047,knee+.051,position.y);
+     vec2 legAxis=mix(low[0],high[0],weight);
+     float support=.156+.817*smoothstep(-.018,.021,position.z);
+     legAxis*=mix(1.,inversesqrt(max(.095,dot(legAxis,legAxis))),support);
+     mat2 bend=mat2(legAxis,vec2(-legAxis.y,legAxis.x));
+     float seam=smoothstep(.501,.593,position.y);
+     p.yz=mix(hinge+bend*(p.yz-vec2(knee,0.)),position.yz,seam);
+     n.yz=mix(bend*n.yz,normal.yz,seam);
+   }else{
+     vec2 foot=hinge+low*vec2(-lower,0.);
+     p.yz=foot+spin(joint.z)*(p.yz-vec2(ankle,0.));n.yz=spin(joint.z)*n.yz;
+   }
+   float ground=1.-smoothstep(ankle,hip,position.y);
+   p.x-=ground*(lateral+side*.021*move);
+   p.x+=ground*bank*.023;
+ }else{
+   bool fingers=abs(id-7.)<.45;
+   bool arm=abs(id-3.)<.45||fingers;
+   bool head=(id>3.5&&id<5.5)||id>8.5;
+   float lean=.021+move*(.075+.127*jog+.074*effort+.056*panic)-.078*alarm-.094*confined;
+   if(arm){
+     float beat=gait*side;
+     if(fingers){
+        float grip=clamp(.19+.067*breathe+move*(.42+.41*jog)-.73*alarm-.56*carried,.0,1.);
+        float curl=-side*grip*(1.+.117*beat);
+        vec2 base=vec2(side*(rig.w+.021),.49);
+        float hinge=1.-smoothstep(.461,.479,position.y);
+        float knuckle=1.-smoothstep(.48,.498,position.y);
+        mat2 distal=spin(curl*1.16*hinge),proximal=spin(curl*1.05*knuckle);
+        vec2 joint=base-vec2(0.,.021);
+        p.xy=joint+distal*(p.xy-joint);
+        p.xy=base+proximal*(p.xy-base);
+        n.xy=proximal*distal*n.xy;
+        p.z+=hinge*(1.-grip)*(position.z-.01)*.226;
+     }
+     vec3 shoulder=vec3(side*rig.w,rig.z,-.004);
+     vec3 elbow=vec3(side*(rig.w+.016),.717,-.01);
+     float flex=-.15-.127*move-jog*move*(.993-.252*beat)-.59*alarm-.41*carried;
+     float wave=.5+.5*sin(pose.x+side*1.489);
+     flex=mix(flex,-1.52+.16*wave,confined);
+     float weight=1.-smoothstep(.681,.756,position.y);
+     vec2 foreAxis=mix(vec2(1.,0.),spin(flex)[0],weight);
+     float support=.92-.767*smoothstep(-.032,.008,position.z);
+     foreAxis*=mix(1.,inversesqrt(max(.095,dot(foreAxis,foreAxis))),support);
+     mat2 curl=mat2(foreAxis,vec2(-foreAxis.y,foreAxis.x));
+     p.yz=elbow.yz+curl*(p.yz-elbow.yz);
+     n.yz=curl*n.yz;
+     // Opposite arm and leg advance together. The inward sweep at the wrist
+     // counters shoulder rotation without flattening the elbows against ribs.
+     p-=shoulder;
+     // Roll the shoulder inside its cloth cap. The upper seam stays on
+     // the torso while the lower sleeve follows the swinging humerus.
+     float root=smoothstep(.807,.949,position.y);
+     float outside=smoothstep(rig.w-.039,rig.w+.019,abs(position.x));
+     float freedom=1.-root*(1.-.362*outside);
+     float raise=.037+.044*move+.048*jog+.174*alarm+.268*carried;
+     mat2 lift=spin(side*mix(raise,.075+.051*wave,confined)*freedom);
+     p.xy=lift*p.xy;n.xy=lift*n.xy;
+     float pump=.033+.152*move+.169*jog*move+beat*(.358+.292*jog)-.88*alarm-.35*carried;
+     pump+=.022*breathe*(1.-move);
+     pump=mix(pump,-.415-.923*wave,confined);
+     mat2 swing=spin(pump*freedom);
+     p.yz=swing*p.yz;n.yz=swing*n.yz;
+     float sweep=side*(.041+.232*jog*move+.176*confined)*weight;
+     p.xz=spin(sweep)*p.xz;n.xz=spin(sweep)*n.xz;
+     p+=shoulder;
+     float seam=root*(1.-outside);
+     p=mix(p,position,seam);
+     n=mix(n,normal,seam);
+   }else if(head){
+     if(abs(id-5.)<.45){
+       float tail=smoothstep(.0,.115,1.064-position.y);
+       p.y+=tail*move*(.021+.025*air);p.z-=tail*move*.025;
+       p.x+=tail*(.017*shoulderBeat-.032*bank);
+     }
+     // Shape key displacements occupy the original colour channels of
+     // the face shell. The sign selects the lid closure or panic pose.
+     if(id>10.9){
+       float blink=smoothstep(.988,.99971,cos(1.96*t+.029*pose.x+complexion.r*17.));
+       float cry=panic*clamp(.342+.841*alarm+.219*sin(13.*t+pose.x*.103),0.,1.);
+       p+=color.rgb*(side>0.?cry:blink);
+       C=complexion.rgb*(.43+2.301*(id-11.));
+     }
+     float h=id>8.5?smoothstep(.929,.986,position.y):1.;
+     float yaw=h*(look+.061*shoulderBeat);
+     p.xz=spin(-yaw)*p.xz;n.xz=spin(-yaw)*n.xz;
+     float nod=h*(-lean*.61+.03*air*move-.085*alarm+.013*breathe);
+     nod-=h*confined*(.224+.239*sin(pose.x*.43));
+     p.yz=vec2(.954,0.)+spin(nod)*(p.yz-vec2(.954,0.));n.yz=spin(nod)*n.yz;
+   }else if(id>5.5&&id<6.5){
+     p.y+=move*(.006-.009*air);
+     p.x+=.006*shoulderBeat;
+     p.z-=.006*jog*move;
+   }
+   float upper=arm?1.:smoothstep(hip-.034,hip+.183,position.y);
+   float twist=upper*(.084+.09*jog)*gait;
+   p.xz=spin(twist)*p.xz;n.xz=spin(twist)*n.xz;
+   mat2 forward=spin(lean*upper);
+   p.yz=vec2(hip,0.)+forward*(p.yz-vec2(hip,0.));n.yz=forward*n.yz;
+   mat2 turn=spin(upper*(-bank*.234+(1.-jog)*.033*shoulderBeat));
+   p.xy=vec2(0.,hip)+turn*(p.xy-vec2(0.,hip));n.xy=turn*n.xy;
+   p.y+=upper*breathe*(1.-move)*.0039;
+ }
+ p.y+=hips;p.x+=lateral;
+ if(doll[32].x>.0001){
+   vec3 source=position;
+   if(id>10.9)source+=color.rgb*(side>0.?.77:.32);
+   ragSkin(p,n,id,side,source);
+ }
+}
+`
+
+// Finishes share the sun, sky, fog and scene shadows. UV.x stores a cloth ID
+// and 3/4 of a turn around the panel, UV.y is height before vertex animation.
+export const actorSurface = `
+{
+ float part=floor(U.x+.03);
+ float region=abs(surface);
+ // Inset seams, collars and inner limbs are occluded by neighbouring geometry.
+ float skyView=.5+.5*n.y;
+ float oblique=clamp(dot(n,normalize(vec3(-.48,.46,-.77))),-.61,1.);
+ lit*=.913+.092*skyView+.063*oblique;
+ float u=fract(U.x)*1.33333333,h=U.y;
+ vec3 reflected=reflect(-v,n);
+ float edge=pow(max(0.,1.-abs(dot(n,v))),3.);
+ // Broad warm light scattered through exposed cloth and fine hair, with a
+ // softer skylight response in the palm shadows and on overcast afternoons.
+ float wrapLight=(.31+.69*mask)*(.46+.54*key)*(1.-night)*(1.-.56*day);
+ lit+=sunTint*wrapLight*(.187*edge+.128*max(0.,n.y)+.103*col);
+ float sharp=pow(max(0.,dot(reflected,sun)),41.)*mask;
+ float soft=pow(max(0.,dot(reflected,sun)),9.)*mask;
+ float closeUp=1.-smoothstep(2.2,8.0,length(W-eye));
+ float fine=1.-smoothstep(.86,3.8,length(W-eye));
+ vec2 panel=vec2(u*19.,h*29.);
+ float fleck=(hash21(floor(panel*15.))-.5)*fine;
+ float fiber=sin(1187.*u+7.*h)*sin(h*1136.-u*14.)*fine;
+ if(part>16.5){
+   if(part<17.5){
+      // A restrained red bounce under the jaw and a soft sheen over the nose.
+      float nose=smoothstep(.053,.074,rest.z)*(1.-smoothstep(.012,.036,abs(rest.y-1.026)));
+      float cheeks=exp(-abs(rest.y-1.027)*81.)*smoothstep(.009,.026,abs(rest.x))*smoothstep(.032,.049,rest.z);
+      float wrap=.34+.66*skyView;
+      float bounceLight=(.31+.69*mask)*(1.-night*.75);
+      lit+=col*vec3(.161,.117,.086)*(1.-key);
+      lit+=vec3(.029,.006,.003)*cheeks*(1.-night*.65);
+      lit+=vec3(1.,.844,.761)*bounceLight*(.035*soft+.023*sharp+.027*nose*wrap);
+      lit*=1.+(hash21(floor(rest.xy*4275.+rest.z*17.))-.5)*.032*fine;
+      lit*=.864+.136*smoothstep(.961,1.005,rest.y+rest.z*.246);
+      float x=abs(rest.x);
+      float beardLine=.994+.027*smoothstep(.013,.041,x);
+      float jaw=(1.-smoothstep(beardLine-.009,beardLine+.008,rest.y))*smoothstep(-.018,.024,rest.z);
+      float tash=(1.-smoothstep(.014,.021,x))*smoothstep(1.002,1.008,rest.y+.31*x)*(1.-smoothstep(1.011,1.014,rest.y+.31*x));
+      float bristles=hash21(floor(rest.xy*2718.));
+      lit*=1.-.395*complexion.w*max(jaw,.94*tash)*(.763+.328*bristles);
+   }else if(part<18.5)lit*=.315;
+   else if(part<19.5){
+      float wet=pow(max(0.,dot(reflected,normalize(vec3(-.413,.614,-.712)))),66.);
+      lit*=.88+.113*skyView;
+      lit+=vec3(.392,.391,.377)*(.69*sharp+wet)+sky*.067;
+   }else if(part>21.5){
+      lit*=.952+.051*fine*(hash21(floor(rest.xy*4217.))-.5);
+      lit+=vec3(.967,.843,.711)*(.056*soft+.023*edge+.031*sharp);
+   }else lit*=.954;
+ }else if(part<.5){
+   // Diffuse red bounce in skin shadow, weak highlights across forehead and nose.
+   lit+=col*vec3(.139,.086,.051)*(1.-key)+vec3(1.,.72,.59)*(.038*soft+.023*sharp);
+   lit*=1.+fleck*.043;
+   if(region>3.5&&region<4.5){
+     float orbit=exp(-abs(h-1.046)*101.);
+     float x=min(u,1.-u)*4.;
+     lit*=1.-.084*orbit*smoothstep(.035,.17,x);
+     lit+=vec3(.034,.009,.006)*exp(-abs(h-1.021)*75.);
+   }else if(region>8.5)lit*=.92+.094*skyView;
+   else if(region>6.5)lit*=.942+.046*skyView;
+   else if(region>2.5){
+     float armpit=smoothstep(.762,.852,h)*(1.-smoothstep(.867,.918,h))*(1.-smoothstep(.094,.14,abs(rest.x)));
+     float elbow=exp(-abs(h-.717)*68.)*smoothstep(.0,.017,rest.z);
+     float wrist=exp(-abs(h-.52)*158.);
+     lit*=1.-.25*armpit-.085*elbow-.047*wrist;
+   }else if(region>.5){
+     float kneecap=exp(-abs(h-.322)*55.)*smoothstep(.012,.036,rest.z);
+     float crease=exp(-abs(h-.318)*74.)*(1.-smoothstep(-.032,-.006,rest.z));
+     lit+=vec3(.017,-.008,-.012)*kneecap*(1.-night);
+     lit*=1.-.153*crease;
+   }
+ }else if(part<1.5){
+   lit*=.92+fine*.041*sin(307.*u+2.*sin(h*27.))+.058*fleck;
+   lit+=vec3(.87,.75,.66)*(.046*soft+.018*edge);
+ }else if(part<8.5){
+   float crinkle=sin(panel.x*1.73+sin(panel.y*.79)*1.33)*sin(panel.y*1.7);
+   float thread=part>5.?fiber+fleck:fiber*.45+fleck*.54;
+   lit*=1.061+.074*crinkle*closeUp+.067*thread;
+   if(region<.5&&h>.596&&h<.783){
+     float compression=sin(h*106.+1.68*sin(17.68*u))+.48*cos(h*157.-u*21.);
+     lit*=1.+.098*compression*closeUp*(1.-smoothstep(.026,.093,abs(h-.679)));
+   }
+   if(region>2.5&&region<3.5){
+     float cuff=exp(-abs(h-.803)*197.);
+     float seam=abs(abs(rest.x)-rig.w+.011+rest.z*.096);
+     float stitching=(1.-smoothstep(.0012,.0038,seam))*smoothstep(.843,.906,h);
+     float arc=sin(h*184.+2.41*sin(u*6.283)+surface);
+     float folds=.063*arc*exp(-abs(h-.83)*28.)*closeUp;
+     lit*=.983-.163*exp(-abs(h-.727)*75.)-.071*cuff-.155*stitching+folds;
+   }
+   if(region<.5&&h>.814){
+     float neck=length(vec2(rest.x,(rest.z+.006)*.86));
+     float crease=exp(-abs(neck-.053)*64.)*smoothstep(.842,.944,h);
+     lit*=1.-.276*crease;
+   }
+   if(region>.5&&region<1.5){
+     float cuff=smoothstep(.11,.193,h)*(1.-smoothstep(.195,.295,h));
+     float knee=exp(-abs(h-.315)*21.);
+     float wrinkle=sin(177.*h+2.18*cos(u*6.283)+surface);
+     lit*=.993+(.092*knee+.048*cuff)*wrinkle*closeUp;
+   }
+   if(part>2.5&&part<3.5){
+     // Flannel has two dark warp bands and a fine cream thread.
+     vec2 q=fract(panel*vec2(.658,.49)+crinkle*.021);
+     float dark=step(.64,q.x)+step(.63,q.y);
+     float line=step(.92,q.x)+step(.94,q.y);
+     lit*=1.-(.17+.14*closeUp)*dark;
+     lit+=vec3(.20,.183,.16)*line*closeUp;
+   }else if(part>3.5&&part<4.5){
+     // Broken foliage print, with seams and a smaller horizontal repeat.
+     vec2 q=panel*vec2(.54,.74);q.x+=.43*floor(q.y);
+     vec2 leaf=fract(q)-.5;
+     float a=atan(leaf.y,leaf.x);
+     float petal=length(leaf)-.17-.092*cos(5.*a+floor(q.x));
+     float print=(1.-smoothstep(.0,.065,petal))*(.41+.41*closeUp);
+     lit=mix(lit,vec3(.79,.741,.618)*(.47+.38*key*mask+.14*n.y),print);
+   }else if(part>4.5&&part<5.5){
+     lit*=.944+.061*fine*sin(u*477.+h*708.)+.148*edge;
+   }else if(part>6.5&&part<7.5){
+     lit*=.994+.041*fine*sin(185.*u);
+   }else if(part>7.5){
+     lit+=.047*soft+.068*sharp+.023*edge;
+   }
+ }else if(part<9.5){
+   lit*=.95+.103*fleck;
+ }else if(part<10.5){
+   lit+=.146*sky+.34*sharp+.071*edge;
+ }else if(part<11.5){
+   lit*=.46;lit+=.12*sky+.055*edge+.336*sharp+.061*smoothstep(-.1,.69,reflected.y);
+ }else if(part<12.5){
+   lit*=.959+.076*fine*sin(u*315.)*cos(h*642.)+.132*fleck;
+ }else if(part<13.5){
+   lit*=.944+.083*fiber+.124*fleck;
+   lit+=.037*soft;
+ }
+}
+`

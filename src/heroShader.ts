@@ -1,0 +1,228 @@
+import { equipmentFinish } from './equipment'
+import { armJoints, drawAngle, facePivot } from './heroSkeleton'
+const bind = (part: 'elbow' | 'wrist', leaf: boolean, s: number) =>
+  'vec3(' +
+  armJoints(leaf, s)
+    [part].map((n) => n.toFixed(5))
+    .join(',') +
+  ')'
+function pivot(part: 'elbow' | 'wrist') {
+  return (
+    '(leafHero?(side>.0?' +
+    bind(part, true, 1) +
+    ':' +
+    bind(part, true, -1) +
+    '):(side>.0?' +
+    bind(part, false, 1) +
+    ':' +
+    bind(part, false, -1) +
+    '))'
+  )
+}
+export const heroSurface = equipmentFinish
+
+// Skeleton in mesh coordinates. Upper and lower limbs are rigid between
+// joints. Two linked segments solve the planted foot and both hand grips.
+export const heroMotion = `
+{
+ float id=abs(color.a),side=sign(color.a),cycle=sin(pose.x),stride=cos(pose.x),t=motion.w;
+ float inhale=clamp(-pose.w/.79,0.,1.),grasp=clamp(pose.w,0.,1.);
+ float run=clamp(pose.y,0.,1.)*(1.-inhale),jump=motion.x*(1.-inhale);
+ float dash=motion.y*(1.-inhale),lateral=motion.z*(1.-inhale);
+ bool leafHero=rig.z<1.32;
+ float hip=rig.x,knee=rig.y,ankle=.195,len=hip-ankle;
+ float pace=smoothstep(.35,1.,run),air=smoothstep(.193,.976,abs(stride))*pace;
+ float bounce=len*run*(mix(-.058,-.115,pace)+air*(.149+.048*dash))*(1.-jump);
+ if(id==1.||id==2.||id==5.){
+   float front=stride*side,swing=max(0.,-side*cycle),back=max(0.,-front);
+   float horiz=front*run*(.491+.018*dash)*(1.+(.442+.041*dash)*(1.-stride*stride));
+   float reach=.99987+bounce/len-swing*(.341+.103*back)*run;
+   horiz=mix(horiz,side*.463,jump);
+   reach=mix(reach,side>.0?.512:.791,jump);
+   vec2 aim=len*vec2(-reach,horiz);
+   float a=hip-knee,b=knee-ankle;
+   float ab=clamp(length(aim),abs(a-b)+.0001,len*(.999995-.019*run));
+   float axis=atan(-aim.y,-aim.x);
+   float thigh=axis-acos(clamp((ab*ab+a*a-b*b)/(2.*a*ab),-1.,1.));
+   float calf=axis+acos(clamp((ab*ab+b*b-a*a)/(2.*b*ab),-1.,1.));
+   vec2 hinge=vec2(hip,0.)+spin(thigh)*vec2(-a,0.);
+   if(id<=2.){
+     // The trouser leg is continuous. Blending the rotation about the
+     // shared hinge keeps its contour closed on both sides of the knee.
+     float kneeWeight=smoothstep(knee-.117,knee+.117,position.y);
+     mat2 swingKnee=spin(mix(calf,thigh,kneeWeight));
+     p.yz=hinge+swingKnee*(p.yz-vec2(knee,0.));
+     n.yz=swingKnee*n.yz;
+   }else{
+     // Rotate the toe toward travel before pitching the whole boot.
+     // Its hinge stays over the ankle instead of orbiting behind it.
+     vec2 toe=vec2(side*.206,0.);
+     float toeTurn=side*(leafHero?.733:.838)*run;
+     p.xz=toe+spin(toeTurn)*(p.xz-toe);
+     n.xz=spin(toeTurn)*n.xz;
+     float pitch=(back*swing*.441+.213*swing)*run+.31*jump;
+     pitch+=max(.0,calf-pitch-.693)*smoothstep(.0,.79,swing)*pace;
+     vec2 heel=hinge+spin(calf)*vec2(-b,0.);
+     p.yz=heel+spin(pitch)*(p.yz-vec2(ankle,0.));
+     n.yz=spin(pitch)*n.yz;
+   }
+   // Turn the legs about a common pelvis. Turning each foot around
+   // its own pivot would cross the knees during lateral sprinting.
+   // Feet spread into a relaxed stance. Fade before the first full stride
+   // so this offset does not stretch a planted foot while sprinting.
+   float planted=(1.-smoothstep(.0,.537,run))*(1.-jump);
+   p.x+=side*(leafHero?.039:.083)*planted*(1.-smoothstep(.196,hip+.015,position.y));
+   float turn=lateral*(pose.z<-.5?1.423:-1.423);
+   p.xz=spin(turn)*p.xz;
+   n.xz=spin(turn)*n.xz;
+   float socket=smoothstep(hip-.125,hip+.025,position.y);
+   p.xz*=1.-socket*(leafHero?.118:.167);
+   p.z*=1.-socket*abs(lateral)*.245;
+ }else{
+   bool arm=id==3.||id==4.||id>=9.;
+   if(arm){
+     vec3 shoulder=vec3(side*rig.w,rig.z,leafHero?.076:.0);
+     vec3 elbow=${pivot('elbow')};
+     vec3 wrist=${pivot('wrist')};
+     bool caught=abs(gripTarget.w)>.5&&grasp>.0;
+     bool leading=caught&&side==sign(gripTarget.w);
+     float reach=grasp*(caught?(leading?1.:.197):(side>0.?1.:.274));
+     float motionPhase=stride*side*run;
+     if(id>=9.){
+       if(id>9.){
+         // Finger extension, a later closing of the palm and thumb opposition.
+         bool outer=leafHero&&side>0.;
+         vec3 hinge=wrist+vec3(side*((id-11.5)*.045+.011),leafHero?(outer?-.178:-.162):-.191,.006);
+         float op=smoothstep(.053,.737,reach)*(1.-.71*smoothstep(.767,1.,reach));
+         if(leading)op=(.36+.64*reach)*(1.-smoothstep(1.356,1.614,abs(gripTarget.w)));
+         if(id<14.){
+           float curve=smoothstep(.0,.121,hinge.y-p.y);
+           float fan=(id-11.5)*(.136*op+(outer?.122:.014)*(1.-run));
+           float hook=side*(fan-(outer?.032+.313*curve:.024+.113*curve)*(1.-op*.888));
+           p.xy=hinge.xy+spin(hook)*(p.xy-hinge.xy);
+           n.xy=spin(hook)*n.xy;
+           float curl=.402*op-.291*run-.083*cos(t*1.87+id*.239);
+           p.yz=hinge.yz+spin(curl)*(p.yz-hinge.yz);
+           n.yz=spin(curl)*n.yz;
+           p.x+=side*(id-11.5)*.012*op*curve;
+         }else{
+           if(outer){
+             float spread=-.413*(1.-run)*(1.-reach);
+             vec2 root=wrist.xy+vec2(-.058,-.074);
+             p.xy=root+spin(spread)*(p.xy-root);
+             n.xy=spin(spread)*n.xy;
+           }
+           vec2 base=wrist.xz+vec2(-side*.087,.028);
+           p.xz=base+spin(side*.56*op)*(p.xz-base);
+           n.xz=spin(side*.56*op)*n.xz;
+         }
+       }
+       // The resting palm faces the hip. The reaching wrist pronates
+       // as the fingers spread, then returns when they close.
+       float turn=side*((leafHero&&side>.0?.123:.918)-.27*run)*(1.-.88*reach);
+       p.xz=wrist.xz+spin(turn)*(p.xz-wrist.xz);
+       n.xz=spin(turn)*n.xz;
+       float flick=side*(.113*run+.041*sin(t*3.)+reach*(leafHero?.434:.264));
+       if(leafHero&&side>.0)flick+=.742*(1.-run)*(1.-reach);
+       p.xy=wrist.xy+spin(flick)*(p.xy-wrist.xy);
+       n.xy=spin(flick)*n.xy;
+     }
+     vec3 fingerPose=p,fingerNormal=n;
+     if(id>3.){
+       float curl=-run*(.58+.365*max(0.,-motionPhase))-.316*jump;
+       curl=mix(curl,leafHero?-.633:-.372,reach);
+       p.yz=elbow.yz+spin(curl)*(p.yz-elbow.yz);
+       n.yz=spin(curl)*n.yz;
+       float extend=side*reach*(leafHero?.246:.111);
+       if(leafHero&&side>0.)extend+=.467*(1.-run)*(1.-reach);
+       p.xy=elbow.xy+spin(extend)*(p.xy-elbow.xy);
+       n.xy=spin(extend)*n.xy;
+     }
+     float rest=(1.-smoothstep(.0,.563,run))*(1.-jump);
+     float lift=.026+.039*sin(1.76*t+side)+.124*run+.51*jump;
+     lift+=rest*(leafHero?(side>.0?.039:.012):.063);
+     lift-=lateral*stride*.147*run;
+     lift=mix(lift,leafHero?.192:.327,reach);
+     float pump=(.95-.512*abs(lateral))*motionPhase+.257*run+.067*cos(1.91*t+side)+.237*jump*side;
+     pump=mix(pump,leafHero?-1.379:-.898,reach);
+     p-=shoulder;
+     p.xy=spin(side*lift)*p.xy;n.xy=spin(side*lift)*n.xy;
+     p.yz=spin(pump)*p.yz;n.yz=spin(pump)*n.yz;
+     p+=shoulder;
+     if(inhale>.0||leading){
+       // Solve both wrists against the neck. Targets are converted from the
+       // glass frame into the bind pose before the final hip rotation.
+       float neck=(1.399-hip)*sin(${drawAngle})+${facePivot}*cos(${drawAngle});
+       vec2 hold=spin(-${drawAngle})*vec2(.762+side*.047-hip,neck-.152);
+       vec3 handle=leading?gripTarget.xyz:vec3(side*.173,hip+hold.x,hold.y);
+       vec3 target,rotated;
+       if(id>=9.&&!leading){
+         vec3 local=position-wrist;
+         target=handle+vec3(-side*local.z,side*local.x,-local.y);
+         rotated=vec3(-side*normal.z,side*normal.x,-normal.y);
+         target.yz=handle.yz+spin(-${drawAngle})*(target.yz-handle.yz);
+         rotated.yz=spin(-${drawAngle})*rotated.yz;
+         target.x-=side*.057*smoothstep(.15,.31,-local.y);
+       }else{
+         float a=length(elbow-shoulder),b=length(wrist-elbow),d=length(handle-shoulder);
+         float reach=(a*a+d*d-b*b)/(2.*d);
+         vec3 u=normalize(handle-shoulder);
+         vec3 pole=vec3(side*.81,-1.,-.12);
+         vec3 hinge=shoulder+u*reach+normalize(pole-dot(pole,u)*u)*sqrt(max(0.,a*a-reach*reach));
+         vec3 pivot=id==3.?shoulder:elbow;
+         vec3 joint=id==3.?shoulder:hinge;
+         vec3 from=normalize((id==3.?elbow:wrist)-pivot);
+         vec3 toGrip=normalize((id==3.?hinge:handle)-joint);
+         if(id>=9.){
+           pivot=wrist;
+           joint=handle;
+           from=vec3(.0,-1.,.0);
+           toGrip=u;
+         }
+         vec3 axis=cross(from,toGrip);
+         float k=1./max(.001,1.+dot(from,toGrip));
+         vec3 x=(id>=9.?fingerPose:position)-pivot;
+         vec3 basis=id>=9.?fingerNormal:normal;
+         target=joint+x+cross(axis,x+cross(axis,x)*k);
+         rotated=basis+cross(axis,basis+cross(axis,basis)*k);
+       }
+       float engage=leading?reach:inhale;
+       p=mix(p,target,engage);
+       n=mix(n,rotated,engage);
+     }
+   }else if(id==8.5){
+     vec3 pivot=vec3(0.,1.399,${facePivot});
+     float opening=smoothstep(.13,.96,inhale);
+     vec3 local=(p-pivot)*opening;
+     float angle=(1.57079633-${drawAngle})*smoothstep(.0,.066,p.z-${facePivot});
+     local.yz=spin(angle)*local.yz;
+     n.yz=spin(angle)*n.yz;
+     p=pivot+local;
+   }else if(id==6.){
+     // The stem is anchored just behind the belt. The outer laminae bend
+     // downwind by their distance from it and ripple independently.
+     float tip=length(position.xy-vec2(0.,.947));
+     float flex=tip*tip;
+     p.z+=flex*(.021*sin(t*2.7+position.x*5.)-.081*run+.021*cycle*run);
+     p.y+=flex*.008*cos(t*2.18+position.x*5.79);
+     p.x+=tip*.012*sin(t*2.53+position.y*1.31);
+   }else if(id==7.||id==8.){
+     float loose=1.-smoothstep(.634,.895,position.y);
+     p.x+=loose*(.0038*cos(3.21*t)+.019*run*sin(1.26*pose.x+1.));
+     p.z+=loose*(.0047*sin(t*3.1)+.031*run*cycle);
+   }
+   float upper=arm?1.:smoothstep(hip-.127,hip+.164,position.y);
+   float twist=upper*run*.084*cycle;
+   p.xz=spin(twist)*p.xz;n.xz=spin(twist)*n.xz;
+   float lean=upper*(run*.119+.084*dash+.037*grasp+${drawAngle}*inhale-.065*jump);
+   p.yz=vec2(hip,0.)+spin(lean)*(p.yz-vec2(hip,0.));
+   n.yz=spin(lean)*n.yz;
+   // Roll the torso around the hip instead of tipping the soles into
+   // the ground when strafing.
+   float bank=upper*(-lateral*.157+.058*cycle*run);
+   p.xy=vec2(0.,hip)+spin(bank)*(p.xy-vec2(0.,hip));n.xy=spin(bank)*n.xy;
+   p.y+=upper*(1.-run)*(1.-inhale)*.009*sin(t*2.16);
+ }
+ p.y+=bounce;
+}
+`

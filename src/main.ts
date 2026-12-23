@@ -1,0 +1,518 @@
+import './style.css'
+import initJolt from 'jolt-physics'
+import { paintTitle } from './title'
+import { Engine } from '@babylonjs/core/Engines/engine'
+import { Scene, clamp } from './geo'
+import { Game, $, type RunMode } from './game'
+import { Cinema } from './render'
+import { Arcade, records, read, save, modes, difficulties, nameOf } from './arcade'
+import { Display } from './display'
+import { Victory } from './victory'
+import { Banter } from './banter'
+import { Wardrobe } from './wardrobe'
+import { PhotoMode } from './photo'
+import { eyeStep } from './gameplayView'
+import { makeWorld } from './world'
+import { loadVisitors } from './guestLevels'
+import { prepareSurfaces } from './surfaces'
+type State = 'boot' | 'menu' | 'play' | 'pause' | 'options' | 'book' | 'win' | 'photo'
+const canvas = $('game') as HTMLCanvasElement
+const field = (s: string) => $(s) as HTMLInputElement
+function press(id: string, fn: () => void) {
+  $(id).onclick = fn
+}
+function chosen(id: string, on: boolean) {
+  $(id).classList.toggle('chosen', on)
+  $(id).setAttribute('aria-pressed', String(on))
+}
+function pointer() {
+  if (document.pointerLockElement || !canvas.requestPointerLock) return
+  try {
+    canvas.requestPointerLock()?.catch(() => {})
+  } catch {}
+}
+function fullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  else document.documentElement.requestFullscreen?.().catch(() => {})
+}
+// Give the browser a paint before each substantial synchronous build,
+// including when started from a file URL.
+function stage(name: string, percent: number) {
+  $('phase').textContent = name
+  $('loadTrack').style.setProperty('--step', percent + '%')
+  return new Promise<void>((resolve) => setTimeout(resolve, 24))
+}
+async function boot() {
+  const physics = initJolt()
+  const surfaces = prepareSurfaces()
+  await Promise.all([
+    loadVisitors(),
+    document.fonts.load('italic 900 92px "Barlow Condensed"'),
+    document.fonts.load('700 94px Barlow'),
+    document.fonts.load('400 50px Yellowtail'),
+  ])
+  const title = $('title') as HTMLCanvasElement
+  paintTitle(title)
+  const logo = $('loadLogo') as HTMLCanvasElement
+  logo.width = title.width
+  logo.height = title.height
+  logo.getContext('2d')!.drawImage(title, 0, 0)
+  logo.hidden = false
+  document.querySelector<HTMLElement>('#loading .sun')!.hidden = true
+  await stage('Küste aufbauen …', 8)
+  const engine = new Engine(canvas, true, {
+    stencil: false,
+    preserveDrawingBuffer: false,
+    powerPreference: 'high-performance',
+    antialias: true,
+  })
+  engine.setSize(Math.min(innerWidth, 1600), Math.min(innerHeight, 900))
+  const scene = new Scene(engine)
+  await surfaces
+  const world = await makeWorld(scene, stage)
+  await stage('Strandgäste und Figuren vorbereiten …', 61)
+  const game = new Game(scene, world, await physics)
+  const sound = game.sound
+  await stage('Schatten und Licht vorbereiten …', 77)
+  const cinema = new Cinema(game)
+  const display = new Display(engine, cinema)
+  const photo = new PhotoMode(game, canvas)
+  const arcade = new Arcade(game)
+  const wardrobe = new Wardrobe(game)
+  const banter = new Banter(game)
+  const victory = new Victory(game)
+  let state: State = 'boot',
+    previous: State = 'menu',
+    fromPhoto: State = 'play'
+  let sensitivity = 1,
+    then = 0
+  if (import.meta.env.DEV && location.search.includes('qa'))
+    Object.assign(window, { qa: game, cinema, display })
+  function change(s: State) {
+    if (state === 'photo') photo.exit()
+    if (s !== 'play') game.throws.cancel()
+    state = s
+    document.body.dataset.state = s
+    game.keys.clear()
+    game.drag = false
+    sound.playing = s === 'play' || s === 'win'
+    sound.update()
+    then = performance.now()
+    if (s === 'play') {
+      canvas.focus()
+      display.reset()
+      void sound.init().catch((e) => console.warn('Ton konnte nicht starten', e))
+      pointer()
+    } else if (document.pointerLockElement) document.exitPointerLock()
+    if (s === 'photo') {
+      photo.enter()
+      canvas.focus()
+    }
+    if (s === 'menu') wardrobe.notify()
+    if (s === 'pause') {
+      $('photo').hidden = game.roll.active
+      $('endFree').hidden = game.mode !== 'free'
+      $('exit').hidden = game.mode === 'free'
+      $('pausedMode').textContent = nameOf(game)
+    }
+    if (s !== 'play' && s !== 'photo') document.querySelector('.panel')?.scrollTo(0, 0)
+  }
+  let noticeTimer: number | undefined
+  function skillNotice(visible: boolean) {
+    window.clearTimeout(noticeTimer)
+    $('skillNotice').hidden = !visible
+    $('moveHint').hidden = visible
+    if (visible) noticeTimer = window.setTimeout(() => skillNotice(false), 3000)
+  }
+  function select(leaf: boolean) {
+    skillNotice(false)
+    game.leaf = leaf
+    chosen('joint', !leaf)
+    chosen('leaf', leaf)
+    save('leaf', String(+leaf))
+    arcade.skill()
+  }
+  function chooseMode(mode: RunMode) {
+    game.mode = mode
+    for (const key of Object.keys(modes)) chosen(key, key === mode)
+    $('intro').innerHTML = modes[mode].goal
+    save('mode', mode)
+    music()
+  }
+  function difficulty(tier: number) {
+    const level = [0, 1, 2].includes(tier) ? tier : 1
+    game.difficulty = level as 0 | 1 | 2
+    $('difficultyName').textContent = difficulties[level]
+    Array.from($('levelPips').children).forEach((el, i) => el.classList.toggle('lit', i <= level))
+    $('difficulty').setAttribute('aria-label', 'Schwierigkeit ' + difficulties[level] + ' ändern')
+    save('difficulty', String(level))
+  }
+  function shift(delta: number) {
+    difficulty((game.difficulty + delta + 3) % 3)
+  }
+  function music() {
+    const song = field('song').value
+    sound.song =
+      song === 'auto'
+        ? game.mode === 'rush'
+          ? 'rush'
+          : field('lighting').value === 'night'
+            ? 'night'
+            : 'beach'
+        : song
+    sound.update()
+  }
+  const skies = ['day', 'sunset', 'night'],
+    names = ['Tag', 'Abend', 'Nacht']
+  function lighting() {
+    const name = field('lighting').value
+    const label = names[skies.indexOf(name)]
+    cinema.setting = field('setting').value
+    cinema.setLight(name)
+    $('skyIcon').setAttribute('href', '#i-' + (name === 'day' ? 'sun' : name))
+    $('skyName').textContent = label
+    $('photoTime').textContent = label
+    const place = game.world.look === 'urban' ? 'Westküste' : 'Tropenstrand'
+    $('settingName').textContent = place
+    $('sky').setAttribute('aria-label', 'Tageszeit wechseln · ' + label + ' · ' + place)
+    music()
+    save('lighting', name)
+  }
+  function cycleSky() {
+    const input = field('lighting')
+    input.value = skies[(skies.indexOf(input.value) + 1) % 3]
+    lighting()
+  }
+  function mute(muted: boolean) {
+    sound.muted = muted
+    field('soundOff').checked = muted
+    $('sound').classList.toggle('muted', muted)
+    $('sound').setAttribute('aria-pressed', String(muted))
+    $('sound').title = (muted ? 'Ton an' : 'Ton aus') + ' (M)'
+    sound.update()
+    save('soundOff', String(+muted))
+    if (state === 'play') game.say(muted ? 'Ton aus' : 'Ton an', 0.79)
+  }
+  function configure() {
+    display.showFps = field('showfps').checked
+    display.configure(+field('quality').value)
+    if (!display.showFps) $('fps').textContent = ''
+    sensitivity = +field('sensitivity').value / 100
+    game.motionScale = +field('motion').value / 100
+    banter.enabled = field('banter').checked
+    sound.vol = +field('music').value / 100
+    sound.fx = +field('effects').value / 100
+    music()
+  }
+  function start() {
+    skillNotice(false)
+    sound.reset()
+    game.reset()
+    arcade.reset()
+    banter.reset()
+    change('play')
+  }
+  function home() {
+    sound.reset()
+    game.reset()
+    change('menu')
+  }
+  function optionsTab(help: boolean) {
+    chosen('controlsTab', help)
+    chosen('optionTab', !help)
+    $('helpContent').hidden = !help
+    $('optionContent').hidden = help
+  }
+  function options(help: boolean) {
+    previous = state
+    optionsTab(help)
+    change('options')
+  }
+  function takePhoto() {
+    if (game.roll.active) return
+    fromPhoto = state
+    change('photo')
+  }
+  function setCamera(first: boolean, scroll = false) {
+    game.first = first
+    chosen('firstPerson', first)
+    chosen('thirdPerson', !first)
+    save('first', String(+first))
+    // The menu keeps the character in view. reset() applies the selection before the first frame.
+    if (state === 'play' && !scroll) {
+      game.look = first ? 0.313 : 0.079
+      game.say(first ? '1. Person · Ego-Sicht' : '3. Person · Verfolgerkamera', 0.95)
+    }
+  }
+  press('firstPerson', () => setCamera(true))
+  press('thirdPerson', () => setCamera(false))
+  press('start', start)
+  press('again', start)
+  press('replay', start)
+  press('exit', home)
+  press('finish', home)
+  press('leaf', () => select(true))
+  press('joint', () => select(false))
+  press('resume', () => change('play'))
+  press('help', () => options(true))
+  press('settings', () => options(false))
+  press('pauseHelp', () => options(false))
+  press('controlsTab', () => optionsTab(true))
+  press('optionTab', () => optionsTab(false))
+  press('back', () => change(previous))
+  press('sound', () => mute(!sound.muted))
+  press('fullscreen', fullscreen)
+  press('sky', cycleSky)
+  press('photoTime', cycleSky)
+  press('records', () => {
+    records()
+    change('book')
+  })
+  press('closeBook', () => change('menu'))
+  press('endFree', () => game.endFree())
+  press('photo', takePhoto)
+  press('leavePhoto', () => change(fromPhoto))
+  press('difficulty', () => shift(1))
+  press('easier', () => shift(-1))
+  press('harder', () => shift(1))
+  for (const m of Object.keys(modes) as RunMode[]) {
+    const { name, rule } = modes[m]
+    $(m).innerHTML = `<span>${name}</span><small>${rule}</small>`
+    press(m, () => chooseMode(m))
+  }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) field('motion').value = '0'
+  for (const id of [
+    'quality',
+    'music',
+    'effects',
+    'sensitivity',
+    'showfps',
+    'song',
+    'lighting',
+    'setting',
+    'motion',
+    'soundOff',
+    'banter',
+  ]) {
+    const el = field(id),
+      v = read(id)
+    if (v) {
+      if (el.type === 'checkbox') el.checked = v === '1'
+      else if (!(el instanceof HTMLSelectElement) || Array.from(el.options).some((o) => o.value === v))
+        el.value = v
+    }
+    el.oninput = () => {
+      save(id, el.type === 'checkbox' ? String(+el.checked) : el.value)
+      if (id === 'lighting' || id === 'setting') lighting()
+      if (id === 'soundOff') mute(el.checked)
+      configure()
+    }
+  }
+  select(read('leaf') === '1')
+  game.cam.thirdStep = clamp(Math.round(Number(read('zoom')) || 0), 0, eyeStep - 1)
+  setCamera(read('first') === '1')
+  const mode = read('mode')
+  chooseMode(mode === 'rush' || mode === 'free' ? mode : 'classic')
+  difficulty(+read('difficulty', '1'))
+  configure()
+  display.apply()
+  lighting()
+  mute(field('soundOff').checked)
+  game.onWin = () => {
+    arcade.finish()
+    victory.begin()
+    change('win')
+    sound.play('cheer', 0.8)
+  }
+  window.addEventListener('resize', () => (display.pending = true))
+  document.addEventListener('pointerlockchange', () => {
+    if (state === 'play' && document.pointerLockElement !== canvas) change('pause')
+  })
+  const blur = () => {
+    game.keys.clear()
+    game.drag = false
+    game.throws.cancel()
+    if (state === 'play') change('pause')
+  }
+  window.addEventListener('blur', blur)
+  engine.onContextLostObservable.add(() => {
+    blur()
+    $('recover').hidden = false
+  })
+  engine.onContextRestoredObservable.add(() => {
+    cinema.refreshReflections()
+    display.pending = true
+    display.reset()
+    $('recover').hidden = true
+  })
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) blur()
+    if (sound.ctx) {
+      if (document.hidden) void sound.ctx.suspend()
+      else void sound.ctx.resume()
+    }
+  })
+
+  window.addEventListener('keydown', (e) => {
+    const k = e.code
+    if (e.ctrlKey || e.metaKey || e.altKey || state === 'boot' || !$('recover').hidden) return
+    if (state === 'play' || state === 'photo') {
+      if (state === 'photo' && e.target instanceof HTMLButtonElement && ['Enter', 'Space'].includes(k)) return
+      if (k !== 'Tab') e.preventDefault()
+      game.keys.add(k)
+    }
+    if (e.repeat) return
+    if (state === 'menu' && wardrobe.active && wardrobe.key(k)) return
+    if (k === 'KeyC' && state === 'menu') {
+      wardrobe.open()
+      return
+    }
+    if (k === 'Escape' || k === 'KeyP') {
+      if (state === 'play') change('pause')
+      else if (state === 'options') change(previous)
+      else if (state === 'book') change('menu')
+      else if (state === 'pause') change('play')
+      else if (state === 'photo') change(fromPhoto)
+      else if (state === 'win') home()
+      return
+    }
+    if (k === 'KeyF') fullscreen()
+    if (k === 'KeyM') mute(!sound.muted)
+    if (k === 'KeyT' && state !== 'options') cycleSky()
+    if (k === 'KeyB') {
+      if (state === 'play' || state === 'pause') takePhoto()
+      else if (state === 'photo') change(fromPhoto)
+      return
+    }
+    if (state === 'photo') {
+      photo.key(k)
+      return
+    }
+    const canSwitch = state === 'menu' || (state === 'play' && !game.smoke)
+    if (k === 'KeyV' && canSwitch) setCamera(!game.first)
+    if (k === 'KeyR' && state === 'menu') skillNotice(true)
+    if (k === 'KeyQ' && canSwitch) {
+      select(!game.leaf)
+      if (state === 'play') game.say(game.leaf ? 'Blatt' : 'Joint', 0.72)
+    }
+    if (state === 'menu' && k === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+      e.preventDefault()
+      start()
+      return
+    }
+    if (state !== 'play') return
+    if (k === 'Space') game.smoke ? game.skip() : game.jump()
+    if (k === 'KeyE') game.action()
+    if (k === 'KeyR') game.ability()
+    if(k==='KeyC')game.havoc.cast()
+    if (k === 'KeyG') game.throws.begin(k)
+    if (k === 'KeyJ') game.rollJoint()
+  })
+  window.addEventListener('keyup', (e) => {
+    game.keys.delete(e.code)
+    if (state === 'play') game.throws.release(e.code)
+  })
+  let wheelSum = 0,
+    wheelTime = 0
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (state !== 'play' || game.smoke || e.ctrlKey || e.metaKey || !e.deltaY) return
+      e.preventDefault()
+      const delta = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? innerHeight : 1)
+      if (e.timeStamp - wheelTime > 160 || Math.sign(delta) !== Math.sign(wheelSum)) wheelSum = 0
+      wheelTime = e.timeStamp
+      wheelSum += delta
+      // A mouse detent advances exactly one stop. Accumulate small trackpad events.
+      if (Math.abs(wheelSum) < 32) return
+      const current = game.first ? eyeStep : game.cam.thirdStep
+      const step = clamp(current - Math.sign(wheelSum), 0, eyeStep)
+      wheelSum = 0
+      if (step === current) return
+      if (step < eyeStep) {
+        game.cam.thirdStep = step
+        save('zoom', String(step))
+      }
+      if (game.first !== (step === eyeStep)) setCamera(step === eyeStep, true)
+    },
+    { passive: false },
+  )
+  canvas.addEventListener('mousedown', (e) => {
+    if (state !== 'play') return
+    game.drag = true
+    if(e.button===0){
+      if(game.carried&&!game.smoke)game.throws.begin('Left')
+      else game.action()
+    }
+    if (e.button === 1) {
+      e.preventDefault()
+      game.throws.begin('Middle')
+    }
+    if(e.button===2){
+      if(game.carried)game.havoc.crush()
+      else game.ability()
+    }
+    pointer()
+  })
+  canvas.oncontextmenu = (e) => e.preventDefault()
+  window.addEventListener('mouseup', (e) => {
+    if(e.button===0)game.throws.release('Left')
+    if (e.button === 1) game.throws.release('Middle')
+    game.drag = false
+  })
+  window.addEventListener('mousemove', (e) => {
+    if (state !== 'play' || game.smoke || (!game.drag && document.pointerLockElement !== canvas)) return
+    game.yaw += clamp(e.movementX, -240, 240) * 0.0027 * sensitivity
+    game.look = clamp(game.look + clamp(e.movementY, -240, 240) * 0.0026 * sensitivity, -1.12, 1.17)
+  })
+  await stage('Materialien und Spiegelungen laden …', 84)
+  game.update(0, true)
+  scene.render()
+  await stage('Kamera ausrichten …', 93)
+  await scene.whenReadyAsync()
+  cinema.refreshReflections()
+  await stage('Bereit', 100)
+  logo.width = logo.height = 1
+  change('menu')
+  engine.runRenderLoop(() => {
+    const now = performance.now(),
+      elapsed = now - then
+    const playing = state === 'play',
+      menu = state === 'menu',
+      won = state === 'win'
+    if (
+      document.hidden ||
+      (!display.pending &&
+        (((menu || won) && elapsed < 30) || (!menu && !won && !playing && state !== 'photo' && elapsed < 193)))
+    )
+      return
+    const dt = clamp(elapsed / 1000, 0, 0.077)
+    then = now
+    display.apply()
+    if (playing) {
+      display.frame(now)
+      const p = game.player
+      game.fx.follow(p.x, p.y, p.z, game.yaw, game.dash, game.vortex, dt)
+      game.fx.impactWave(game.waveRadius, !!game.carried && !game.smoke, game.clock, game.waveOrigin)
+    }
+    if (won) victory.frame(dt)
+    if (menu) wardrobe.update(dt)
+    if (playing || menu) game.update(dt, menu)
+    if (playing) arcade.refresh()
+    if (photo.active) photo.update(dt)
+    scene.render()
+    if (playing) banter.draw()
+    if (photo.active) photo.afterRender()
+  })
+}
+boot().catch((error) => {
+  console.error(error)
+  $('phase').textContent = 'Das Spiel konnte nicht starten.'
+  $('loadTrack').hidden = true
+  $('error').textContent = /webgl|context|grafik/i.test(String(error))
+    ? 'Prüfe, ob die Grafikbeschleunigung in deinem Browser aktiviert ist.'
+    : String(error)
+  $('retry').hidden = false
+  press('retry', () => location.reload())
+})

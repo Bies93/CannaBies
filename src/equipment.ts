@@ -1,0 +1,171 @@
+// Matching surface response on both the player's wardrobe and the camera-local
+// gloves. Atlas layout is shared with heroTexture. Each region has its own UV
+// scale, relief and roughness. The dye is applied before the final specular.
+export const equipmentFinish = `
+{
+ float piece=floor(U.x+.08);
+ vec2 uv=vec2((U.x-piece)*2.105263,U.y);
+ bool metal=(piece==1.||piece==2.||piece==13.||piece==16.);
+ bool paper=piece==3.,burn=piece==4.,leaf=piece==5.,ash=piece==17.;
+ bool denim=piece==8.||piece==15.;
+ bool hide=piece==9.||piece==18.||piece==19.;
+ float t=motion.w;
+ vec2 panel=vec2(.5,.0);
+ vec2 vtex=uv;
+ if(paper){panel=vec2(0.);vtex=uv*vec2(1.86,1.63);}
+ if(leaf){panel=vec2(0.,.5);vtex=uv*vec2(.501,1.462);}
+ if(burn||ash){panel=vec2(.5);vtex=uv*vec2(3.88,.739);}
+ if(denim)vtex=uv*vec2(1.31,1.04);
+ vec4 fabric=texture2D(heroMap,panel+.003+fract(vtex)*.494);
+ float weave=fabric.r-.5;
+ vec3 dp1=dFdx(W),dp2=dFdy(W);
+ vec2 du=dFdx(vtex),dv=dFdy(vtex);
+ vec3 a=cross(dp2,n),b=cross(n,dp1);
+ vec3 tangent=a*du.x+b*dv.x,bitangent=a*du.y+b*dv.y;
+ float g=inversesqrt(max(1.e-14,max(dot(tangent,tangent),dot(bitangent,bitangent))));
+ float bump=paper?.964:leaf?.964:burn||ash?1.13:denim?.61:hide?.572:.247;
+ vec3 microsurface=normalize(n+bump*g*((fabric.g-.5)*tangent+(fabric.b-.5)*bitangent));
+ vec3 ray=reflect(-v,microsurface);
+ float edge=pow(1.-clamp(abs(dot(microsurface,v)),.0,1.),3.);
+ float exposure=max(0.,dot(microsurface,sun))*mask;
+ float sheen=pow(max(0.,dot(ray,sun)),metal?55.:hide?21.:12.)*mask;
+ float bounce=pow(max(0.,dot(ray,normalize(vec3(.48,.71,-.542)))),19.);
+ float dark=dot(col,vec3(.247,.642,.111));
+ float gain=clamp(1.+.451*(exposure-key*mask)+.214*(microsurface.y-n.y),.56,1.54);
+ vec3 tinted=lit*gain;
+ bool lagoon=outfit>.5&&outfit<1.5,club=outfit>1.5&&outfit<2.5,gilded=outfit>2.5;
+ vec3 dye=lagoon?vec3(.24,.778,.806):club?vec3(.748,.261,.566):vec3(1.,.693,.25);
+ vec3 thread=lagoon?vec3(.84,.966,.985):club?vec3(.25,.834,.94):vec3(.985,.795,.352);
+ vec3 brass=lagoon?vec3(.618,.788,.812):club?vec3(.641,.33,.449):vec3(1.,.729,.252);
+ if(metal){
+    vec3 surfaceColor=outfit>.5?mix(tinted,brass*(.64+.73*dark),piece==16.?.199:.58):tinted;
+    float horizon=smoothstep(-.4,.51,ray.y);
+    float polish=piece==16.?.37:1.;
+    vec3 chrome=mix(vec3(.135,.098,.067),sky,.41+.43*horizon);
+    lit=surfaceColor*(.548+.36*horizon+.244*exposure+weave*.31);
+    lit+=polish*(chrome*(.131+.361*edge)+sunTint*sheen*.568+.159*bounce);
+ }else if(paper){
+    // Cylindrical registration prints the mark in the wrapping itself.
+    vec2 printUV=vec2(.5+(.5-uv.x)*2.759,.5+(.527-uv.y)*2.384);
+    vec4 stamp=texture2D(heroMap,clamp(printUV,.003,.997)*.5);
+    float ink=stamp.a*(.969-.491*pow(abs(weave),.68));
+    float tint=clamp(.27+.89*dark+.213*weave,.48,1.27);
+    vec3 pigment=lagoon?vec3(.025,.206,.28):club?vec3(.722,.138,.419):gilded?vec3(.289,.115,.071):vec3(.14,.213,.086);
+    vec3 wrap=tinted*(.951+1.116*weave);
+    if(lagoon)wrap=mix(wrap,wrap.bgr*vec3(.859,1.059,1.095),.61);
+    if(club)wrap=mix(wrap,wrap.bgr*vec3(.538,.279,.678),.847);
+    if(gilded)wrap=mix(wrap,brass*(.713+.559*weave+.35*exposure),.657);
+    float ashLine=uv.y+.025*weave+.016*sin(uv.x*69.+1.);
+    float toast=smoothstep(.813,.993,ashLine);
+    float scorch=smoothstep(.911,1.,ashLine);
+    lit=mix(wrap,pigment*(.57+.32*gain+.27*exposure+.56*weave)*(1.-.52*night),ink);
+    lit=mix(lit,vec3(.366,.211,.116)*tint,toast*.818);
+    lit=mix(lit,vec3(.092,.061,.041)*(.71+weave),scorch);
+    // The hemp wrap compresses the paper and leaves a contact stain.
+    float belt=abs(uv.y-.108-.0062*sin(12.566*uv.x+.41)-.003*cos(44.*uv.x));
+    float strain=1.-smoothstep(.028,.073,belt-.019*weave);
+    lit*=mix(vec3(1.),vec3(.474,.412,.311),strain);
+    lit*=mix(vec3(.79,.681,.571),vec3(1.),smoothstep(.0,.148,uv.y));
+    lit+=.041*edge+.021*sheen;
+ }else if(burn){
+    float centre=.429+.057*sin(uv.x*61.+.526)+.033*cos(uv.x*171.);
+    float fissure=.77*fabric.a+.23*texture2D(heroMap,.504+fract(vec2(7.7,.76)*uv+.046)*.49).a;
+    float heat=1.-abs(uv.y-centre)*3.49;
+    heat+=1.51*(fissure-.59)+.078*sin(20.*uv.x+5.68*t)+.101*sin(67.*uv.x-4.34*t);
+    float ember=smoothstep(.232,.659,heat);
+    vec3 fire=mix(vec3(.628,.093,.014),vec3(1.,.503,.032),smoothstep(.42,.93,heat));
+    fire=mix(fire,vec3(1.,.943,.452),smoothstep(.92,1.42,heat));
+    lit=mix(tinted*(.936+1.543*weave),fire,ember);
+    lit+=vec3(.381,.077,.014)*max(.0,heat-.041);
+ }else if(ash){
+    lit=tinted*(1.054+1.896*weave)+.085*sheen;
+    lit+=vec3(.117,.109,.094)*smoothstep(.073,.251,weave);
+ }else if(leaf){
+    // Each half blade is parameterised along its secondary veins. Curved
+    // veinlets branch from that axis, tapering towards the sawtooth rim.
+    float across=abs(uv.x*2.-1.),row=uv.y*11.-.857143;
+    float rib=abs(fract(row+.5)-.5);
+    float twigs=across*4.43+rib*(1.359-.61*across)+.074*sin(25.*uv.y+15.*across)+weave*.102;
+    float width=max(.021,fwidth(twigs)*.491);
+    float ink=1.-smoothstep(.0,width+.046,abs(fract(twigs+.5)-.5));
+    ink*=min(1.,.049/width)*smoothstep(.021,.093,rib)*(1.-smoothstep(.25,.5,rib));
+    float veinlets=fabric.a;
+    vec3 gathered=tinted*(1.057+1.32*weave-.216*veinlets);
+    float curve=1.-smoothstep(.021,.213,rib);
+    float fold=1.-smoothstep(.025,.123,across);
+    gathered*=1.-.219*fold-.217*curve*(1.-across*.47);
+    gathered+=vec3(.113,.106,.064)*ink*(1.-night*.737);
+    if(outfit>.5){
+     vec3 cold=lagoon?vec3(.057,.381,.317):club?vec3(.267,.115,.266):vec3(.532,.384,.112);
+     gathered=mix(gathered,cold*(.321+.435*gain+.44*exposure+.468*weave)*(.31+dark*2.7),.824);
+    }
+    float lightBack=max(0.,dot(-microsurface,sun))*(1.-night);
+    float cuticle=smoothstep(.395,.501,abs(uv.x-.5));
+    lit=gathered+vec3(.315,.331,.122)*(.254*veinlets+.117*lightBack+.246*sheen);
+    lit+=cuticle*vec3(.185,.174,.082)*(.319+.54*lum+.327*lightBack)*(1.-night*.677);
+    float rim=pow(across,18.)*(.407+.319*lum);
+    lit+=rim*vec3(.221,.216,.122)*(1.-night*.741);
+    float facing=clamp(dot(microsurface,normalize(vec3(-.69,.583,-.47))),.0,1.);
+    float satin=pow(facing,5.)*(.093+.107*weave);
+    lit+=vec3(.952,.91,.589)*(satin+.081*veinlets*lightBack)*(1.-.67*night);
+    lit+=vec3(.045,.037,.021)*(1.-night)*smoothstep(.064,.284,abs(uv.x-.5))*max(.0,microsurface.y);
+    lit+=vec3(.36,.312,.151)*edge*.314;
+    if(outfit<.5)lit*=mix(vec3(1.),vec3(.942,.958,.893),day);
+ }else if(piece==6.||piece==7.){
+    vec3 tendon=outfit>.5?mix(tinted,dye*(.37+dark*.817),.564):tinted;
+    lit=tendon*(.94+weave*.576)+vec3(.082,.069,.049)*(edge+.614*sheen);
+    if(piece==6.)lit+=vec3(.711,.658,.384)*(.076*lum+.135*bounce+.107*sheen)*(1.-night*.72);
+ }else if(denim||hide){
+    float twill=sin(uv.x*551.+uv.y*328.)*sin(uv.x*317.-uv.y*353.);
+    vec3 leather=tinted*(1.01+weave*.475+.046*twill);
+    if(outfit>.5){
+      vec3 lin=lagoon?vec3(.14,.249,.271):club?vec3(.189,.117,.211):vec3(.263,.119,.086);
+      leather=mix(leather,lin*(.391+.801*dark+.447*exposure+.177*weave),denim?.463:.682);
+    }
+    float lustre=denim?.34:piece==19.?.671:1.;
+    lit=leather+lustre*(sunTint*.102*sheen+.073*bounce+.12*edge)+.009*fabric.a;
+    lit+=lustre*vec3(.039,.032,.025)*(1.-night*.777)*smoothstep(.05,.96,lum);
+    if(piece==19.){
+     float dust=(1.-smoothstep(.0,.619,uv.y))*(.601+.684*weave);
+     lit+=vec3(.091,.072,.054)*dust*(1.-night*.8);
+    }
+ }else if(piece==10.||piece==11.||piece==12.){
+    float twist=sin(uv.x*69.+uv.y*261.);
+    float grit=piece==10.?.842+.312*weave:.926+.214*weave+.074*twist;
+    vec3 trim=outfit>.5?mix(tinted,thread*(.318+.73*dark),piece==10.?.192:.616):tinted;
+    lit=trim*grit+.035*sheen+.03*edge;
+    if(piece==10.||piece==11.)lit+=col*(piece==10.?.184:.095)*(1.-night);
+ }else if(piece==14.){
+    float inhale=clamp(-pose.w/.79,0.,1.);
+    vec3 core=col.g>col.r?vec3(.373,.712,.39):vec3(1.,.426,.061);
+    lit=core*(.187+.197*sheen+.046*sin(t*3.13)+inhale*(.581+.176*cos(t*7.23))+weave*.128);
+ }else{
+    lit=tinted*(.934+.162*weave)+.035*edge;
+ }
+}
+`
+
+export const equipmentSurface = `
+#ifdef HAND
+ lit+=col*(.065+.233*night);
+${equipmentFinish}
+#endif
+#ifdef PROP
+{
+ vec3 mirror=reflect(-v,n);
+ float glint=pow(max(0.,dot(mirror,sun)),24.)*mask;
+ float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))-.5;
+ if (grain+.5>propCover)discard;
+ if(surface>.5&&surface<1.5){
+  float fold=abs(fract(U.x*6.+.5)-.5);
+  float border=1.-smoothstep(.006,.026,fold);
+  lit*=1.-.19*border+.025*grain;
+  lit=mix(lit,sky,.081+.18*fres)+glint*.56+.14*col;
+  lit+=sky*pow(max(0.,dot(mirror,normalize(vec3(.43,.64,.68)))),17.)*.35;
+ }else if(surface>1.5){
+  lit+=.221*glint+.136*fres*sky+grain*.049;
+  lit+=col*step(.74,col.b)*(.127+.28*night);
+ }
+}
+#endif
+`

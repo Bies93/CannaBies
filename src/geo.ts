@@ -1,0 +1,467 @@
+import { glassLibrary, glassSurface } from './glassShader'
+import { bindDistrict, skyNames } from './surfaces'
+import { light, sunProject, lightingLibrary, surfaceLighting, lightFinish } from './lighting'
+import { equipmentSurface } from './equipment'
+import { actorMotion, actorSurface, skinMotion } from './actorShader'
+import { heroMotion, heroSurface } from './heroShader'
+import { cityMotion } from './cityShader'
+import { Scene } from '@babylonjs/core/scene'
+import { Mesh } from '@babylonjs/core/Meshes/mesh'
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial'
+import { Vector3 as V, Vector4 } from '@babylonjs/core/Maths/math.vector'
+import type { Texture } from '@babylonjs/core/Materials/Textures/texture'
+export { V, Vector4, Mesh, Scene, ShaderMaterial }
+export type P = [number, number, number]
+export const pi = Math.PI,
+  tau = pi * 2,
+  sin = Math.sin,
+  cos = Math.cos,
+  clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
+export function rng(seed = 42) {
+  return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+}
+export function tone(hex: string, f: number) {
+  const n = parseInt(hex, 16)
+  return [16, 8, 0]
+    .map((i) =>
+      Math.round(clamp(((n >> i) & 255) * f, 0, 255))
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')
+}
+export const sub = (a: P, b: P): P => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+export const add = (a: P, b: P): P => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+export const mul = (a: P, t: number): P => [a[0] * t, a[1] * t, a[2] * t]
+export const unit = (a: P) => mul(a, 1 / (Math.hypot(...a) || 1))
+export const cross = (a: P, b: P): P => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+]
+const rgb = new Map<string, number[]>()
+export class Geo {
+  pos: number[] = []
+  col: number[] = []
+  norm: number[] = []
+  uv: number[] = []
+  idx: number[] = []
+  bone = 0
+  origin: P = [0, 0, 0]
+  angle = 0
+  private sine = 0
+  private cosine = 1
+  at(x: number, y: number, z: number, a: number, fn: () => void) {
+    const o = this.origin,
+      d = this.angle
+    this.origin = this.point([x, y, z])
+    this.angle += a
+    const s = this.sine,
+      c = this.cosine
+    this.sine = sin(this.angle)
+    this.cosine = cos(this.angle)
+    fn()
+    this.origin = o
+    this.angle = d
+    this.sine = s
+    this.cosine = c
+  }
+  dir(p: P): P {
+    const c = this.cosine,
+      s = this.sine
+    return this.angle ? [p[0] * c + p[2] * s, p[1], p[2] * c - p[0] * s] : p
+  }
+  point(p: P) {
+    return add(this.origin, this.dir(p))
+  }
+  v(p: P, n: P, c: string, u = 0, v = 0) {
+    // Avoid allocating two temporary vectors for every vertex.
+    const o = this.origin
+    if (this.angle) {
+      const s = this.sine,
+        c = this.cosine
+      this.pos.push(o[0] + (p[0] * c + p[2] * s), o[1] + p[1], o[2] + (p[2] * c - p[0] * s))
+      this.norm.push(n[0] * c + n[2] * s, n[1], n[2] * c - n[0] * s)
+    } else {
+      this.pos.push(o[0] + p[0], o[1] + p[1], o[2] + p[2])
+      this.norm.push(n[0], n[1], n[2])
+    }
+    let t = rgb.get(c)
+    if (!t) {
+      let h = parseInt(c, 16)
+      t = [(h >> 16) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255]
+      rgb.set(c, t)
+    }
+    this.col.push(t[0], t[1], t[2], this.bone)
+    this.uv.push(u, v)
+  }
+  face(c: string, p: P[], n?: P, uv?: number[]) {
+    let i = this.pos.length / 3
+    n ??= unit(cross(sub(p[1], p[0]), sub(p[2], p[0])))
+    for (let j = 0; j < p.length; j++) {
+      this.v(p[j], n, c, uv?.[j * 2], uv?.[j * 2 + 1])
+      if (j > 1) this.idx.push(i, i + j - 1, i + j)
+    }
+  }
+  box(c: string, x: number, y: number, z: number, w: number, h: number, d: number) {
+    const l = x - w / 2,
+      r = x + w / 2,
+      b = y - h / 2,
+      t = y + h / 2,
+      f = z + d / 2,
+      k = z - d / 2
+    this.face(
+      c,
+      [
+        [l, b, k],
+        [r, b, k],
+        [r, t, k],
+        [l, t, k],
+      ],
+      [0, 0, -1],
+    )
+    this.face(
+      c,
+      [
+        [l, b, f],
+        [r, b, f],
+        [r, t, f],
+        [l, t, f],
+      ],
+      [0, 0, 1],
+    )
+    this.face(
+      c,
+      [
+        [l, t, k],
+        [r, t, k],
+        [r, t, f],
+        [l, t, f],
+      ],
+      [0, 1, 0],
+    )
+    this.face(
+      c,
+      [
+        [l, b, k],
+        [r, b, k],
+        [r, b, f],
+        [l, b, f],
+      ],
+      [0, -1, 0],
+    )
+    for (let s of [-1, 1]) {
+      let a = s < 0 ? l : r
+      this.face(
+        c,
+        [
+          [a, t, k],
+          [a, t, f],
+          [a, b, f],
+          [a, b, k],
+        ],
+        [s, 0, 0],
+      )
+    }
+  }
+  // A surface of revolution between two arbitrary points
+  rod(c: string, a: P, b: P, r: number, R = r, N = 9, caps = true) {
+    let axis = sub(b, a),
+      u = unit(axis),
+      v = unit(cross(u, Math.abs(u[0]) < 0.9 ? [1, 0, 0] : [0, 0, 1])),
+      w = cross(u, v)
+    const slope = (r - R) / (Math.hypot(...axis) || 1),
+      i = this.pos.length / 3
+    for (let j = 0; j <= N; j++) {
+      let t = (j * tau) / N,
+        n = add(mul(v, cos(t)), mul(w, sin(t))),
+        nn = unit(add(n, mul(u, slope)))
+      this.v(add(a, mul(n, r)), nn, c)
+      this.v(add(b, mul(n, R)), nn, c)
+      if (j) {
+        let k = i + j * 2
+        this.idx.push(k - 2, k - 1, k, k, k - 1, k + 1)
+      }
+    }
+    if (caps)
+      for (let s of [0, 1]) {
+        let p: P[] = []
+        for (let j = 0; j < N; j++) {
+          let t = (j * tau) / N
+          p.push(add(s ? b : a, mul(add(mul(v, cos(t)), mul(w, sin(t))), s ? R : r)))
+        }
+        this.face(c, p, mul(u, s ? 1 : -1))
+      }
+  }
+  cyl(c: string, x: number, y: number, z: number, r: number, h: number, R = r, N = 16) {
+    this.rod(c, [x, y - h / 2, z], [x, y + h / 2, z], r, R, N)
+  }
+  ball(c: string, x: number, y: number, z: number, rx: number, ry = rx, rz = rx, N = 10, M = 7) {
+    let k = this.pos.length / 3
+    for (let j = 0; j <= M; j++)
+      for (let i = 0; i <= N; i++) {
+        let a = (i * tau) / N,
+          t = (pi * j) / M,
+          n: P = [cos(a) * sin(t), cos(t), sin(a) * sin(t)]
+        this.v([x + n[0] * rx, y + n[1] * ry, z + n[2] * rz], unit([n[0] / rx, n[1] / ry, n[2] / rz]), c)
+        if (i && j) this.idx.push(k, k - 1, k - N - 1, k - N - 1, k - N - 2, k - 1)
+        k++
+      }
+  }
+  path(c: string, p: P[], r: number, N = 6) {
+    for (let i = 1; i < p.length; i++) this.rod(c, p[i - 1], p[i], r, r, N, false)
+  }
+  mesh(scene: Scene, name: string, mat: ShaderMaterial) {
+    const m = new Mesh(name, scene),
+      v = new VertexData()
+    v.positions = new Float32Array(this.pos)
+    v.indices = this.idx
+    v.normals = new Float32Array(this.norm)
+    v.colors = new Float32Array(this.col)
+    v.uvs = new Float32Array(this.uv)
+    v.applyToMesh(m)
+    m.material = mat
+    m.isPickable = false
+    m.hasVertexAlpha = false
+    return m
+  }
+}
+export const vertexProgram = `
+precision highp float;
+attribute vec3 position,normal;
+attribute vec4 color;
+attribute vec2 uv;
+uniform mat4 world,viewProjection;
+uniform float localCapture;
+uniform vec4 lighting;
+varying float surface;
+${sunProject}
+uniform vec4 pose,rig,complexion;
+#if defined(PROP) && !defined(OCCLUSION)
+uniform vec3 eye;
+varying float propCover;
+#endif
+#ifdef HERO
+uniform vec4 gripTarget;
+#endif
+#if defined(ACTOR) && !defined(HERO)
+varying vec3 rest;
+uniform vec4 leftLeg,rightLeg,stepMix;
+${skinMotion}
+#endif
+uniform float clock; uniform vec4 motion;
+varying vec3 N,W,C;
+varying vec2 U;
+mat2 spin(float a){float s=sin(a),c=cos(a);return mat2(c,s,-s,c);}
+void main(){
+ vec3 p=position,n=normal;C=color.rgb;U=uv;surface=color.a;
+ #ifdef TOWN
+ if(color.a>39.5 && color.a<40.5){p.x+=.055*sin(clock*2.1+p.z*1.47+p.y*.63);p.y+=.041*cos(clock*1.93+p.x*1.49);}
+ #endif
+ #ifdef TOWN
+${cityMotion}
+ #endif
+ #ifdef COAST
+ if(color.a>50.5){
+  float seed=color.a-51.;
+  p.x+=sin(clock*.057+seed*3.)*5.2;p.y+=.87*sin(clock*.3+seed*1.713);
+ }else if(color.a>40.5){
+  float seed=color.a-41.;
+  float t=clock*1.18+seed*12.93;
+  float roll=.071*sin(t)+.024*cos(t*1.846);
+  p.yz=spin(roll*.56)*(p.yz-vec2(0.,uv.y))+vec2(0.,uv.y);
+  p.xy=spin(roll)*(p.xy-vec2(uv.x,0.))+vec2(uv.x,.081*cos(t*1.17));
+  p.x+=sin(clock*.095+seed*16.98)*2.12;
+ }else if(color.a>24.5){
+  float seed=color.a-25.;
+  float glide=sin(seed*2.17+clock*.79);
+  float ang=clock*(.126+.019*sin(seed*13.9))+seed*.216+.102*cos(seed*2.77);
+  float sweep=sin(seed*3.189+clock*5.821)*smoothstep(-.73,.63,glide);
+  p.y+=abs(p.x)*(.413*sweep+.067);
+  p.xy=spin(.27*glide)*p.xy;
+  p.xz=spin(ang)*p.xz;n.xz=spin(ang)*n.xz;
+  p+=vec3((22.+3.93*sin(seed*12.3))*cos(ang),6.39+glide*1.126+1.273*sin(seed*4.18)+seed*.267,29.+(11.+sin(seed*7.28)*3.79)*sin(ang));
+ }else if(color.a>8.5){
+  vec3 axis=vec3(.983844,0.,.17903);
+  float a=clock*.104;
+  vec2 delta=spin(-a)*uv-uv;
+  float roll=-a;
+  if(color.a>10.5){
+    float angle=(color.a-11.)*.523598776;
+    vec2 arm=vec2(sin(angle),cos(angle))*6.312;
+    // A pendulum returning towards vertical. The second component is a
+    // common gust and the outward bias follows the acceleration of the rim.
+    roll=.024*sin(clock*3.48+angle*5.)+.019*sin(clock*.93+angle*.1)+.007*sin(angle+a);
+    delta=spin(-a)*arm-arm+spin(roll)*uv-uv;
+  }
+  p+=axis*delta.x+vec3(0.,delta.y,0.);
+  vec2 d=vec2(dot(n,axis),n.y);
+  vec2 dn=spin(roll)*d-d;
+  n+=axis*dn.x+vec3(0.,dn.y,0.);
+ }
+ #endif
+ #ifdef ACTOR
+ #ifdef HERO
+${heroMotion}
+ #else
+${actorMotion}
+ #endif
+ #endif
+ W=(world*vec4(p,1.)).xyz;
+ N=mat3(world)*n;
+ #if defined(PROP) && !defined(OCCLUSION)
+ // Test the centre, so each panel, valve and seam fades as one unit.
+ vec3 offset=world[3].xyz-eye;
+ propCover=smoothstep(.412,.94,length(offset));
+ if(pose.w>.5){
+   vec3 axis=pose.xyz-eye;
+   float reach=max(.01,length(axis));
+   vec3 ray=axis/reach;
+   float along=dot(offset,ray);
+   vec3 delta=(offset-ray*along)*vec3(1.,.704,1.);
+   float block=(1.-smoothstep(reach-.59,reach-.09,along))*(1.-smoothstep(.249,.634,length(delta)));
+   propCover*=1.-block*.951;
+ }
+ #endif
+ #ifdef OCCLUSION
+ gl_Position=vec4(shadowUV(W)*2.-1.,.92-W.y*.076,1.);
+ #else
+ gl_Position=viewProjection*vec4(W,1.);
+ #ifdef ACTOR
+ if(localCapture>.5){
+   vec3 delta=W-vec3(0.,2.38,3.);
+   float d=max(.06,length(delta));
+   vec3 q=delta/d;
+   gl_Position=vec4(q.xz*(.792*inversesqrt(max(.002,1.-q.y))),.93-.293/d,1.);
+ }
+ #endif
+ #endif
+}`
+const fs = `
+precision highp float;
+varying vec3 N,W,C;
+varying vec2 U;
+uniform vec3 eye;
+#ifdef PROP
+varying float propCover;
+#endif
+uniform float outfit;
+uniform float urbanLook;
+uniform sampler2D tex,shade,heroMap;
+uniform vec4 pose,rig,complexion;
+#if defined(ACTOR) && !defined(HERO)
+varying vec3 rest;
+#endif
+${lightingLibrary}
+${glassLibrary}
+uniform float clock; uniform vec4 motion;
+void main(){
+ vec3 col=C;
+ float opacity=1.;
+ #if defined(ACTOR) && !defined(HERO)
+ float facePart=floor(U.x+.03);
+ if(facePart>16.5){
+   vec4 line=texture2D(heroMap,vec2(fract(U.x)*1.333333,U.y));
+   if(facePart<17.5){
+    col*=clamp(line.rgb*1.987,vec3(.113),vec3(1.527));
+   }else if(facePart<18.5){
+    col=vec3(.186,.054,.041);
+   }else if(facePart<19.5){
+    col=line.rgb*vec3(.887,.987,1.027)+.034;
+   }else if(facePart>21.5){
+    if(line.a<.362)discard;
+    col*=clamp(line.r*2.013,.16,1.945);
+   }else{
+    if(line.a<.178)discard;
+    float density=smoothstep(.165,.99,line.a);
+    col=mix(complexion.rgb*.944,line.rgb*.714+.095*complexion.rgb,density*(facePart>20.5?.96:.86));
+   }
+ }
+ #endif
+ #ifdef PRINT
+ vec4 ink=texture2D(tex,U);if(ink.a<.4)discard;col=ink.rgb;
+ #endif
+ #ifdef FLOOR
+ col=texture2D(tex,(U-.5)*1.5+.5).rgb;
+ #endif
+${surfaceLighting}
+ #ifdef ACTOR
+ #ifdef HERO
+${heroSurface}
+ #else
+${actorSurface}
+ #endif
+ #endif
+${equipmentSurface}
+ #ifdef BOWL
+ float fire=pose.z;
+ float grain=hash21(floor(W.xy*617.+W.z*325.));
+ float coal=sin(43.*W.x+11.*W.z+pose.y*3.71)*sin(48.*W.y-19.*W.z-pose.y*4.32);
+ lit*=.78+.38*grain+.23*sin(W.x*190.+W.z*112.);
+ lit+=vec3(.69,.19,.021)*pow(max(0.,coal),6.)*(.44+fire*grain);
+ lit=mix(lit,lit*.31+vec3(1.61,.39,.033)*(.53+.6*coal+.29*max(0.,n.y)),fire);
+ #endif
+${glassSurface}
+${lightFinish}
+}`
+export function shader(scene: Scene, name: string, mode = '', tex?: Texture, shade?: Texture) {
+  const m = new ShaderMaterial(
+    name,
+    scene,
+    { vertexSource: vertexProgram, fragmentSource: fs },
+    {
+      needAlphaBlending: mode === 'GLASS',
+      attributes: ['position', 'normal', 'color', 'uv'],
+      uniforms: [
+        'world',
+        'viewProjection',
+        'localCapture',
+        'captureRange',
+        'eye',
+        'pose',
+        'rig',
+        'complexion',
+        'gripTarget',
+        'leftLeg',
+        'rightLeg',
+        'stepMix',
+        'clock',
+        'motion',
+        'lighting',
+        'outfit',
+        'urbanLook',
+      ],
+      samplers: [
+        'tex',
+        'shade',
+        'sundial',
+        'architecture',
+        'heroMap',
+        'district',
+        'grain',
+        'stone',
+        'stoneNormal',
+        'seafront',
+        'movingReflection',
+        ...skyNames,
+      ],
+      defines: name === 'Held' ? ['#define ACTOR', '#define HERO'] : mode ? ['#define ' + mode] : [],
+    },
+  )
+  m.backFaceCulling = false
+  m.setVector4('lighting', light)
+  m.metadata = { pass: mode, reflectionOrigin: null }
+  if (mode === 'ACTOR') m.setFloat('localCapture', 0)
+  bindDistrict(m, scene, mode)
+  if (mode === 'ACTOR' || mode === 'HAND') m.setFloat('outfit', 0)
+  if (tex) m.setTexture('tex', tex)
+  if (shade) m.setTexture('shade', shade)
+  m.onBindObservable.add(() =>
+    m.setVector3(
+      'eye',
+      m.metadata.reflectionOrigin ?? scene._forcedViewPosition ?? scene.activeCamera!.globalPosition,
+    ),
+  )
+  return m
+}

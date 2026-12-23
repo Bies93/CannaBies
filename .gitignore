@@ -1,0 +1,61 @@
+# Nur die für Spiel und Builds benötigten Dateien freigeben.
+# Neue Dateitypen und zusätzliche Asset-Ordner bei Bedarf hier ergänzen.
+*
+!/.gitignore
+!/.gitattributes
+!/index.html
+!/package.json
+!/package-lock.json
+!/tsconfig.json
+!/vite.config.js
+
+# Spielcode
+!/src/
+!/src/**/
+!/src/**/*.ts
+!/src/**/*.css
+
+# Laufzeitdaten. Nur die beiden benötigten JPG-Dateien zulassen.
+!/public/
+!/public/leaf.svg
+!/public/licenses.txt
+!/public/audio/
+!/public/audio/*.wav
+!/public/models/
+!/public/models/visitors.bin
+!/public/textures/
+!/public/textures/district.webp
+!/public/textures/dusk.webp
+!/public/textures/faces.webp
+!/public/textures/grey.webp
+!/public/textures/moon.webp
+!/public/textures/stone.webp
+!/public/textures/grain.jpg
+!/public/textures/stone-n.jpg
+
+# Offline-Build und Quellenangaben
+!/tools/
+!/tools/offline.mjs
+!/tools/makehuman.txt
+!/tools/polyhaven.txt
+
+# Auch innerhalb von Quellordnern lokal halten
+node_modules/
+[Ww][Oo][Rr][Kk]/
+[Dd]ist/
+build/
+coverage/
+[Ss]creenshots/
+[Bb]ilder/
+artifacts/
+plans/
+docs/
+tests/
+__tests__/
+*.test.ts
+*.spec.ts
+*.md
+*.log
+.env*
+/CannaBies.html
+/Vergleich.html

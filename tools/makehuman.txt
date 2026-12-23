@@ -1,0 +1,22 @@
+Guest face and hair source assets • MakeHuman Community
+CC0 1.0 Universal • https://creativecommons.org/publicdomain/zero/1.0/
+https://static.makehumancommunity.org/about/license.html
+CC0 release, September 2020. Copyright holders credited in the asset headers
+include Data Collection AB, Joel Palmius and Jonas Hauquier.
+The original expression and macro targets credit Manuel Bastioni (2014).
+
+Core meshes and targets
+https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data
+hm08 base mesh (head and mouth only), low-poly eyes, 12 adult macro targets
+and 21 facial expression targets for blinking, raised brows and mouth movement.
+
+MakeHuman system assets, CC0 edition
+https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
+Cropped facial portions of the 12 young-adult and middle-aged diffuse maps,
+brown_eye, eyebrow001 and eyelashes01, plus hair styles ponytail01, bob02,
+afro01, short02, short03, short04 and their diffuse maps.
+
+For CannaBies, the assets have been reshaped, fitted, recoloured, posed and
+packed with baked ambient occlusion. tools/makehuman.json identifies the
+sources and hashes. tools/heads.py runs in Blender for the optional rebuild.
+The game only loads the derived geometry and textures.

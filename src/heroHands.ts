@@ -1,0 +1,132 @@
+import type { Game } from './game'
+import { Vector4, type P, type Scene, shader, clamp, pi, tau, sin, cos, tone } from './geo'
+import { palm, fingers } from './heroArms'
+import { HeroModel, material as M } from './heroModel'
+import { heroTexture } from './heroTexture'
+
+// Both cameras use the same glove pattern and surface atlas. In first person
+// the palm and knuckles have their own transforms under the camera.
+function sleeve(g: HeroModel, s: number) {
+  const leaf = g.leaf
+  const material = leaf ? M.bark : M.leather
+  const colour = leaf ? '4d5323' : '3c3028'
+  const point = (u: number, t: number, lift = 0): P => {
+    const a = tau * u
+    const radius = leaf
+      ? 0.048 + 0.012 * t + 0.0021 * cos(7 * a + t)
+      : 0.066 + 0.026 * t + 0.0039 * sin(3 * a + 28 * t) + 0.0021 * cos(5 * a + 11 * t)
+    const r = radius + lift
+    return [
+      s * (0.138 * t + 0.025 * t * t) + sin(a) * r,
+      0.01 + 0.433 * t,
+      0.179 * t + 0.115 * t * t + cos(a) * r,
+    ]
+  }
+  g.surface(material, () => {
+    g.grid(24, 22, point, (u, t) => tone(colour, 0.82 + 0.16 * sin(t * pi) + 0.059 * cos(u * 6 * tau)), 1, true)
+    if (leaf) {
+      for (let i = 0; i < 7; i++)
+        g.line(i % 2 ? '464a25' : '65632e', (t) => point((i - 0.15 * t) / 7, t, 0.0006), 0.0019, 18, 4)
+    } else {
+      for (const u of [0.318, 0.687]) {
+        g.line('2c241d', (t) => point(u, t, 0.0005), 0.004, 19)
+        g.stitches('72593e', (t) => point(u + 0.019, t, 0.001), 22, 0.0016)
+      }
+      g.grid(24, 4, (u, t) => point(u, 0.027 + 0.072 * t, 0.007 + 0.003 * sin(t * pi)), '322620', 1, true)
+    }
+  })
+}
+
+function orient(g: HeroModel, offset: number, scale: number) {
+  for (let j = 0; j < g.pos.length; j += 3) {
+    const y = g.pos[j + 1],
+      ny = g.norm[j + 1]
+    g.pos[j] *= scale
+    g.pos[j + 1] = -g.pos[j + 2] * scale
+    g.pos[j + 2] = -(y + offset) * scale
+    g.norm[j + 1] = -g.norm[j + 2]
+    g.norm[j + 2] = -ny
+  }
+}
+
+function makeHand(scene: Scene, s: number, leaf: boolean) {
+  const g = new HeroModel(leaf),
+    digit = new HeroModel(leaf),
+    scale = 0.696
+  sleeve(g, s)
+  palm(g, s)
+  fingers(digit, s)
+  orient(g, 0, scale)
+  orient(digit, 0.147, scale)
+  const mat = shader(scene, 'Handschuh', 'HAND')
+  const pose = new Vector4(0, 0, 1, 0),
+    motion = new Vector4(0, 0, 0, 0)
+  mat.setVector4('pose', pose)
+  mat.setVector4('motion', motion)
+  mat.setTexture('heroMap', heroTexture(scene))
+  const base = g.mesh(scene, 'Lederhandschuh', mat)
+  const knuckles = digit.mesh(scene, 'Finger', mat)
+  knuckles.parent = base
+  knuckles.position.z = 0.147 * scale
+  for (const m of [base, knuckles]) {
+    m.alwaysSelectAsActiveMesh = true
+    m.renderingGroupId = 1
+  }
+  return { base, knuckles, s, leaf, mat, pose, motion }
+}
+
+export class FirstPersonHands {
+  hands: ReturnType<typeof makeHand>[] = []
+  constructor(private g: Game) {
+    for (const leaf of [false, true])
+      for (const s of [-1, 1]) {
+        const h = makeHand(g.scene, s, leaf)
+        h.base.parent = g.camera
+        h.base.setEnabled(false)
+        this.hands.push(h)
+      }
+  }
+  update(visible: boolean, amount: number) {
+    const g = this.g
+    const catchPhase = 1 - clamp(g.grab / 0.33),
+      sway = g.run * g.motionScale
+    const drop = Math.min(1, Math.abs(g.player.vy) * 0.156) * g.motionScale
+    const lead = g.grip.weight > 0 ? Math.sign(g.grip.target.w) : 1
+    const pull = clamp(g.vortex * 3),
+      rush = clamp(g.dash * 8)
+    for (const { base, knuckles, s, leaf, pose, motion } of this.hands) {
+      const on = visible && leaf === g.leaf
+      base.setEnabled(on)
+      if (!on) continue
+      pose.set(pull, rush, 1 - g.cooldown / g.cooldownMax, 0)
+      motion.set(drop, rush, g.lateral, g.clock)
+      const t = g.clock,
+        arm = s * sin(g.step),
+        front = 0.5 + 0.5 * arm
+      const grab = (g.grip.weight || sin(pi * catchPhase)) * (s === lead ? 1 : 0.377)
+      const reach = clamp(grab + 0.71 * pull + 0.413 * rush)
+      const breathe = sin(t * 2.013 + s * 0.612) * g.motionScale
+      const x = 0.359 - 0.139 * reach - 0.033 * sway * front + 0.031 * drop
+      const y = -0.24 + 0.009 * breathe + 0.042 * arm * sway + 0.047 * reach + 0.013 * drop
+      const z = 0.389 + 0.064 * arm * sway + 0.104 * reach + 0.031 * drop
+      base.position.set(s * x, y - (1 - amount) * 0.29, z)
+      base.rotation.set(
+        -0.109 + 0.082 * arm * sway - 0.137 * reach + 0.023 * breathe,
+        -s * (0.537 - 0.203 * reach),
+        s * (0.48 + 0.131 * arm * sway + 0.211 * reach),
+      )
+      if (s > 0) {
+        const wind = g.throws.winding,
+          swing = g.throws.swing
+        base.position.x += wind * 0.057 - swing * 0.055
+        base.position.y += wind * 0.062 + swing * 0.087
+        base.position.z += swing * 0.176 - wind * 0.056
+        base.rotation.x -= wind * 0.41 + swing * 0.24
+      }
+      // The fingers anticipate contact and close as the hand is withdrawn.
+      const close = clamp((catchPhase - 0.529) * 4.84) * grab
+      knuckles.rotation.x = -0.089 + 0.077 * breathe - 0.879 * reach + 1.197 * close
+      knuckles.rotation.y = s * 0.107 * reach
+    }
+  }
+}

@@ -1,0 +1,224 @@
+import { clamp } from './geo'
+
+const songs = ['beach', 'night', 'rush']
+const samples = [
+  'pop',
+  'latch',
+  'bubble',
+  'dash',
+  'vortex',
+  'impact',
+  'combo',
+  'jump',
+  'cheer',
+  'sea',
+  'tick',
+  'wave',
+  'ball',
+  'gulls',
+  'wood0',
+  'wood1',
+  'wood2',
+  'step0',
+  'step1',
+  'step2',
+  'panic0',
+  'panic1',
+  'panic2',
+  'panic3',
+  'panic4',
+  ...songs,
+]
+
+export class Sound {
+  ctx?: AudioContext
+  bank = new Map<string, AudioBuffer>()
+  music?: GainNode
+  effects?: GainNode
+  sea?: GainNode
+  tracks = new Map<string, GainNode>()
+  muted = false
+  playing = false
+  vol = 0.34
+  fx = 0.74
+  song = 'beach'
+  private foleyBank = new Map<string, AudioBuffer>()
+  private count = 0
+  private sources = new Set<AudioBufferSourceNode>()
+  private quiet = 0
+  private gullAt = 0
+  async init() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') void this.ctx.resume()
+      return
+    }
+    if (!window.AudioContext) return
+    const ctx = (this.ctx = new AudioContext())
+    // Keep the music, ambience and one-shot sounds independent, with headroom
+    // for several screams, footsteps and an ability firing in the same frame.
+    const ceiling = ctx.createDynamicsCompressor()
+    ceiling.threshold.value = -8
+    ceiling.knee.value = 9
+    ceiling.ratio.value = 8
+    ceiling.attack.value = 0.004
+    ceiling.release.value = 0.19
+    ceiling.connect(ctx.destination)
+    this.effects = ctx.createGain()
+    this.effects.gain.value = 0
+    this.effects.connect(ceiling)
+    this.music = ctx.createGain()
+    this.music.gain.value = 0
+    this.music.connect(ceiling)
+    this.sea = ctx.createGain()
+    this.sea.gain.value = 0.04
+    this.sea.connect(this.effects)
+    const data = (window as Window & { CB_CLIPS?: Record<string, string> }).CB_CLIPS
+    this.update()
+    await ctx.resume()
+    await Promise.all(
+      samples.map(async (n) => {
+        try {
+          const src = data?.[n] || './audio/' + n + '.wav'
+          const response = await fetch(src)
+          if (!response.ok) throw Error('Ton fehlt: ' + n)
+          const b = await ctx.decodeAudioData(await response.arrayBuffer())
+          this.bank.set(n, b)
+          if (n === 'sea' || songs.includes(n)) {
+            const track = ctx.createBufferSource()
+            track.buffer = b
+            track.loop = true
+            if (n === 'sea') track.connect(this.sea!)
+            else {
+              const channel = ctx.createGain()
+              this.tracks.set(n, channel)
+              channel.gain.value = 0
+              channel.connect(this.music!)
+              track.connect(channel)
+              this.mix()
+            }
+            track.start()
+          }
+        } catch (error) {
+          console.warn(n, error)
+        }
+      }),
+    )
+  }
+  shore(z: number) {
+    if (!this.sea || !this.ctx) return
+    const t = this.ctx.currentTime
+    this.sea.gain.setTargetAtTime(0.052 + 0.39 * clamp((z - 4) / 15) ** 2, t, 0.34)
+    if (z > 11 && t > this.gullAt && this.bank.has('gulls') && !this.muted) {
+      this.play('gulls', 0.126, 0.95 + Math.random() * 0.13, (Math.random() - 0.5) * 1.25)
+      this.gullAt = t + 14 + Math.random() * 11
+    }
+  }
+  private mix() {
+    if (!this.ctx) return
+    for (const [name, node] of this.tracks)
+      node.gain.setTargetAtTime(name === this.song ? 1 : 0, this.ctx.currentTime, 0.21)
+  }
+  update() {
+    const ctx = this.ctx
+    if (!ctx) return
+    this.mix()
+    const t = ctx.currentTime
+    this.music!.gain.cancelScheduledValues(t)
+    this.music!.gain.setTargetAtTime(!this.muted && this.playing ? this.vol * 0.58 : 0, t, 0.09)
+    this.effects!.gain.setTargetAtTime(!this.muted && this.playing ? this.fx * 0.75 : 0, t, 0.022)
+    this.quiet = 0
+  }
+  reset() {
+    for (const src of this.sources) src.stop()
+    this.sources.clear()
+  }
+  // Short procedural transients share the effects bus and pause/reset semantics.
+  foley(kind: 'paper' | 'splat' | 'ember', level = 1, pan = 0) {
+    const ctx = this.ctx
+    if (!ctx || !this.effects || this.muted || !this.playing || this.fx <= 0) return
+    let buf = this.foleyBank.get(kind)
+    if (!buf) {
+      buf = this.makeFoley(ctx, kind)
+      this.foleyBank.set(kind, buf)
+    }
+    const source = ctx.createBufferSource(),
+      gain = ctx.createGain(),
+      stereo = ctx.createStereoPanner()
+    source.buffer = buf
+    source.playbackRate.value = 0.92 + Math.random() * 0.16
+    gain.gain.value = level
+    stereo.pan.value = clamp(pan, -1, 1)
+    source.connect(gain).connect(stereo).connect(this.effects)
+    this.sources.add(source)
+    source.onended = () => {
+      this.sources.delete(source)
+      source.disconnect()
+      gain.disconnect()
+      stereo.disconnect()
+    }
+    source.start()
+  }
+  private makeFoley(ctx: AudioContext, kind: string) {
+    const wet = kind === 'splat',
+      paper = kind === 'paper'
+    const duration = wet ? 0.38 : paper ? 0.78 : 0.96
+    const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * duration), ctx.sampleRate)
+    const out = buf.getChannelData(0)
+    const decay = Math.exp(-330 / ctx.sampleRate)
+    let low = 0,
+      last = 0,
+      pop = 0,
+      phase = 0
+    for (let i = 0; i < out.length; i++) {
+      const t = i / ctx.sampleRate,
+        f = t / duration,
+        noise = Math.random() * 2 - 1
+      if (Math.random() < (wet ? 61 : paper ? 139 : 27) / ctx.sampleRate) pop = Math.random()
+      pop *= decay
+      low += (noise - low) * (wet ? 0.13 : 0.59)
+      phase += (Math.PI * 2 * (89 + 255 * Math.exp(-27 * t) + 78 * pop)) / ctx.sampleRate
+      out[i] = wet
+        ? (0.32 * Math.sin(phase) * Math.exp(-23 * t) +
+            low * (0.96 + pop) * Math.exp(-7 * t) +
+            0.26 * Math.sin(3.9 * phase) * pop) *
+          (1 - f)
+        : ((low - last) * (0.13 + pop) + noise * 0.052) *
+          Math.sin(Math.PI * f) *
+          (paper ? 0.45 + 0.34 * Math.sin(32 * t) : 0.38)
+      last = low
+    }
+    return buf
+  }
+  play(n: string, level = 1, rate = 1, pan = 0) {
+    const ctx = this.ctx,
+      b = this.bank.get(n)
+    if (!ctx || !b || this.muted || !this.playing || this.fx <= 0) return
+    if (this.count > 17 && level < 0.68) return
+    const src = ctx.createBufferSource(),
+      gain = ctx.createGain(),
+      p = ctx.createStereoPanner()
+    src.buffer = b
+    src.playbackRate.value = rate
+    gain.gain.value = level
+    p.pan.value = clamp(pan, -1, 1)
+    src.connect(gain).connect(p).connect(this.effects!)
+    const t = ctx.currentTime
+    if ((n === 'bubble' || n === 'cheer' || n === 'vortex') && this.quiet < t) {
+      this.quiet = t + (n === 'bubble' ? 1.8 : 1)
+      const m = this.music!.gain
+      m.cancelScheduledValues(t)
+      m.setTargetAtTime(this.vol * 0.24, t, 0.075)
+      m.setTargetAtTime(this.vol * 0.58, this.quiet, 0.24)
+    }
+    this.count++
+    this.sources.add(src)
+    src.onended = () => {
+      this.sources.delete(src)
+      this.count--
+      src.disconnect()
+      gain.disconnect()
+      p.disconnect()
+    }
+    src.start()
+  }
+}
