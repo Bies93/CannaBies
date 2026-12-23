@@ -8,6 +8,9 @@
 !/package-lock.json
 !/tsconfig.json
 !/vite.config.js
+!/.github/
+!/.github/workflows/
+!/.github/workflows/pages.yml
 
 # Spielcode
 !/src/

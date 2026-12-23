@@ -738,6 +738,15 @@ export class Game {
   cameraView(menu: boolean, dt: number) {
     this.cam.view(menu, dt)
   }
+  private carryPrompt() {
+    const action = !this.near
+      ? 'Loslassen'
+      : this.bowl.count === capacity - 1
+        ? 'Vierten Gast einfüllen & rauchen'
+        : 'Kopf füllen · +25 %'
+    const joint = this.movement.grounded ? '<span><kbd>F</kbd> Als Joint rauchen</span>' : ''
+    return `<span><kbd>E</kbd> ${action}</span>${joint}`
+  }
   ui() {
     const p = this.player,
       d = dist(p, center),
@@ -773,22 +782,18 @@ export class Game {
           ? ''
           : this.movement.canDive
             ? '<kbd>Leertaste</kbd> Stampfattacke'
-            : this.near && n
-              ? this.bowl.count === capacity - 1
-                ? '<kbd>E</kbd> Vierten Gast einfüllen & rauchen'
-                : '<kbd>E</kbd> Kopf füllen · +25 %'
-              : n
-                ? '<kbd>E</kbd> Loslassen'
-                : focused
-                  ? '<kbd>E</kbd> Greifen' +
-                    (focused === this.bountyTarget
-                      ? ' · Kopfgeld'
-                      : focused.personality === 'vip'
-                        ? ' · VIP'
-                        : '')
-                  : this.time < 6 && !n && !this.count
-                    ? 'Mit E oder Linksklick einen Gast greifen'
-                    : ''
+            : n
+              ? this.carryPrompt()
+              : focused
+                ? '<kbd>E</kbd> Greifen' +
+                  (focused === this.bountyTarget
+                    ? ' · Kopfgeld'
+                    : focused.personality === 'vip'
+                      ? ' · VIP'
+                      : '')
+                : this.time < 6 && !this.count
+                  ? 'Mit E oder Linksklick einen Gast greifen'
+                  : ''
     const text = (id: string, s: string) => {
       if ($(id).textContent !== s) $(id).textContent = s
     }

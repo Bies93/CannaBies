@@ -914,6 +914,9 @@ button.chosen:focus-visible {
 #hud.carrying #prompt {
   bottom: 0.97em;
   max-width: 54%;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45em 1.15em;
 }
 #hud.carrying:has(#prompt:not(:empty)) .tips {
   visibility: hidden;

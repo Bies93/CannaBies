@@ -377,7 +377,11 @@ async function boot() {
       else if (state === 'win') home()
       return
     }
-    if (k === 'KeyF') fullscreen()
+    if (k === 'KeyF') {
+      if (state === 'play' && (game.carried || game.smoke)) game.rollJoint()
+      else fullscreen()
+      return
+    }
     if (k === 'KeyM') mute(!sound.muted)
     if (k === 'KeyT' && state !== 'options') cycleSky()
     if (k === 'KeyB') {
@@ -407,7 +411,6 @@ async function boot() {
     if (k === 'KeyR') game.ability()
     if (k === 'KeyC') game.havoc.cast()
     if (k === 'KeyG') game.throws.begin(k)
-    if (k === 'KeyJ') game.rollJoint()
   })
   window.addEventListener('keyup', (e) => {
     game.keys.delete(e.code)
