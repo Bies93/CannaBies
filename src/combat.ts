@@ -32,6 +32,14 @@ export class Combat {
   private freeze = 0
   private recovery = 0
   private landing = 0
+  private reaction = 0
+  private strength = 0
+  // Short compression, then a smaller elastic return. Keep sustained
+  // damage from restarting this camera movement on every tick.
+  get recoil() {
+    const t = this.reaction
+    return this.strength * (pulse(t, 0.046, 0.128) - 0.36 * pulse(t - 0.086, 0.074, 0.206))
+  }
   private crush = 0
   kick = 0
   side = 0
@@ -39,6 +47,7 @@ export class Combat {
   reset() {
     this.pose.set(0, 0, 0, 0)
     this.stains.set(0, 0, 0, 0)
+    this.reaction = this.strength = 0
     this.side = 0
     this.blend = 1
     this.freeze = this.recovery = this.kick = this.landing = this.crush = 0
@@ -46,7 +55,11 @@ export class Combat {
   impact(power: number, side = 0) {
     if (power >= this.kick) this.side = side * power
     this.kick = Math.max(this.kick, power)
-    if (this.recovery <= 0) this.freeze = Math.max(this.freeze, 0.028 + 0.047 * power)
+    if (this.recovery <= 0) {
+      this.freeze = Math.max(this.freeze, 0.026 + 0.055 * power)
+      this.strength = this.reaction < 0.034 ? Math.max(this.strength, power) : power
+      this.reaction = 0.012
+    }
   }
   get landingRecoil() {
     return this.landing && sin((1 - this.landing) * Math.PI * 2) * this.landing
@@ -73,6 +86,7 @@ export class Combat {
     if (hold > 0) this.recovery = 0.36
     this.freeze -= hold
     this.recovery -= dt
+    this.reaction = Math.min(0.31, this.reaction + dt)
     if (g.mode === 'free' && !g.smoke) dt -= hold * 0.77 * g.motionScale
     this.side *= Math.exp(-dt * 13)
     this.blend = 1 - Math.exp(-dt * 48)

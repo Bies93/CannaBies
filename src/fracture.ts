@@ -17,47 +17,122 @@ export type Structure = {
   last?: object
 }
 
+// Cutting by centroid leaves metre-long diagonal spikes on body panels.
+// Split only faces crossing a seam. The six solid sections reuse the same
+// buffers for the parked car and its debris, including original UVs.
+function carPanels(g: Model, o: Obstacle, groups: number[][]) {
+  const { pos, idx } = g
+  const rear = o.z - 0.79,
+    front = o.z + 0.79,
+    belt = 1.224
+  // Back the cuts with inset metal bulkheads inside the chassis.
+  g.paint(2, () => {
+    for (const z of [rear, front])
+      for (const dir of [-1, 1]) {
+        g.box('342f2c', o.x, 0.757, z + dir * 0.024, 1.96, 0.868, 0.04)
+        for (const x of [-0.61, 0, 0.61]) g.box('544c45', o.x + x, 0.746, z + dir * 0.011, 0.062, 0.741, 0.019)
+      }
+  })
+  function cut(a: number, b: number, axis: number, plane: number) {
+    const t = (plane - pos[a * 3 + axis]) / (pos[b * 3 + axis] - pos[a * 3 + axis])
+    const id = pos.length / 3
+    function copy(data: number[], size: number) {
+      for (let j = 0; j < size; j++) {
+        const f = data[a * size + j]
+        data.push(f + t * (data[b * size + j] - f))
+      }
+    }
+    copy(pos, 3)
+    pos[id * 3 + axis] = plane
+    copy(g.norm, 3)
+    copy(g.col, 4)
+    copy(g.uv, 2)
+    return id
+  }
+  function split(face: number[], axis: number, plane: number) {
+    const low: number[] = [],
+      high: number[] = []
+    let a = face[face.length - 1]
+    for (const b of face) {
+      const da = pos[a * 3 + axis] - plane,
+        db = pos[b * 3 + axis] - plane
+      if (da * db < 0) {
+        const edge = cut(a, b, axis, plane)
+        low.push(edge)
+        high.push(edge)
+      }
+      if (db <= 0) low.push(b)
+      if (db >= 0) high.push(b)
+      a = b
+    }
+    return [low, high]
+  }
+  function emit(face: number[], group: number) {
+    for (let i = 2; i < face.length; i++) groups[group].push(face[0], face[i - 1], face[i])
+  }
+  const section = (v: number) =>
+    (pos[3 * v + 1] > belt ? 3 : 0) + (pos[3 * v + 2] < rear ? 0 : pos[3 * v + 2] < front ? 1 : 2)
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = idx[i],
+      b = idx[i + 1],
+      c = idx[i + 2]
+    const group = section(a)
+    if (section(b) === group && section(c) === group) {
+      groups[group].push(a, b, c)
+      continue
+    }
+    const levels = split([a, b, c], 1, belt)
+    for (let j = 0; j < 2; j++) {
+      if (levels[j].length < 3) continue
+      const [back, rest] = split(levels[j], 2, rear)
+      const [mid, nose] = split(rest, 2, front)
+      emit(back, j * 3)
+      emit(mid, j * 3 + 1)
+      emit(nose, j * 3 + 2)
+    }
+  }
+}
+
 // Sort existing triangles only once at load time. Each falling part can draw
 // a slice of the intact object's vertex/index buffers, including its material IDs.
 export function partition(g: Model, kind: Material, o: Obstacle) {
   const groups: number[][] = Array.from({ length: 6 }, () => [])
   const p = g.pos,
     idx = g.idx
-  for (let i = 0; i < idx.length; i += 3) {
-    const a = 3 * idx[i],
-      b = 3 * idx[i + 1],
-      c = 3 * idx[i + 2]
-    const x = (p[a] + p[b] + p[c]) / 3 - o.x,
-      z = (p[a + 2] + p[b + 2] + p[c + 2]) / 3 - o.z
-    const y = (p[a + 1] + p[b + 1] + p[c + 1]) / 3
-    let j = 0
-    switch (kind) {
-      case 'palm':
-        j = y < 0.41 ? 0 : y < o.h * 0.52 ? 1 : 2
-        break
-      case 'lamp':
-        j = y < 0.58 ? 0 : y < o.h * 0.75 ? 1 : 2
-        break
-      case 'van':
-        j = y > 1.8 ? 4 : (z > 0 ? 2 : 0) + (x > 0 ? 1 : 0)
-        break
-      case 'shade':
-        j = y > 1.6 ? 3 : x < -0.65 ? 0 : x > 0.65 ? 2 : 1
-        break
-      case 'stall':
-        j = y > 1.93 ? 4 : (z > 0 ? 2 : 0) + (x > 0 ? 1 : 0)
-        break
-      case 'bench':
-        j = y > 0.66 ? 2 : x > 0 ? 0 : 1
-        break
-      case 'glass':
-        j = y < 0.53 ? 0 : 1 + Number(x > 0) + 2 * Number(y > 1.3)
-        break
-      default:
-        j = y > 1.14 ? 4 : Number(x > 0) + 2 * Number(z > 0)
+  if (kind === 'van') carPanels(g, o, groups)
+  else
+    for (let i = 0; i < idx.length; i += 3) {
+      const a = 3 * idx[i],
+        b = 3 * idx[i + 1],
+        c = 3 * idx[i + 2]
+      const x = (p[a] + p[b] + p[c]) / 3 - o.x,
+        z = (p[a + 2] + p[b + 2] + p[c + 2]) / 3 - o.z
+      const y = (p[a + 1] + p[b + 1] + p[c + 1]) / 3
+      let j = 0
+      switch (kind) {
+        case 'palm':
+          j = y < 0.41 ? 0 : y < o.h * 0.52 ? 1 : 2
+          break
+        case 'lamp':
+          j = y < 0.58 ? 0 : y < o.h * 0.75 ? 1 : 2
+          break
+        case 'shade':
+          j = y > 1.6 ? 3 : x < -0.65 ? 0 : x > 0.65 ? 2 : 1
+          break
+        case 'stall':
+          j = y > 1.93 ? 4 : (z > 0 ? 2 : 0) + (x > 0 ? 1 : 0)
+          break
+        case 'bench':
+          j = y > 0.66 ? 2 : x > 0 ? 0 : 1
+          break
+        case 'glass':
+          j = y < 0.53 ? 0 : 1 + Number(x > 0) + 2 * Number(y > 1.3)
+          break
+        default:
+          j = y > 1.14 ? 4 : Number(x > 0) + 2 * Number(z > 0)
+      }
+      groups[j].push(idx[i], idx[i + 1], idx[i + 2])
     }
-    groups[j].push(idx[i], idx[i + 1], idx[i + 2])
-  }
   const parts: Section[] = []
   let start = 0
   for (const indices of groups) {

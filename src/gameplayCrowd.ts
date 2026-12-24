@@ -24,6 +24,8 @@ export type Guest = ReturnType<typeof actor> &
     size: number
     delay: number
     wander: number
+    destination: number
+    depart: number
     fear: number
     cry: number
     step: number
@@ -256,6 +258,11 @@ const districts = [
   arena,
   { x: -21.38, z: -20.71 },
   { x: 21.38, z: -20.71 },
+  { x: -4.8, z: 14.74 },
+  { x: 8.46, z: 19.65 },
+  { x: -3.63, z: -15.73 },
+  { x: 5.9, z: 5.31 },
+  { x: -5.85, z: -0.45 },
 ]
 const homeDistrict = seedPositions.map(([x, z]) => {
   if (z < -16.3) return Math.abs(x) < 14.15 ? 2 : x < 0 ? 3 : 4
@@ -317,6 +324,8 @@ export class Crowd {
         aim: 0,
         delay: 0,
         wander: 0,
+        destination: -1,
+        depart: 0,
         fear: 0,
         cry: 0,
         step: 0,
@@ -379,8 +388,15 @@ export class Crowd {
       z = 0,
       placement = false
     for (let tries = 0; tries < 160; tries++) {
-      if (start && !tries) [x, z] = seedPositions[n.id]
-      else if (!start && tries < 42) {
+      if (start && tries < 5) {
+        const [u, v] = seedPositions[n.id]
+        // Keep the opening grab within reach and vary the rest of the
+        // crowd independently of the seeded wardrobe and level layout.
+        const r = tries === 4 || n.id <= 2 || n.id === 18 || n.id === 22 ? 0 : Math.random() * 2.75
+        const a = tau * Math.random()
+        x = u + sin(a) * r
+        z = v + cos(a) * r
+      } else if (!start && tries < 42) {
         // Replenish the district being played in, outside the camera view.
         const yaw = g.yaw + pi + 2.42 * (rand() - 0.5)
         const r = 10.6 + rand() * 8.4
@@ -432,6 +448,8 @@ export class Crowd {
       n.escape =
         0
     n.wander = rand() * 3 + 0.65
+    n.destination = -1
+    n.depart = g.time + 0.4 + rand() * 5.6
     n.sidestep = rand() < 0.5 ? 1 : -1
     n.scan = rand() * 0.1
     n.delay = rand() * 0.18
@@ -585,7 +603,23 @@ export class Crowd {
     const g = this.game,
       p = g.player
     let anxious = n.fear > 0
-    const district = homeDistrict[n.id],
+    // A rotating subset walks complete routes between districts instead
+    // of abandoning a heading after a few steps. Reuse shared flow fields.
+    const touring = n.id % 3 === 0 || n.personality === 'runner'
+    if (touring && !anxious && !n.life.friend && n.escape <= 0 && g.time >= n.depart) {
+      const size = districts.length
+      const start = Math.floor(g.rng() * size)
+      for (let j = 0; j < size; j++) {
+        const next = (start + j) % size
+        const d = dist(n, districts[next])
+        if (d < 10 || d > 39 || next === n.destination || this.routes[next].field[node(n.x, n.z)] < 0) continue
+        n.destination = next
+        n.depart = g.time + Math.min(33, 6 + d * 0.86)
+        break
+      }
+      if (n.depart <= g.time) n.depart = g.time + 2
+    }
+    const district = n.destination >= 0 ? n.destination : homeDistrict[n.id],
       home = districts[district]
     const homeDistance = home ? Math.hypot(n.x - home.x, n.z - home.z) : 0
     let pushX = 0,
@@ -647,15 +681,20 @@ export class Crowd {
       const route = this.nav.desired(n, away, n.angle)
       const obstruction = !g.town.clear(n.x + 1.47 * sin(away), n.z + 1.47 * cos(away), 0.255)
       n.aim = turn(away, route, obstruction ? 0.78 : clever ? 0.33 : 0.21)
-    } else if (home && homeDistance > 7.3 + 1.85 * (n.id % 3) && n.escape <= 0) {
+    } else if (
+      home &&
+      homeDistance > (n.destination >= 0 ? 2.36 + 0.56 * (n.id % 4) : 7.3 + 1.85 * (n.id % 3)) &&
+      n.escape <= 0
+    ) {
       const bearing = Math.atan2(home.x - n.x, home.z - n.z)
       n.aim = this.routes[district].desired(n, bearing, n.angle, -2.36)
       n.wander = 0.34
-      n.cruise = n.personality === 'runner' ? 2.34 : 1.55
+      n.cruise = n.personality === 'runner' ? 2.34 : 1.28 + 0.57 * n.life.nerve
     } else if (n.wander <= 0 || n.escape > 0) {
       n.wander = 1.7 + g.rng() * 3.77
       if (n.escape > 0) n.aim += pi + 0.33 * sin(n.step)
       else {
+        if (n.destination >= 0) n.depart = Math.min(n.depart, g.time + 2 + g.rng() * 3)
         // Most visitors walk between nearby points. Runners also take
         // cross-town routes, keeping the open avenues busy even when the player is still.
         let target = seedPositions[Math.floor(g.rng() * seedPositions.length)]
@@ -673,7 +712,7 @@ export class Crowd {
         }
         n.aim = Math.atan2(target[0] - n.x, target[1] - n.z)
         const jogging = n.personality === 'runner' || g.rng() > 0.76
-        n.cruise = jogging ? 1.24 + g.rng() * 0.91 : 0.59 + g.rng() * 0.44
+        n.cruise = jogging ? 1.48 + g.rng() * 0.76 : 0.81 + g.rng() * 0.47
         if (!jogging && g.rng() < 0.21) n.pause = 0.63 + g.rng() * 1.04
       }
     }

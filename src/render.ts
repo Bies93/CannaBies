@@ -258,6 +258,7 @@ export class Cinema {
         if (!far) {
           const draw = n.mesh.subMeshes[0]
           const near =
+            n.mode === 'caught' ||
             dist2 < ((pixel * 1.14 * n.size) / (draw.indexStart ? portrait * 0.928 : portrait * 1.072)) ** 2
           draw.indexStart = near ? n.nearStart : 0
           draw.indexCount = near ? n.mesh.getTotalIndices() - n.nearStart : n.middleCount

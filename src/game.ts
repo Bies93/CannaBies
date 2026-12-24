@@ -101,7 +101,7 @@ export class Game {
   get heroIndex() {
     return heroes.indexOf(this.character)
   }
-  first = false
+  first = true
   finished = false
   readonly combat = new Combat()
   grip = new Grip()
@@ -888,6 +888,9 @@ export class Game {
         : undefined
     this.props.focused = target && !('mode' in target) ? target : undefined
     const focused = preview && target && 'mode' in target ? target : undefined
+    const tip = $('cameraTip')
+    if (!tip.hidden && (this.time >= 3.7 || this.smoke || this.holding || this.throws.aiming)) tip.hidden = true
+    $('cross').classList.toggle('santa', this.throws.santaLocked)
     $('cross').classList.toggle('aim', !!focused || this.throws.locked || this.throws.santaLocked)
     $('hud').classList.toggle('carrying', !!n && !this.smoke)
     this.havoc.ui()
@@ -900,7 +903,7 @@ export class Game {
       $('power').classList.toggle('santa', this.throws.santaLocked)
       $('power').classList.toggle('locked', this.throws.locked || this.throws.santaLocked)
       $('aimText').textContent = this.throws.santaLocked
-        ? 'Schlitten im Visier · Loslassen!'
+        ? 'Schlitten erfasst · Loslassen!'
         : this.throws.locked
           ? 'Kopf im Visier · Loslassen!'
           : this.throws.power >= 1

@@ -157,7 +157,7 @@ export class Special {
       const y = n.lift + n.size * 0.57
       if (!contact(from, to, n, y, width + 0.14, fire ? 1.09 : 0.78) || !g.town.sight(from, n, from.y, y))
         continue
-      if (!s.hits) g.combat.impact(0.48)
+      if (!s.hits) g.combat.impact(fire ? 0.55 : returning ? 0.74 : 0.63, fire ? 0 : returning ? -0.62 : 0.62)
       const angle = Math.atan2(to.x - from.x, to.z - from.z)
       g.reign.destroy(n, hue, from, returning ? 165 : 110, {
         kind: fire ? 'fire' : 'blade',

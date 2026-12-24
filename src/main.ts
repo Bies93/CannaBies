@@ -255,9 +255,12 @@ async function boot() {
     banter.reset()
     // Request pointer lock before fullscreen consumes the start gesture.
     change('play')
+    $('cameraDest').textContent = game.first ? 'Zur 3. Person' : 'Zur 1. Person'
+    $('cameraTip').hidden = false
     fullscreen(true)
   }
   function home() {
+    setCamera(true, true)
     sound.reset()
     game.reset()
     change('menu')
@@ -294,7 +297,7 @@ async function boot() {
     game.first = first
     chosen('firstPerson', first)
     chosen('thirdPerson', !first)
-    save('first', String(+first))
+    $('cameraTip').hidden = true
     // The menu keeps the character in view. reset() applies the selection before the first frame.
     if (state === 'play' && !scroll) {
       game.look = first ? 0.313 : 0.079
@@ -388,7 +391,7 @@ async function boot() {
   }
   select(savedHero(read('hero'), read('leaf') === '1'))
   game.cam.thirdStep = clamp(Math.round(Number(read('zoom')) || 0), widestStep, eyeStep - 1)
-  setCamera(read('first') === '1')
+  setCamera(true)
   chooseMode('free')
   difficulty(+read('difficulty', '1'))
   configure()

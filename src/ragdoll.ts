@@ -2,6 +2,7 @@ import type Jolt from 'jolt-physics'
 import type { Game } from './game'
 import type { Guest } from './gameplayCrowd'
 import { clamp, cos, sin, type P } from './geo'
+import { course } from './santaFlight'
 import { bounds } from './layout'
 import { gravity } from './gameplayMotion'
 import { bowlAxis, bowlLip } from './cityBong'
@@ -10,7 +11,7 @@ import { RagWorld, type Skeleton } from './ragWorld'
 
 type Speed = { vx: number; vy: number; vz: number }
 export type Flight = {
-  santa?: boolean
+  arrival?: number
   spin?: boolean
   charge?: number
   aimed: boolean
@@ -56,6 +57,9 @@ export class Ragdolls {
       if (!a || a === this.pin || a.stand > 0 || a.basket) return
       if (a.impact && !(a.impact.rim && tag === 2)) return
       if (a.flight) {
+        // The arc has already cleared scenery. A trailing shoe brushing
+        // the railing should not cancel a confirmed throw.
+        if (a.flight.arrival && part >= 4) return
         // A shoe still brushing the pavement on the way up is not a landing.
         if (a.age < 0.05 && dot(velocity, normal) > 0.1) return
         const local: P = [point[0] - bowlLip[0], point[1] - bowlLip[1], point[2] - bowlLip[2]]
@@ -93,6 +97,10 @@ export class Ragdolls {
   }
   // Apply the release velocity to the actual centre of mass so imparting
   // angular velocity cannot steer an otherwise well-aimed throw.
+  get guiding() {
+    for (const a of this.active.values()) if (a.flight?.arrival && !a.impact) return true
+    return false
+  }
   origin(): P {
     const rig = this.pin!.rig
     let x = 0,
@@ -507,7 +515,7 @@ export class Ragdolls {
     if (a.flight && !a.impact && speed > 5.5) {
       const energy = a.flight.charge ?? 0
       const hue: P =
-        a.flight.spin || a.flight.santa
+        a.flight.spin || a.flight.arrival
           ? [0.22, 0.91, 1]
           : a.flight.aimed
             ? [0.56, 1, 0.26]
@@ -572,6 +580,29 @@ export class Ragdolls {
       n.mesh.position.set(n.x, 0, n.z)
     }
   }
+  private steerThrow(a: Active, now: number) {
+    const f = a.flight!
+    const remaining = f.arrival! - now
+    if (remaining <= 0) {
+      f.arrival = undefined
+      return
+    }
+    // Correct chest drift due to tumbling. Give every limb the same
+    // change in velocity, leaving all relative velocities and joints intact.
+    if (remaining > 0.055 && Math.round(a.age / step) % 4) return
+    const chest = a.rig.bodies[2],
+      pos = chest.GetPosition(),
+      v = chest.GetLinearVelocity()
+    const aim = course(pos.GetX(), pos.GetY(), pos.GetZ(), f.arrival!, remaining)
+    const dx = aim.vx - v.GetX(),
+      dy = aim.vy - v.GetY(),
+      dz = aim.vz - v.GetZ()
+    const k = Math.min(1, (step * 4) / remaining + 0.14, 2.1 / Math.max(0.001, Math.hypot(dx, dy, dz)))
+    for (const body of a.rig.bodies) {
+      const u = body.GetLinearVelocity()
+      this.world.launch(body, u.GetX() + k * dx, u.GetY() + k * dy, u.GetZ() + k * dz)
+    }
+  }
   update(dt: number, hand: P) {
     if (!this.active.size && !this.world.moving) {
       this.debt = 0
@@ -592,6 +623,7 @@ export class Ragdolls {
         // The chest moves less than the catch volume per substep even
         // at full charge. Ordinary unassisted throws count too.
         if (a.flight && !a.impact && !a.basket && g.world.christmas.enabled) {
+          if (a.flight.arrival) this.steerThrow(a, g.clock - this.debt)
           const chest = a.rig.bodies[2].GetPosition()
           if (chest.GetZ() > bounds.z1 + 0.97 && chest.GetY() < -0.115) {
             const sx = chest.GetX(),
@@ -615,7 +647,7 @@ export class Ragdolls {
               chest.GetZ(),
             )
             if (dir) {
-              a.flight.santa = false
+              a.flight.arrival = undefined
               for (const body of a.rig.bodies) {
                 this.world.launch(body, dir * 2.92, 5.96, -12.85)
                 this.world.spin(body, -6.8, dir * 3.7, dir * 1.1)

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#201531" />
-    <title>CannaBies · Bong Beach — Prototyp 04.8</title>
+    <title>CannaBies · Bong Beach — Prototyp 04.9</title>
     <link rel="icon" href="./leaf.svg" />
   </head>
   <body data-state="boot">
@@ -196,7 +196,11 @@
                 Kamera <small id="wheelHint">Wechsel per Mausrad</small>
               </div>
               <div class="choice views" role="group" aria-labelledby="viewLabel" aria-keyshortcuts="V">
-                <button id="firstPerson" title="Ego-Sicht · im Spiel per Mausrad oder V wechseln">
+                <button
+                  id="firstPerson"
+                  class="chosen"
+                  title="Ego-Sicht · im Spiel per Mausrad oder V wechseln"
+                >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M2 12Q12 -3 22 12Q12 27 2 12Z" />
                     <circle cx="12" cy="12" r="3" />
@@ -264,7 +268,7 @@
           <li><kbd>2× Leertaste</kbd> Stampfen</li>
         </ul>
       </div>
-      <div class="version">PROTOTYP &nbsp;04.8</div>
+      <div class="version">PROTOTYP &nbsp;04.9</div>
     </div>
     <div id="pad" aria-label="Touch-Steuerung">
       <div id="padNav">
@@ -361,6 +365,10 @@
         <small id="bowlShot"></small>
       </div>
       <div id="cross"></div>
+      <div id="cameraTip" role="status" hidden>
+        <span><kbd>V</kbd> oder Mausrad</span><span>Augensymbol antippen</span>
+        <strong id="cameraDest"></strong>
+      </div>
       <div id="proclamation" aria-live="polite" hidden>
         <strong id="powerTitle"></strong><span id="powerSub"></span>
       </div>
@@ -611,7 +619,7 @@
                   <p>
                     Im Weihnachtsmodus fliegt der Weihnachtsmann flach über das Meer. Greif einen Gast, halte
                     <b data-touch="Werfen">Linksklick</b> und ziele auf den Weihnachtsmann im roten Schlitten.
-                    Lass los, sobald der türkise Ring erscheint. Der Wurf hält automatisch vor.
+                    Lass los, sobald der türkise Ring erscheint. Die Zielhilfe führt den Wurf zum Schlitten.
                   </p>
                   <p>
                     Ein Treffer gibt <b>1.000 Bonuspunkte</b> und lädt die Spezialangriffe aller drei Figuren

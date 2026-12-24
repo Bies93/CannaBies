@@ -257,7 +257,10 @@ export class Reign {
     this.gust = { x: p.x, y: p.y, z: p.z, yaw, age: 0, reach }
     g.cam.shake = Math.max(g.cam.shake, hits ? 0.087 : 0.043)
     g.sound.play('wave', 0.52, 1.63)
-    if (hits) g.sound.play('impact', 0.42, 1.23)
+    if (hits) {
+      g.combat.impact(Math.min(0.86, 0.5 + hits * 0.12))
+      g.sound.play('impact', 0.61, 0.91)
+    }
   }
   skill() {
     // Find a visible point along the ground, stopping in front of solid scenery.
@@ -351,7 +354,7 @@ export class Reign {
       this.art.shock(f, f.radius, color)
       g.throws.impacts.rubble.emit(f.x, f.z, f.radius, color, 1.08)
       g.cam.shake = Math.max(g.cam.shake, 0.21)
-      if (hits) g.combat.impact(0.84)
+      if (hits) g.combat.impact(Math.min(1, 0.77 + 0.074 * hits))
       if (tide) g.sound.play('impact', 0.8, 0.82)
       else g.sound.cue(f.leaf ? 'briar' : 'eclipse')
       if (hits)
@@ -464,7 +467,33 @@ export class Reign {
           speed: finish ? 17.4 : s.beat === 2 ? 13.8 : 11,
         })
         if (!s.hits && this.tier > 0) this.dominion.recoil(n, s.leaf, s.towel)
-        if (!s.hits) g.combat.impact(finish ? 0.98 : 0.45, finish ? 0.48 : s.beat === 1 ? -1 : 1)
+        if (!s.hits) {
+          const power = finish ? 1 : s.beat === 2 ? 0.76 : 0.59
+          g.combat.impact(power, finish ? 0.48 : s.beat === 1 ? -1 : 1)
+          g.sound.play('impact', 0.31 + 0.29 * power, finish ? 0.74 : s.beat === 2 ? 0.93 : 1.09)
+          // Kick a directional fan of powder off the actual contact,
+          // once per stroke, regardless of how many guests were hit.
+          const snow = g.world.christmas.enabled
+          const dust: P = snow ? [0.81, 0.87, 0.96] : [0.56, 0.425, 0.32]
+          const count = finish ? 12 : 6
+          for (let j = 0; j < count; j++) {
+            const angle = az + side * (j / (count - 1) - 0.5) * 1.95
+            const speed = power * (2.68 + (j % 4) * 0.69)
+            g.fx.spawn(
+              1,
+              n.x,
+              0.063 + n.lift,
+              n.z,
+              sin(angle) * speed,
+              0.59 + (j % 3) * 0.51,
+              cos(angle) * speed,
+              0.083 + 0.073 * power,
+              dust,
+              0.27 + 0.04 * (j % 4),
+              0.53,
+            )
+          }
+        }
         s.hits++
         if (s.jumps) {
           this.chain(n, s.jumps)

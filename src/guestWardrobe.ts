@@ -131,9 +131,9 @@ export function clothes(i: number) {
   // Returning silhouettes get another colourway in the outlying districts.
   const quay = !uniform && i >= designs.length
   const top = quay
-    ? ['62746a', 'b9ab89', '244355', 'a45543', '855054', '246156', 'c18346', '545864', '393036'][i % 9]
+    ? ['547864', 'cbba94', '355e7d', 'bc5843', '884561', '26796c', 'cd8c41', '52617b', '493d45'][i % 9]
     : baseTop
-  const bottom = quay ? ['384646', '8a7057', '475868', '3f3334', '505645'][i % 5] : baseBottom
+  const bottom = quay ? ['2e4046', '967756', '435b79', '493538', '59634c'][i % 5] : baseBottom
   const cloth = quay ? ['ddd0ad', '89452d', '473954', '3d4d52'][i % 4] : baseHat
   const skin = tones[(7 * i + 3) % tones.length]
   const older = i % 13 === 4 || i % 17 === 7

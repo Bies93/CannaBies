@@ -4,7 +4,7 @@ import type { Guest } from './gameplayCrowd'
 import { clamp, cos, sin, type P } from './geo'
 import { gravity } from './gameplayMotion'
 import { bowlAxis, bowlLip } from './cityBong'
-import { intercept, frost, marker } from './santaFlight'
+import { course, intercept, frost, marker } from './santaFlight'
 import { bounds, pierEdge } from './layout'
 import { Impacts } from './impact'
 
@@ -22,6 +22,7 @@ export class Throws {
   locked = false
   santaLocked = false
   private travel = 0
+  private arrival = 0
   private held?: Guest | LooseBody
   private age = 0
   private releaseTime = 0
@@ -96,21 +97,18 @@ export class Throws {
       vy: p.vy + speed * sin(pitch),
       vz: p.vz + cos(g.yaw) * speed * cos(pitch),
     }
-    const committed = !this.trigger && this.santaLocked
-    this.locked = this.santaLocked = false
-    if (g.world.christmas.enabled) {
-      const lock = intercept(g, this.power, x, y, z, committed)
-      if (lock) {
-        this.santaLocked = true
-        this.travel = lock.time
-        return lock.shot
-      }
+    // A confirmed lock belongs to this pass and survives the 90 ms
+    // release pose. Recompute from the actual hand, never from a stale ray.
+    if (!this.trigger && this.santaLocked) {
+      return course(x, y, z, this.arrival, this.arrival - g.clock)
     }
+    const tracking = this.santaLocked
+    this.locked = this.santaLocked = false
     const dx = bowlLip[0] - x,
       dy = bowlLip[1] - y,
       dz = bowlLip[2] - z
     const d = Math.hypot(dx, dz)
-    if (d < 1.6 || g.bowl.full || dx * bowlAxis[0] + dz * bowlAxis[2] > 0.14 * d) return b
+    const bowlPossible = d >= 1.6 && !g.bowl.full && dx * bowlAxis[0] + dz * bowlAxis[2] <= 0.14 * d
     const cam = g.camera,
       offset = cam.position
     const ax = bowlLip[0] - offset.x,
@@ -120,7 +118,17 @@ export class Throws {
       look = cam.rotation.x
     const bowlRange = Math.hypot(ax, ay, az)
     const alignment = ((ax * sin(yaw) + az * cos(yaw)) * cos(look) - ay * sin(look)) / bowlRange
-    if (alignment < Math.cos(0.119 + Math.min(0.056, 0.2 / d))) return b
+    if (g.world.christmas.enabled && this.trigger) {
+      const lock = intercept(g, this.power, x, y, z, tracking)
+      // A closer alignment with the bowl still takes priority.
+      if (lock && (!bowlPossible || lock.dot > alignment || (tracking && alignment < 0.9985))) {
+        this.santaLocked = true
+        this.travel = lock.time
+        this.arrival = g.clock + lock.time
+        return lock.shot
+      }
+    }
+    if (!bowlPossible || alignment < Math.cos(0.119 + Math.min(0.056, 0.2 / d))) return b
     // A flat shot catches the lower rim with the feet. Aim for an arc that
     // enters close to the normal of the inclined bowl.
     const delta = 1 / 120,
@@ -142,6 +150,7 @@ export class Throws {
     return b
   }
   private arc() {
+    const tracking = this.santaLocked
     const b = this.launch(),
       g = this.g,
       yaw = g.camera.rotation.y
@@ -155,7 +164,10 @@ export class Throws {
       b.x += b.vx * dt
       b.y += b.vy * dt
       b.z += b.vz * dt
-      if (this.santaLocked && i * dt >= this.travel) return marker(g, b.x, b.y, b.z)
+      if (this.santaLocked && i * dt >= this.travel) {
+        if (!tracking) g.sound.play('latch', 0.51, 1.66)
+        return marker(g, b.x, b.y, b.z)
+      }
       if (this.locked && i * dt >= this.travel) {
         const [u, v, w] = bowlAxis,
           h = Math.hypot(u, w)
@@ -220,7 +232,7 @@ export class Throws {
           const shot = this.launch()
           const flight = {
             aimed: this.locked || this.santaLocked,
-            santa: this.santaLocked,
+            arrival: this.santaLocked ? this.arrival : undefined,
             charge: this.charge,
             value: g.bongValue,
             bounty: g.bountyCarried,

@@ -7,7 +7,7 @@ import { V, clamp, cos, sin, type Mesh, type P } from './geo'
 import { fireLight } from './eventLight'
 import { Model } from './cityModel'
 
-type Broken = { mesh: Mesh; origin: V; body: Jolt.Body; age: number; heavy: boolean; prev: number }
+type Broken = { mesh: Mesh; origin: V; panel?: P; body: Jolt.Body; age: number; heavy: boolean; prev: number }
 const hardness: Record<Material, number> = {
   crate: 0.77,
   palm: 1.55,
@@ -39,6 +39,7 @@ export class Demolition {
   private soundWait = 0
   private ash = new Map<Structure, number>()
   private scratch = new V()
+  private inverse = Quaternion.Identity()
   private scars = new Map<Structure, Mesh>()
   constructor(private g: Game) {}
   reset() {
@@ -177,7 +178,15 @@ export class Demolition {
         [kick * cos(heading), kick * (Math.random() - 0.5), -kick * sin(heading)],
         heavy ? 16 : 4,
       )
-      this.pieces.push({ mesh: m, origin: new V(...pivot), body, age: 0, heavy, prev: 0 })
+      this.pieces.push({
+        mesh: m,
+        origin: new V(...pivot),
+        panel: s.kind === 'van' ? half : undefined,
+        body,
+        age: 0,
+        heavy,
+        prev: 0,
+      })
     }
   }
   private scatter(s: Structure, a: number) {
@@ -299,6 +308,32 @@ export class Demolition {
       m.scaling.setAll(scale)
       this.scratch.copyFrom(part.origin).scaleInPlace(scale).applyRotationQuaternionInPlace(rot)
       m.position.set(x.GetX(), x.GetY(), x.GetZ()).subtractInPlace(this.scratch)
+      if (part.panel) {
+        // Hide only the piece clipping the near camera or crossing the
+        // line to the third person hero. Its rigid body keeps moving.
+        const eye = g.camera.position,
+          p = g.player
+        const dx = p.x - eye.x,
+          dy = p.y + 1.24 - eye.y,
+          dz = p.z - eye.z
+        const ox = x.GetX() - eye.x,
+          oy = x.GetY() - eye.y,
+          oz = x.GetZ() - eye.z
+        const u = g.at.mesh.layerMask
+          ? clamp((ox * dx + oy * dy + oz * dz) / Math.max(0.01, dx * dx + dy * dy + dz * dz), 0, 0.94)
+          : 0
+        const point = this.scratch.set(dx * u - ox, dy * u - oy, dz * u - oz)
+        rot.conjugateToRef(this.inverse)
+        point.applyRotationQuaternionInPlace(this.inverse)
+        const [w, h, d] = part.panel,
+          margin = (m.isEnabled() ? 0.09 : 0.2) + (u < 0.1 ? 0.23 : 0)
+        const k = scale / 0.772
+        m.setEnabled(
+          Math.abs(point.x) > w * k + margin ||
+            Math.abs(point.y) > h * k + margin ||
+            Math.abs(point.z) > d * k + margin,
+        )
+      }
       if (x.GetY() < 1.25) g.fx.shadow(x.GetX(), x.GetZ(), (part.heavy ? 1.59 : 0.79) * scale, x.GetY() * 0.55)
       const vy = b.GetLinearVelocity().GetY()
       if (part.prev < -3.6 && vy > -0.61 && part.age > 0.17) {

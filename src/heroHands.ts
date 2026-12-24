@@ -167,7 +167,9 @@ export class FirstPersonHands {
         slash = Math.max(0, drive)
       // Recoil only affects a free wrist. The captive and the throw
       // preview both depend on an unperturbed grip anchor.
-      const recoil = g.holding ? 0 : clamp(g.combat.kick) * g.motionScale * (0.23 + 0.77 * slash)
+      const recoil = g.holding
+        ? 0
+        : (g.combat.kick + 0.82 * g.combat.recoil) * g.motionScale * (0.3 + 0.7 * slash)
       base.position.x += s * (0.116 * draw - 0.31 * slash)
       base.position.y += 0.117 * draw + 0.094 * slash - 0.068 * stroke.w
       base.position.z += 0.32 * slash - 0.086 * draw - 0.046 * recoil

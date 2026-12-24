@@ -259,7 +259,16 @@ export const actorSurface = `
       float bounceLight=(.31+.69*mask);
       float front=smoothstep(.011,.051,rest.z);
       lit+=col*(vec3(.161,.117,.086)*(1.-key)+groundFill*(.57+.94*front));
-      lit+=vec3(.029,.006,.003)*cheeks;
+      // Tinted bounce under the brow, a warm cheek plane and a narrow
+      // lower-lid highlight keep expressions readable against bright snow.
+      float orbital=abs(abs(rest.x)-.023);
+      float lids=front*closeUp*(1.-smoothstep(.009,.021,orbital));
+      float browShade=1.-smoothstep(.002,.011,abs(rest.y-1.051));
+      float lowerLid=1.-smoothstep(.0,.0036,abs(rest.y-1.036+orbital*.16));
+      lit*=1.-.145*lids*browShade;
+      lit+=vec3(.91,.712,.558)*lids*lowerLid*(.043+.078*soft);
+      lit+=vec3(.034,.009,.005)*cheeks;
+      lit+=col*vec3(.099,.073,.064)*front*closeUp*wrap*(1.-key*mask);
       // Warm transmission on the cheek and ear edges, with a tighter
       // sheen on the nose and the wet lower lip.
       float lip=(1.-smoothstep(.001,.005,abs(rest.y-1.001)))*(1.-smoothstep(.006,.021,abs(rest.x)))*front;
@@ -298,7 +307,8 @@ export const actorSurface = `
       // Camera-relative catchlight remains visible when a held guest
       // looks away from the setting sun.
       vec3 catchRay=normalize(v+vec3(-.133,.231,.0));
-      lit+=closeUp*rim*vec3(.43,.47,.54)*pow(max(0.,dot(n,catchRay)),93.);
+      lit+=closeUp*rim*vec3(.58,.62,.65)*pow(max(0.,dot(n,catchRay)),119.);
+      lit+=sky*rim*closeUp*.13*smoothstep(-.32,.41,reflected.y);
       lit+=vec3(.392,.391,.377)*(.69*sharp+wet)+sky*.067;
       lit+=vec3(.97,.89,.82)*fine*(.035+.16*acting.z)*pow(max(0.,dot(n,normalize(sun+v))),118.);
    }else if(part>21.5){
@@ -354,6 +364,15 @@ export const actorSurface = `
    float clothLuma=dot(lit,vec3(.26,.61,.13));
    lit=mix(vec3(clothLuma),lit,1.095+.07*(1.-closeUp));
    lit+=col*groundFill*.43+edge*sky*(part==7.?.067:.034);
+   // Shoulder light and tonal seams preserve the silhouette at medium
+   // distance. Fade the stitches before they become subpixel.
+   if(region<.5 && h>.64){
+      float yoke=clamp((h-.737)*6.8,0.,1.);
+      float stripe=abs(abs(rest.x)-.094+.12*(h-.78));
+      float seam=(1.-smoothstep(.001,.005,stripe))*yoke*closeUp;
+      lit*=1.+.093*yoke*max(0.,n.y)+seam*(.086+.12*fiber);
+      lit+=sunTint*.083*yoke*edge*wrapLight;
+   }
    if(region<.5&&h>.596&&h<.783){
      float compression=sin(h*106.+1.68*sin(17.68*u))+.48*cos(h*157.-u*21.);
      lit*=1.+.098*compression*closeUp*(1.-smoothstep(.026,.093,abs(h-.679)));

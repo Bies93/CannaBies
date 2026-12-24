@@ -191,7 +191,10 @@ export class LooseObjects {
       const depth = (ax * sin(yaw) + az * cos(yaw)) * cos(look) - ay * sin(look)
       const offAxis = Math.sqrt(Math.max(0, ax * ax + ay * ay + az * az - depth * depth))
       const deliberate = depth > 0 && offAxis < b.r + depth * 0.032
-      const rank = range * 0.47 + (1 - aim) * 5.8 + miss * 0.54 + 0.12 - (deliberate ? 1.32 : 0)
+      // Break close calls in favour of a guest. A prop under the reticle
+      // keeps the full deliberate-pick bonus, even in a crowd.
+      const bias = deliberate ? -1.32 : 0.31
+      const rank = range * 0.47 + (1 - aim) * 5.8 + miss * 0.54 + 0.12 + bias
       if (rank >= best || !g.town.sight(p, b, p.y + 1.24, b.y)) continue
       best = rank
       target = b
