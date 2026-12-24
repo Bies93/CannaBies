@@ -1,0 +1,528 @@
+/* Menu measurements follow the shorter of the display height and the
+   left-column width. The camera computes the preview area independently. */
+#menu {
+  --gold: #ffd26b;
+  --cream: #fff1cd;
+  --rim: #f4cb7f;
+  --night: #071d27;
+  --type-size: min(2.49vh, 1.332vw, 36px);
+}
+[data-state='menu'] #shade,
+.christmas[data-state='menu'] #shade {
+  background:
+    linear-gradient(90deg, #020e1bb0, #03192956 30%, transparent 48%),
+    linear-gradient(0deg, #071527a3, transparent 21%);
+}
+#menu header {
+  top: max(2.38vh, env(safe-area-inset-top));
+  left: max(2.1vw, env(safe-area-inset-left));
+  right: max(2.1vw, env(safe-area-inset-right));
+  font: 700 clamp(12px, min(2.31vh, 1.28vw), 30px)/1 var(--face);
+}
+#menu .controls button {
+  background: var(--enamel), linear-gradient(145deg, #102531f7, #060f19f7);
+  text-transform: uppercase;
+  height: 2.55em;
+  width: 2.65em;
+  border-radius: 3em;
+  border: 1px solid var(--rim);
+  box-shadow:
+    inset 0 0.11em 0.26em #cad8ea12,
+    0 0.16em 0.47em #020d17a1;
+}
+#menu .controls button.label {
+  height: 2.32em;
+  width: auto;
+}
+#menu #christmas {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  transform: none;
+  top: 0;
+}
+#menu #christmas[aria-checked='true'] {
+  background: var(--enamel), linear-gradient(130deg, #102835f7, #103336f7);
+}
+#menu #christmas svg {
+  color: var(--cream);
+}
+#menu .version {
+  display: none;
+}
+#menu:not(.isFitting) #home {
+  font-size: min(2.41vh, 1.332vw, 36px);
+  width: 32.7em;
+  left: max(2.57vw, env(safe-area-inset-left));
+  bottom: 5.1vh;
+  top: auto;
+  transform: none;
+  text-shadow: none;
+  filter: drop-shadow(0 0.31em 0.41em #020b14a6);
+}
+#menu .brand {
+  width: 17.12em;
+  margin: 0 auto -0.15em;
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+#menu .menuControls,
+.skillIntro {
+  --cut: 1.04em;
+  --edge: clamp(1.5px, 0.113em, 3.8px);
+  --shape: polygon(
+    var(--cut) 0,
+    calc(100% - var(--cut)) 0,
+    100% var(--cut),
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    var(--cut) 100%,
+    0 calc(100% - var(--cut)),
+    0 var(--cut)
+  );
+  isolation: isolate;
+}
+#menu:not(.isFitting) .menuControls,
+#menu .skillIntro {
+  background: linear-gradient(122deg, #ffdb79, #edac3d 30%, #ffdb85 67%, #edb040);
+  clip-path: var(--shape);
+  border: none;
+  border-radius: 0;
+}
+#menu:not(.isFitting) .menuControls {
+  position: relative;
+  padding: 1.04em 1.45em 1.34em;
+}
+#menu:not(.isFitting) .menuControls::before,
+#menu .skillIntro::before {
+  content: '';
+  position: absolute;
+  inset: var(--edge);
+  z-index: -1;
+  background:
+    var(--enamel), radial-gradient(ellipse at 38% -20%, #112e35, transparent 64%),
+    linear-gradient(155deg, #061721, #091823 68%, #0d2230);
+  clip-path: var(--shape);
+}
+#menu .menuLabel {
+  color: var(--gold);
+  font: 700 0.974em/1.12 var(--face);
+  margin: 0 0.12em 0.48em;
+  letter-spacing: 0.11em;
+}
+#menu .menuLabel kbd {
+  display: none;
+}
+#menu .menuLabel::after {
+  background: linear-gradient(90deg, #ffdb72, #dca750);
+  height: max(1px, 0.068em);
+}
+#menu #outfits,
+.quickQuality {
+  display: flex;
+  align-items: center;
+  gap: 0.46em;
+  order: 1;
+  background: var(--enamel), #061420;
+  border: 1px solid var(--rim);
+  border-radius: 0.63em;
+  color: var(--cream);
+  padding: 0 0.75em;
+  height: 1.93em;
+  font: italic 900 1em/1 var(--poster);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.quickQuality {
+  position: relative;
+  padding-right: 0.48em;
+  cursor: pointer;
+}
+.quickQuality select {
+  font: inherit;
+  text-transform: uppercase;
+  color: var(--gold);
+  padding: 0 1.12em 0 0.31em;
+  margin-right: -0.25em;
+  background: transparent;
+  appearance: none;
+  height: 100%;
+  border-radius: 0.4em;
+}
+.quickQuality:focus-within {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+.quickQuality select:focus-visible {
+  outline: none;
+}
+.quickQuality svg {
+  position: absolute;
+  right: 0.42em;
+  transform: rotate(90deg);
+  pointer-events: none;
+  width: 0.84em;
+  height: 0.84em;
+  stroke-width: 3;
+}
+#menu .heroes,
+#menu .choice {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 0;
+  gap: 0.45em;
+  box-shadow: none;
+}
+#menu .heroes button,
+#menu .choice button,
+#menu .difficulty {
+  position: relative;
+  background: var(--enamel), linear-gradient(140deg, #102b31, #071922);
+  border: 1px solid var(--rim);
+  border-radius: 0.55em;
+  color: var(--cream);
+  font: italic 900 1.45em/1 var(--poster);
+  letter-spacing: 0.015em;
+  text-transform: uppercase;
+  text-shadow: 0 0.07em 0.12em #000a;
+  box-shadow:
+    0 0.12em 0.16em #0004,
+    inset 0 0.073em 0.031em #defbec31,
+    inset 0 -0.112em #03151bcc,
+    inset 0 0 0.38em #080e198a;
+  padding: 0;
+}
+#menu .heroes button {
+  height: 2.53em;
+  gap: 0.22em;
+  padding-right: 0.87em;
+}
+#menu .heroes button:not(.chosen) {
+  padding-right: 0;
+}
+#menu .heroes :is(img, svg) {
+  width: 1.67em;
+  height: 1.67em;
+}
+#menu .heroes button.chosen,
+#menu .choice button.chosen {
+  border-color: #fff1ce;
+  color: #071321;
+  background: var(--lacquer), linear-gradient(125deg, #eebb65, #ffe6a4 10%, #fff0c7 54%, #f7d88e 87%, #edbb6b);
+  text-shadow: none;
+  box-shadow:
+    0 0.13em 0.28em #0006,
+    inset 0 0.09em 0.062em #fff6cf,
+    inset 0 -0.106em #a5773873,
+    inset 0 0 0.27em #ffdf97;
+}
+#menu .heroes button.chosen::after,
+#menu .choice button.chosen::after {
+  content: '';
+  position: absolute;
+  right: 0.53em;
+  top: 50%;
+  width: 0.205em;
+  height: 0.443em;
+  transform: translateY(-65%) rotate(45deg);
+  border: solid currentColor;
+  border-width: 0 0.124em 0.124em 0;
+}
+#menu .settingsRow {
+  margin-top: 0.92em;
+}
+#menu #modeLabel {
+  margin: 0;
+}
+#menu .modes {
+  grid-template-columns: 1.45fr 1fr 1.08fr;
+}
+#menu .modes button {
+  font-size: 1.045em;
+  gap: 0.24em;
+  min-height: 2.82em;
+  border-radius: 0.57em;
+}
+#menu .modes #free {
+  font-size: 1.285em;
+  min-height: 2.48em;
+}
+#menu .modes small {
+  font: 700 0.78em/1 var(--face);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--gold);
+}
+#menu .modes .chosen small {
+  color: #753606;
+}
+#menu .modes button.chosen {
+  padding-right: 0.55em;
+}
+#menu .modes button:not(#free).chosen::after {
+  font-size: 0.77em;
+}
+#menu .intro {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  margin: 0;
+}
+#menu .roundSettings {
+  display: grid;
+  grid-template-columns: 1.34fr 1fr;
+  gap: 1.16em;
+  margin: 1.06em 0 1.32em;
+}
+#menu .views {
+  grid-template-columns: 1fr 1fr;
+}
+#menu .views,
+#menu .difficulty {
+  font-size: 1em;
+  height: 2.77em;
+}
+#menu .views button {
+  font-size: 0.964em;
+  gap: 0.29em;
+}
+#menu .views button.chosen {
+  padding-right: 0.81em;
+}
+#menu .views svg {
+  width: 1.19em;
+  height: 1.19em;
+}
+#menu #difficulty {
+  font-size: 1.24em;
+  text-transform: uppercase;
+  gap: 0.47em;
+}
+#menu .difficulty button {
+  padding: 0 0.36em;
+}
+#menu #start {
+  height: 1.83em;
+  min-height: 1.83em;
+  font-size: 2.29em;
+  line-height: 1;
+  gap: 0.41em;
+  border: max(2px, 0.065em) solid #ffdc84;
+  color: var(--cream);
+  border-radius: 0.32em;
+  background:
+    var(--lacquer), linear-gradient(99deg, #71061742, transparent 14% 82%, #750d1559),
+    linear-gradient(173deg, #e63034, #bc0a25 71%, #970521);
+  text-shadow: 0 0.064em 0.1em #5e0d19;
+  box-shadow:
+    inset 0 0.055em #f67760,
+    inset 0 -0.079em #790d24,
+    0 0.16em 0.28em #050d16a8;
+  padding: 0;
+}
+#menu #start svg {
+  color: #ffdc76;
+  filter: drop-shadow(0 0.045em 0.056em #6b0405);
+}
+#menu :is(.choice, .heroes, .controls, .difficulty) button:not(.chosen):hover,
+#menu #outfits:hover,
+.quickQuality:hover {
+  filter: brightness(1.21);
+  border-color: #fff8df;
+}
+#menu .skillIntro {
+  left: 76%;
+  bottom: 6.5vh;
+  width: 23em;
+  font-size: var(--type-size);
+  padding: 0.56em 0.7em 0.68em;
+  text-shadow: 0 0.11em 0.11em #0008;
+}
+#menu .skillIntro div {
+  font-size: 1.64em;
+  letter-spacing: 0.059em;
+}
+#menu .skillIntro span {
+  min-height: 0;
+  font: 700 1em/1.18 var(--face);
+}
+#menu .skillIntro #menuSkillIcon[href='#i-wave'] {
+  color: #56ebe4;
+}
+#menu.isFitting #home {
+  width: min(42vw, 31em);
+}
+.quickQuality option {
+  background: #0d222c;
+  color: var(--cream);
+}
+#menu.isFitting .menuControls > :not(.heroes),
+#menu.isFitting .brand,
+#menu.isFitting .skillIntro {
+  display: none;
+}
+#menu:not(.isFitting) .menuControls::after,
+#menu .skillIntro::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0.82em;
+  --bolt: radial-gradient(
+      circle at 38% 30%,
+      #fff2bd 0 5%,
+      #dbae5b 24%,
+      #795529 50%,
+      #1a1109 63%,
+      transparent 68%
+    )
+    center/.44em 0.44em no-repeat;
+  background: var(--bolt), var(--bolt), var(--bolt), var(--bolt);
+  background-position:
+    top left,
+    top right,
+    bottom right,
+    bottom left;
+}
+#menu .skillIntro::after {
+  inset: 0.76em;
+}
+#menu .menuLabel::after {
+  background: linear-gradient(90deg, #ffdb72, #dca750 79%, #f9d694);
+  box-shadow: 0 0.12em #0005;
+}
+#menu #start {
+  position: relative;
+  overflow: hidden;
+}
+#menu #start::before,
+#menu #start::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 5%;
+  width: 12%;
+  height: 0.55em;
+  background: linear-gradient(
+    0deg,
+    transparent 20%,
+    #ffc564 20% 29%,
+    transparent 29% 42%,
+    #fff3be 42% 58%,
+    transparent 58% 71%,
+    #ffc564 71% 80%,
+    transparent 80%
+  );
+  clip-path: polygon(0 50%, 100% 0, 87% 50%, 100% 100%);
+}
+#menu #start::after {
+  left: auto;
+  right: 5%;
+  transform: scaleX(-1);
+}
+#menu #start:hover {
+  filter: brightness(1.13) saturate(1.08);
+}
+#menu :is(.heroes, .modes, .views) button:active,
+#menu #start:active {
+  transform: translateY(0.066em);
+}
+@media (min-aspect-ratio: 5/2) {
+  #menu:not(.isFitting) #home {
+    left: calc(26% - 16.35em);
+  }
+  #menu .skillIntro {
+    left: 70%;
+  }
+}
+@media (min-aspect-ratio: 1/1) and (max-aspect-ratio: 8/5) {
+  #menu {
+    --type-size: 1.445vw;
+  }
+  #menu:not(.isFitting) #home {
+    bottom: 50%;
+    transform: translateY(54%);
+  }
+}
+@media (orientation: landscape) and (max-height: 530px) {
+  #menu header {
+    font-size: clamp(10px, 2.77vh, 13px);
+  }
+  #menu:not(.isFitting) #home {
+    font-size: min(3.21vh, 1.45vw);
+    bottom: 3.1vh;
+  }
+  #menu .brand {
+    display: none;
+  }
+  #menu .skillIntro {
+    font-size: min(2.84vh, 1.62vw);
+    bottom: 3.4vh;
+  }
+  #menu .heroes button {
+    height: 2.36em;
+  }
+  #menu .roundSettings {
+    margin: 0.87em 0 0.94em;
+  }
+}
+@media (orientation: portrait) {
+  #menu header {
+    top: max(1.4vh, env(safe-area-inset-top));
+    font-size: min(2.78vw, 16px);
+  }
+  #menu #christmas {
+    position: static;
+    translate: none;
+  }
+  #menu #christmas span {
+    display: none;
+  }
+  #menu:not(.isFitting) #home,
+  #menu.isFitting #home {
+    font-size: min(2.13vh, 2.916vw, 20px);
+    left: 50%;
+    bottom: max(2.9vh, env(safe-area-inset-bottom));
+    width: 32.7em;
+    top: auto;
+    translate: none;
+    transform: translateX(-50%);
+  }
+  #menu:not(.isFitting) .menuControls {
+    padding: 1.12em 1.06em;
+  }
+  #menu .skillIntro {
+    display: none;
+  }
+  #menu .brand {
+    margin: 0 auto 1.23em 0;
+    width: min(14em, 24vh);
+  }
+  #menu .heroes button {
+    height: 2.85em;
+  }
+  #menu .roundSettings {
+    margin: 1em 0;
+  }
+  #menu .views,
+  #menu .difficulty {
+    height: max(3.2em, 36px);
+  }
+  #menu .modes button {
+    min-height: 3.26em;
+  }
+  #menu :is(.quickQuality, #outfits) {
+    height: 2.45em;
+  }
+  #menu #turntable {
+    left: 27%;
+    top: 9%;
+    height: 43%;
+    width: 72%;
+  }
+}

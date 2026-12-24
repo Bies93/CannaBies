@@ -1,3 +1,4 @@
+import { nextHero, characterName } from './heroes'
 import { $, type Game } from './game'
 import { clamp } from './geo'
 
@@ -60,7 +61,7 @@ export class TouchControls {
     }
     $('tapJump').onclick = () => g.jump()
     $('tapPower').onclick = () => (g.carried ? g.rollJoint() : g.attack(2))
-    $('tapDrop').onclick = () => g.action()
+    $('tapDrop').onclick = () => (g.holding ? g.action() : g.reign.push())
     $('tapMoon').onclick = () => g.attack(4)
     window.addEventListener('pointermove', (e) => this.move(e))
     window.addEventListener('pointerup', (e) => this.end(e.pointerId, true))
@@ -136,24 +137,16 @@ export class TouchControls {
     const g = this.g
     const busy = !!g.smoke || g.havoc.crushing
     this.pad.classList.toggle('busy', busy)
-    label('tapSwap', g.leaf ? '⇄ Joint' : '⇄ Blatt')
+    label('tapSwap', '⇄ ' + characterName[nextHero(g.character)])
     if (busy) return
     label('tapGrab', g.holding ? 'Werfen' : 'Greifen')
-    const field = g.reign.field
     label(
       'tapPower',
-      g.carried
-        ? 'Rauchen'
-        : field && field.age < field.delay
-          ? 'Zünden'
-          : g.skillWait
-            ? Math.ceil(g.skillWait) + ' s'
-            : 'Magie',
+      g.carried ? 'Rauchen' : (g.followUp?.action ?? (g.skillWait ? Math.ceil(g.skillWait) + ' s' : 'Magie')),
     )
     label('tapHit', g.carried ? 'Faust' : 'Kombo')
     label('tapJump', g.movement.canDive ? 'Stampf' : 'Sprung')
-    label('tapDrop', g.near && g.carried ? 'Füllen' : 'Ablegen')
-    show('tapDrop', g.holding)
+    label('tapDrop', !g.holding ? 'Stoß' : g.near && g.carried ? 'Füllen' : 'Ablegen')
     show('tapHit', !g.props.held)
     show('tapMoon', g.havoc.rage >= 4)
     this.pad.classList.toggle('item', !!g.props.held)

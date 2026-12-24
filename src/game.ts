@@ -1,3 +1,4 @@
+import { heroes, powers, type Hero } from './heroes'
 import { Scene, pi, sin, cos, rng, clamp, V, type P } from './geo'
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera'
 import { bowlLip, glassRadius } from './cityBong'
@@ -88,7 +89,16 @@ export class Game {
   landing = 0
   look = 0.15
   yaw = 0
-  leaf = false
+  character: Hero = 'joint'
+  get leaf() {
+    return this.character === 'leaf'
+  }
+  get towel() {
+    return this.character === 'towel'
+  }
+  get heroIndex() {
+    return heroes.indexOf(this.character)
+  }
   first = false
   finished = false
   readonly combat = new Combat()
@@ -106,7 +116,7 @@ export class Game {
   private charge = 5
   private cancelSmoke = false
   private switchDelay = 0
-  private lastLeaf = false
+  private lastHero: Hero = 'joint'
   get remaining() {
     return Math.max(0, rushSeconds - this.time)
   }
@@ -123,21 +133,27 @@ export class Game {
     return Math.min(3, 1 + 0.25 * Math.max(0, this.combo - 1))
   }
   get abilityName() {
-    return this.leaf ? 'Dornenkäfig' : 'Höllenschlund'
+    return powers[this.character].name
+  }
+  get followUp() {
+    const f = this.reign.field
+    if (!f || f.age >= f.delay) return
+    const hero: Hero = f.wave ? 'towel' : f.leaf ? 'leaf' : 'joint'
+    return { hero, action: f.wave ? 'Brechen' : 'Zünden' }
   }
   get skillWait() {
     const field = this.reign.field
     return Math.max(this.cooldown, field ? Math.max(0, field.delay + 0.78 - field.age) : 0)
   }
   get cooldownMax() {
-    return this.cooldown > 0 ? this.charge : (this.leaf ? 7 : 6) * this.reign.recovery
+    return this.cooldown > 0 ? this.charge : (this.towel ? 6.5 : this.leaf ? 7 : 6) * this.reign.recovery
   }
   get hand() {
-    return this.cam.handRig.hands[this.leaf ? 2 : 0].base
+    return this.cam.handRig.hands[2 * this.heroIndex].base
   }
   onWin = () => {}
   get at() {
-    return this.hero[this.leaf ? 1 : 0]
+    return this.hero[this.heroIndex]
   }
   get town() {
     return this.world.town
@@ -158,7 +174,7 @@ export class Game {
     this.fx = new FX(scene)
     this.ritual = new Ritual(scene)
     this.bowl = new Bowl(scene)
-    this.hero = [false, true].map((leaf) => actor(scene, heroGeometry(leaf), this.world.shade, true))
+    this.hero = heroes.map((hero) => actor(scene, heroGeometry(hero), this.world.shade, true))
     for (const h of this.hero) {
       h.mat.setVector4('gripTarget', this.grip.target)
       h.mat.setVector4('strokePose', this.combat.pose)
@@ -234,7 +250,7 @@ export class Game {
     this.bountyTarget = undefined
     this.bountyCarried = false
     this.puff = 0
-    this.lastLeaf = this.leaf
+    this.lastHero = this.character
     this.look = this.first ? 0.313 : 0.079
     this.fx.particles = []
     this.boom = 1
@@ -709,13 +725,13 @@ export class Game {
     const hero = this.at,
       h = hero.mesh,
       p = this.player
-    this.hero.forEach((a, i) => a.mesh.setEnabled(i === +this.leaf))
+    this.hero.forEach((a, i) => a.mesh.setEnabled(i === this.heroIndex))
     h.subMeshes[0].indexCount = hero.tiers[menu ? 0 : this.reign.tier]
     // Hide the body from the eye camera but keep its full animated outline
     // in the directional shadow pass, even while the wearer is looking down.
     h.layerMask = menu || this.cam.firstMix < 0.71 || this.smoke > 0 ? this.camera.layerMask : 0
-    if (this.lastLeaf !== this.leaf) {
-      this.lastLeaf = this.leaf
+    if (this.lastHero !== this.character) {
+      this.lastHero = this.character
       this.switchDelay = 0.26
     }
     this.switchDelay = Math.max(0, this.switchDelay - dt)
@@ -725,7 +741,7 @@ export class Game {
       h.position.set(1.15, 0.016 + 0.017 * sin(this.clock * 2.26), -9.6)
       h.rotation.set(
         -0.026,
-        0.285 + this.menuAngle + 0.082 * sin(this.clock * 0.82),
+        (this.towel ? pi + 0.19 : 0.285) + this.menuAngle + 0.082 * sin(this.clock * 0.82),
         -0.014 + 0.017 * sin(this.clock * 1.9),
       )
       hero.pose.set(this.clock * 2.9, 0.067, 0, 0.053)
@@ -781,7 +797,7 @@ export class Game {
     this.puff -= dt
     if (this.puff <= 0) {
       this.puff = 0.137
-      if (!this.leaf && !ritualTime && (menu || !this.first))
+      if (this.character === 'joint' && !ritualTime && (menu || !this.first))
         this.fx.smoke(
           h.position.x + sin(h.rotation.y) * this.run * 0.14,
           h.position.y + 2.46,

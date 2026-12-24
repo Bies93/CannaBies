@@ -40,7 +40,17 @@ void main(){
  vec2 p=abs(U);
  float a=1.-smoothstep(.01,1.,d);
  vec3 c=C.rgb;
- if(fx.x>${chip.scuff}.0-.5){
+ if(fx.x>32.5){
+   // Continuous coordinates across the entire breaking lip, even on low detail.
+   vec2 st=vec2(19.*fx.z,U.y*2.7-fx.y*4.8);
+   float roll=vapor(st)*.58+vapor(st*2.7+fx.y*3.)*.28+vapor(st*6.2)*.14;
+   float foam=smoothstep(.55,.89,U.y+roll*.71-.24);
+   float lace=1.-smoothstep(.012,.091,abs(roll-.59));
+   c=mix(c*vec3(.39,.41,.69),c*1.14,roll*1.4);
+   c=mix(c,vec3(.88,1.08,1.16),min(1.,foam+lace*.25));
+   a=(.57+foam*.43+lace*.14)*smoothstep(-1.,-.66,U.y)*(1.-smoothstep(.72,1.02,U.y+.34*(roll-.5)));
+   a*=smoothstep(0.,.11,min(fx.z,1.-fx.z));
+ }else if(fx.x>${chip.scuff}.0-.5){
    // A shallow pressure trough. Break up both the centre and the lip.
    float soil=vapor(7.*U+fx.z);
    float rim=d+.39*(soil-.5);

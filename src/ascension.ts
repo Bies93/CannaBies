@@ -26,7 +26,7 @@ function spine(g: HeroModel, a: P, b: P, w: number, side: number) {
   )
   g.surface(14, () =>
     g.tube(
-      g.leaf ? '68e699' : 'ff8325',
+      g.towel ? '5af4fc' : g.leaf ? '68e699' : 'ff8325',
       path.slice(5),
       r.slice(5).map((x) => x * 1.03),
       8,
@@ -47,7 +47,15 @@ function band(g: HeroModel, a: P, b: P, t: number, r: number, w: number) {
   for (let i = 0; i < 8; i++) {
     const p = shell(i / 8, 0.49)
     g.surface(i % 2 ? M.brass : M.glow, () =>
-      g.ball(i % 2 ? 'f0be74' : g.leaf ? '51e381' : 'ff780c', ...p, 0.008, 0.008, 0.008, 7, 5),
+      g.ball(
+        i % 2 ? 'f0be74' : g.towel ? '38ddff' : g.leaf ? '51e381' : 'ff780c',
+        ...p,
+        0.008,
+        0.008,
+        0.008,
+        7,
+        5,
+      ),
     )
   }
 }
@@ -55,7 +63,7 @@ export function armory(g: HeroModel) {
   const sizes: number[] = []
   for (let stage = 0; stage < 5; stage++) {
     for (const s of [-1, 1]) {
-      const { wrist, shoulder, elbow } = armJoints(g.leaf, s)
+      const { wrist, shoulder, elbow } = armJoints(g.leaf, s, g.towel)
       if (!stage) {
         g.bone = s * B.arm
         band(g, shoulder, elbow, 0.72, g.leaf ? 0.05 : 0.07, 0.13)
@@ -89,7 +97,7 @@ export function armory(g: HeroModel) {
             )
             g.surface(M.glow, () =>
               g.ball(
-                g.leaf ? '7bcd46' : 'ff9733',
+                g.towel ? '56adfc' : g.leaf ? '7bcd46' : 'ff9733',
                 p[0],
                 p[1] + 0.014,
                 p[2] + z * 0.984 * r,
@@ -132,11 +140,12 @@ export function armory(g: HeroModel) {
 // The same segmented metal and living thorns in eye space.
 export function bracer(g: HeroModel, s: number) {
   const a: P = [0, 0.01, 0],
-    b: P = [s * 0.163, 0.443, 0.294]
-  band(g, a, b, 0.317, g.leaf ? 0.064 : 0.083, 0.154)
+    b: P = g.towel ? [0, 0.65, 0] : [s * 0.163, 0.443, 0.294]
+  if (!g.towel) band(g, a, b, 0.317, g.leaf ? 0.064 : 0.083, 0.154)
   const sizes = [g.idx.length]
   for (let i = 1; i <= 4; i++) {
-    if (i === 1 || i === 3) band(g, a, b, 0.36 + i * 0.121, (g.leaf ? 0.065 : 0.089) + 0.002 * i, 0.164)
+    if (i === 1 || i === 3)
+      band(g, a, b, 0.36 + i * 0.121, (g.towel ? 0.061 : g.leaf ? 0.065 : 0.089) + 0.002 * i, 0.164)
     const p = lerp(a, b, 0.296 + 0.133 * i)
     p[2] -= g.leaf ? 0.036 : 0.053
     spine(g, p, add(p, [s * 0.073, 0.076, -0.056 - 0.015 * i]), 0.034, s)

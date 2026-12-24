@@ -233,7 +233,7 @@ export class Throws {
     const lift = (0.38 + 0.16 * power) * (1 - extend) - 0.18 * extend
     const target = g.grip.target
     const weight = this.held ? t : 1
-    const x = g.leaf ? 1.02 - 0.13 * extend : 0.728 - 0.11 * extend
+    const x = g.towel ? 0.93 - 0.11 * extend : g.leaf ? 1.02 - 0.13 * extend : 0.728 - 0.11 * extend
     const z = (0.37 - 0.21 * power) * (1 - extend) + (g.leaf ? 0.757 : 0.666) * extend
     g.grip.weight = Math.max(g.grip.weight, t)
     target.set(
@@ -246,7 +246,7 @@ export class Throws {
     if (this.power > 0.25) {
       const [x, y, z] = g.ragdolls.origin()
       const a = g.clock * 9
-      const color: P = g.leaf ? [0.39, 1, 0.43] : [1, 0.49, 0.09]
+      const color: P = g.towel ? [0.14, 0.91, 1] : g.leaf ? [0.39, 1, 0.43] : [1, 0.49, 0.09]
       for (let j = 0; j < 3; j++) {
         const theta = a + 2.094 * j,
           c = cos(theta),

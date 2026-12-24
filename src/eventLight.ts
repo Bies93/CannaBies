@@ -3,7 +3,7 @@ import { Vector4 } from '@babylonjs/core/Maths/math.vector'
 // Use a fixed light budget for the player, strongest hit and closest fire.
 // The short sky effect is driven exclusively by an explicit blood moon cast.
 export const omen = new Vector4() // blood moon, ascension, world time, winter
-export const source = new Vector4() // player position and signed class intensity
+export const source = new Vector4() // player position and intensity in [0,1] for Joint, [-1,0] for Blatt and [2,3] for Towelie
 export const nova = new Vector4() // strongest nearby impact
 export const fireLight = new Vector4()
 export const sigil = new Vector4() // skill readiness, blood moon charges, cast, active smoke power
@@ -61,10 +61,11 @@ export const eventGrade = `
  {
    float power=omen.y;
    float gloom=omen.x;
-   vec3 flame=sourceLight.w<0.?vec3(.248,.956,.481):vec3(1.,.357,.084);
+   bool tide=sourceLight.w>=2.;
+   vec3 flame=tide?vec3(.087,.785,1.):sourceLight.w<0.?vec3(.248,.956,.481):vec3(1.,.357,.084);
    vec3 delta=sourceLight.xyz-W;
    vec3 toBlast=nova.xyz-W;
-   float keyGlow=abs(sourceLight.w)/(1.+dot(delta,delta)*.835);
+   float keyGlow=(tide?sourceLight.w-2.:abs(sourceLight.w))/(1.+dot(delta,delta)*.835);
    float brilliancy=nova.w/(1.+dot(toBlast,toBlast)*1.46);
    #if defined(TOWN) || defined(FLOOR) || defined(PRINT) || defined(COAST) || defined(PROP)
    float lamps=0.;
@@ -102,7 +103,7 @@ export const eventGrade = `
      float wriggle=valueNoise(st*13.1);
      float tear=abs(valueNoise(st*4.1+.44*wriggle)-.54);
      float split=exp(-tear*116.);
-     float vellum=step(2.5,part)*step(part,3.5);
+     float vellum=part==32.?1.:step(2.5,part)*step(part,3.5);
      float vein=step(4.5,part)*step(part,7.5);
      float leather=step(8.5,part)*step(part,10.);
      lit*=1.-(.31*vellum+.14*vein)*power*pow(wriggle,.6);
@@ -111,7 +112,7 @@ export const eventGrade = `
      lit+=vec3(.22,.114,.034)*power*(1.-smoothstep(1.5,2.5,part));
    }
    if(power>.01 && gem==14.)lit+=flame*power*(.81+.24*sin(omen.z*4.6+W.y*12.));
-   if(power>.84 && (gem==5.||gem==3.||gem==7.)){
+   if(power>.84 && (gem==5.||gem==3.||gem==7.||gem==32.)){
      // The final form burns through from below. Keep the stamped seal legible.
      float ch=abs(valueNoise(bindPoint.xy*8.+bindPoint.z*3.)-.47+.06*sin(omen.z*1.73));
      float edge=1.-smoothstep(.006,.039,ch);

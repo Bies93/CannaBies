@@ -239,7 +239,7 @@ export class Rolling {
     }
     // Slide the right hand clear when the ember catches.
     for (const hand of g.cam.handRig.hands) {
-      if (hand.leaf !== g.leaf) continue
+      if (hand.hero !== g.character) continue
       const s = hand.s,
         release = s > 0 ? draw : 0
       const press = sin(curl * Math.PI)

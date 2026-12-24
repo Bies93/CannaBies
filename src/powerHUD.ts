@@ -1,6 +1,7 @@
 import type { Game } from './game'
 import { milestones, relics } from './reign'
 import { clamp } from './geo'
+import { powers } from './heroes'
 
 const byId = (id: string) => document.getElementById(id)!
 const label = (id: string, value: string) => {
@@ -11,7 +12,13 @@ const keys = ['I', 'II', 'III', 'IV', 'V']
 export function helpStatus(g: Game, live: boolean) {
   const r = g.reign
   label('helpAttack', r.attackName + ' · halten für Kombo, mit Gast Blutfaust')
-  label('helpSkill', g.abilityName + ' · erneut für Ausbruch')
+  const follow = live ? g.followUp : undefined
+  label(
+    'helpSkill',
+    follow
+      ? powers[follow.hero].name + ' · ' + follow.action
+      : g.abilityName + (g.towel ? ' · erneut zum Brechen' : ' · erneut für Ausbruch'),
+  )
   byId('livePower').hidden = !live
   if (!live) return
   const lines = [
@@ -19,7 +26,9 @@ export function helpStatus(g: Game, live: boolean) {
     r.slain + ' direkt erledigt',
     g.count + ' geraucht',
     r.tier ? relics[r.relic - 1][0] : '',
-    g.abilityName + (g.skillWait ? ' in ' + Math.ceil(g.skillWait) + ' s' : ' bereit'),
+    follow
+      ? powers[follow.hero].name + ' aktiv'
+      : g.abilityName + (g.skillWait ? ' in ' + Math.ceil(g.skillWait) + ' s' : ' bereit'),
     'Blutmond ' + (g.havoc.rage >= 4 ? 'bereit' : g.havoc.rage + '/4'),
     'Bong ' + g.bowl.count * 25 + ' %',
     r.joint ? 'Rauchgriff · +2,25 m · ' + Math.ceil(r.joint) + ' s' : '',
@@ -30,6 +39,12 @@ export function helpStatus(g: Game, live: boolean) {
 export function relicMenu(g: Game) {
   const choices = byId('relicChoices'),
     r = g.reign
+  label(
+    'relicTitle',
+    r.tier
+      ? 'Aktives Relikt · ' + relics[r.relic - 1][0]
+      : 'Relikte ab Stufe II · ' + r.souls + ' / ' + milestones[1] + ' besiegt',
+  )
   label(
     'runInfo',
     'Stufe ' +
@@ -88,6 +103,7 @@ export function powerHUD(g: Game) {
     )
     byId('rankFill').style.transform = 'scaleX(' + bar + ')'
     hud.classList.toggle('leafMagic', g.leaf)
+    hud.classList.toggle('tideMagic', g.towel)
     hud.classList.toggle('advanced', tier >= 2)
     hud.classList.toggle('awake', tier > 0)
     const cast = byId('cast')

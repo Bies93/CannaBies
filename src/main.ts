@@ -4,9 +4,12 @@ import { Sound } from './sound'
 import { paintBeach } from './loadBeach'
 import './power.css'
 import './touch.css'
+import './menu.css'
+import { heroes, characterName, nextHero, savedHero, type Hero } from './heroes'
 import { TouchControls, coarse } from './touch'
 import initJolt from 'jolt-physics'
 import { paintTitle } from './title'
+import { finishSigns } from './menuFinish'
 import { Engine } from '@babylonjs/core/Engines/engine'
 import { Scene, clamp } from './geo'
 import { Game, $, type RunMode } from './game'
@@ -90,6 +93,7 @@ async function boot() {
   sound.preload()
   const title = $('title') as HTMLCanvasElement
   paintTitle(title, winter)
+  finishSigns($('menu'))
   const logo = $('loadLogo') as HTMLCanvasElement
   logo.width = title.width
   logo.height = title.height
@@ -180,13 +184,16 @@ async function boot() {
     $('moveHint').hidden = visible
     if (visible) noticeTimer = window.setTimeout(() => skillNotice(false), 3000)
   }
-  function select(leaf: boolean) {
+  function select(hero: Hero) {
     skillNotice(false)
-    game.leaf = leaf
-    chosen('joint', !leaf)
-    chosen('leaf', leaf)
-    save('leaf', String(+leaf))
+    game.character = hero
+    for (const id of heroes) chosen(id, id === hero)
+    save('hero', hero)
     arcade.skill()
+  }
+  function cycleHero() {
+    select(nextHero(game.character))
+    if (state === 'play') game.say(characterName[game.character], 0.72)
   }
   function chooseMode(mode: RunMode) {
     game.mode = mode
@@ -228,6 +235,7 @@ async function boot() {
     game.minimal = field('interfaceMode').value === 'minimal'
     $('hud').classList.toggle('minimal', game.minimal)
     display.showFps = field('showfps').checked
+    field('menuQuality').value = field('quality').value
     display.configure(+field('quality').value)
     if (!display.showFps) $('fps').textContent = ''
     sensitivity = +field('sensitivity').value / 100
@@ -293,13 +301,18 @@ async function boot() {
   }
   press('firstPerson', () => setCamera(true))
   press('thirdPerson', () => setCamera(false))
+  field('menuQuality').onchange = () => {
+    const option = field('quality')
+    option.value = field('menuQuality').value
+    option.dispatchEvent(new Event('input'))
+    field('menuQuality').blur()
+  }
   press('start', start)
   press('again', start)
   press('replay', start)
   press('exit', home)
   press('finish', home)
-  press('leaf', () => select(true))
-  press('joint', () => select(false))
+  for (const hero of heroes) press(hero, () => select(hero))
   press('resume', () => change('play'))
   press('help', () => options(true))
   press('settings', () => options(false))
@@ -327,7 +340,7 @@ async function boot() {
     if (!game.smoke) setCamera(!game.first)
   })
   press('tapSwap', () => {
-    if (!game.smoke) select(!game.leaf)
+    if (!game.smoke) cycleHero()
   })
   press('records', () => {
     records()
@@ -371,7 +384,7 @@ async function boot() {
       configure()
     }
   }
-  select(read('leaf') === '1')
+  select(savedHero(read('hero'), read('leaf') === '1'))
   game.cam.thirdStep = clamp(Math.round(Number(read('zoom')) || 0), 0, eyeStep - 1)
   setCamera(read('first') === '1')
   chooseMode('free')
@@ -438,7 +451,7 @@ async function boot() {
       if (k !== 'Tab') e.preventDefault()
       game.keys.add(k)
     }
-    if (e.repeat) return
+    if (e.repeat || (state === 'menu' && e.target instanceof HTMLSelectElement)) return
     if (state === 'menu' && wardrobe.active && wardrobe.key(k)) return
     if (k === 'KeyH' && state !== 'photo') {
       if (state === 'options') change(previous)
@@ -483,8 +496,7 @@ async function boot() {
     if (k === 'KeyV' && canSwitch) setCamera(!game.first)
     if (k === 'Digit2' && state === 'menu') skillNotice(true)
     if (k === 'KeyQ' && canSwitch) {
-      select(!game.leaf)
-      if (state === 'play') game.say(game.leaf ? 'Blatt' : 'Joint', 0.72)
+      cycleHero()
     }
     if (state === 'menu' && k === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
       e.preventDefault()
@@ -545,7 +557,7 @@ async function boot() {
     }
     if (e.button === 2) {
       if (game.carried) game.havoc.crush()
-      else game.ability()
+      else game.reign.push()
     }
     pointer()
   })

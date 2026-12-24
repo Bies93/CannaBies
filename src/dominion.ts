@@ -2,7 +2,7 @@ import type { Game } from './game'
 import type { Point } from './physics'
 import { dist } from './physics'
 import { cos, sin, clamp, tau, type P } from './geo'
-import { amber, jade } from './spellArt'
+import { amber, jade, surf } from './spellArt'
 
 // Every eruption is explicitly seeded by a cast. The direction, centre,
 // element and ceiling at the time of input survive camera and hero changes.
@@ -13,10 +13,10 @@ export class Dominion {
   reset() {
     this.shoots.length = 0
   }
-  recoil(from: Point, leaf: boolean) {
+  recoil(from: Point, leaf: boolean, towel: boolean) {
     const g = this.g
     const radius = leaf ? 2.54 : 1.75
-    g.reign.art.shock(from, radius, leaf ? jade : amber)
+    g.reign.art.shock(from, radius, towel ? surf : leaf ? jade : amber)
     for (const n of g.guests) {
       if (n.mode !== 'free' || g.ragdolls.active.size >= 15) continue
       const d = dist(n, from)

@@ -52,7 +52,7 @@ export class Grip {
     const height = y + 0.27 * g.havoc.squeeze - (g.leaf ? 0.026 : 0.237) + 0.035 * sin(g.step) * g.run
     // Keep the captive beside the leaf silhouette, within a bent arm's
     // reach. The joint has shorter arms and a narrower body.
-    const handX = g.leaf ? 1.14 : 0.713
+    const handX = g.towel ? 0.93 : g.leaf ? 1.14 : 0.713
     const handZ = g.leaf ? 0.412 : 0.536
     this.weight = smooth(this.elapsed / 0.123)
     this.target.set(
@@ -94,7 +94,7 @@ export class Grip {
     palm.set(p.x + cos(g.yaw) * hx + sin(g.yaw) * hz, p.y + hy, p.z - sin(g.yaw) * hx + cos(g.yaw) * hz)
     if (!g.at.mesh.layerMask) {
       // In tight spaces and first person use the visible glove in eye space.
-      const glove = g.cam.handRig.hands[g.leaf ? 3 : 1].base
+      const glove = g.cam.handRig.hands[g.heroIndex * 2 + 1].base
       V.TransformCoordinatesFromFloatsToRef(0.026, 0.013, 0.149, glove.computeWorldMatrix(true), palm)
       if (item) {
         // Keep the near edge in the palm and the centre below the crosshair.

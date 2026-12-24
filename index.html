@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#201531" />
-    <title>CannaBies · Bong Beach — Prototyp 04.4</title>
+    <title>CannaBies · Bong Beach — Prototyp 04.5</title>
     <link rel="icon" href="./leaf.svg" />
   </head>
   <body data-state="boot">
@@ -24,6 +24,13 @@
             stroke="none"
             fill="currentColor"
             d="M8 3Q9 7 6 10C1 15 5 22 11 22Q7 17 13 13C12 17 16 17 14 22C20 21 24 13 15 6Q16 10 14 10Q14 5 8 3"
+          />
+        </symbol>
+        <symbol id="i-wave" viewBox="0 0 24 24">
+          <path
+            fill="currentColor"
+            stroke="none"
+            d="M1 18C7 17 6 6 14 4c6-2 10 3 8 8-2-4-7-4-7 0 0 4 5 5 8 4-2 5-7 6-12 3-3 2-7 2-10-1Z"
           />
         </symbol>
         <symbol id="i-thorns" viewBox="0 0 24 24">
@@ -147,8 +154,36 @@
               Joint
             </button>
             <button id="leaf"><img src="./leaf.svg" alt="" />Blatt</button>
+            <button id="towel">
+              <svg viewBox="0 0 52 52" aria-hidden="true">
+                <g transform="rotate(8 26 26)" stroke="#192044" stroke-width="1.7">
+                  <path d="M12 5Q15 1 43 4Q48 5 48 11L43 10 43 46Q27 48 9 46Q13 30 10 13Z" fill="#848cda" />
+                  <path d="M12 9H42M12 12H42M11 38H42M11 41H42" stroke="#fff" />
+                  <g fill="#f3c9b8" stroke="#474779" stroke-width=".7">
+                    <ellipse cx="22" cy="24" rx="4.65" ry="6.4" />
+                    <ellipse cx="31" cy="24" rx="4.65" ry="6.4" />
+                  </g>
+                  <path fill="#8286c8" stroke="none" d="M17 24Q19 11 26 20Q34 11 36 24Q27 19 17 24" />
+                  <path d="M17 18l6-3m7 0 6 3M23 23v1m7-1v1m-6 8q2 2 5 0" />
+                  <path stroke="white" stroke-width="2.7" d="M12 28Q2 36 9 39M42 28Q52 36 42 37" />
+                </g>
+              </svg>
+              Towelie
+            </button>
           </div>
-          <div class="menuLabel" id="modeLabel">Spielmodus</div>
+          <div class="menuLabel settingsRow">
+            <span id="modeLabel">Spielmodus</span>
+            <label class="quickQuality"
+              >Grafik
+              <select id="menuQuality" aria-label="Grafikqualität">
+                <option value="0">Auto</option>
+                <option value="1">Schwach</option>
+                <option value="2">Mittel</option>
+                <option value="3">Hoch</option>
+              </select>
+              <svg aria-hidden="true"><use href="#i-right" /></svg>
+            </label>
+          </div>
           <div class="choice modes" role="group" aria-labelledby="modeLabel" aria-describedby="intro">
             <button id="free" class="chosen"></button>
             <button id="classic"></button>
@@ -157,7 +192,7 @@
           <p class="intro" id="intro" aria-live="polite"></p>
           <div class="roundSettings">
             <div>
-              <div id="viewLabel" class="menuLabel">Startkamera <kbd aria-hidden="true">V</kbd></div>
+              <div id="viewLabel" class="menuLabel">Kamera <kbd aria-hidden="true">V</kbd></div>
               <div class="choice views" role="group" aria-labelledby="viewLabel" aria-keyshortcuts="V">
                 <button id="firstPerson" title="Ego-Sicht aus den Augen deiner Figur">
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -209,9 +244,9 @@
           <svg aria-hidden="true"><use id="menuSkillIcon" href="#i-flame" /></svg><b id="moveName"></b>
         </div>
         <span id="moveHint"></span>
-        <span id="skillNotice" hidden>Erst in der Runde mit 2 oder Rechtsklick auslösen.</span>
+        <span id="skillNotice" hidden>Im Spiel mit 2 auslösen.</span>
       </div>
-      <div class="version">PROTOTYP &nbsp;04.4</div>
+      <div class="version">PROTOTYP &nbsp;04.5</div>
     </div>
     <div id="pad" aria-label="Touch-Steuerung">
       <div id="padNav">
@@ -232,7 +267,7 @@
         <button id="tapHit">Kombo</button>
         <button id="tapPower">Magie</button>
         <button id="tapJump">Sprung</button>
-        <button id="tapDrop" hidden>Ablegen</button>
+        <button id="tapDrop">Stoß</button>
         <button id="tapMoon" hidden>Blutmond</button>
       </div>
     </div>
@@ -393,7 +428,7 @@
                   <kbd>WASD</kbd><span>Laufen</span> <kbd>Shift</kbd><span>Sprinten</span>
                   <kbd>Maus / Pfeile</kbd><span>Umsehen</span> <kbd>Leertaste</kbd
                   ><span>Springen · erneut zum Stampfen</span> <kbd>Rad / V</kbd
-                  ><span>Zoomen / Perspektive wechseln</span> <kbd>Q</kbd><span>Joint und Blatt wechseln</span>
+                  ><span>Zoomen / Perspektive wechseln</span> <kbd>Q</kbd><span>Spielfigur wechseln</span>
                 </div>
                 <h3>Greifen und werfen</h3>
                 <div class="keys">
@@ -401,7 +436,7 @@
                   ><span>Joint drehen und Gast rauchen</span> <kbd>Linksklick</kbd
                   ><span>Greifen / werfen · halten zum Zielen</span> <kbd>G / Mitteltaste</kbd
                   ><span>Werfen · halten zum Zielen</span> <kbd>Rechtsklick</kbd
-                  ><span>Magie · mit Gast Blutfaust</span>
+                  ><span>Druckstoß · mit Gast Blutfaust</span>
                 </div>
               </div>
               <div>
@@ -410,7 +445,8 @@
                   <kbd>1</kbd><span id="helpAttack">Halten für Dreierkombo</span> <kbd>2</kbd
                   ><span id="helpSkill">Figurenfähigkeit</span> <kbd>3</kbd
                   ><span>Stampfsprung · in der Luft direkt stampfen</span> <kbd>4</kbd
-                  ><span>Blutmond · ab vier Treffern</span> <kbd>R</kbd><span>Nächstes Relikt ab Stufe II</span>
+                  ><span>Blutmond · ab vier Treffern</span> <kbd>R</kbd
+                  ><span>Passiven Bonus wechseln · ab 3 Siegen</span>
                 </div>
                 <h3>Spiel und Kamera</h3>
                 <div class="keys">
@@ -436,9 +472,9 @@
               </p>
               <h3>Angreifen</h3>
               <p>
-                Halte <b>Kombo</b> oder tippe mit einem Gast auf <b>Faust</b>. Tippe auf <b>Magie</b> und erneut
-                auf <b>Zünden</b> für einen frühen Ausbruch. Drück im Sprung auf <b>Stampf</b>. Nach vier
-                Treffern erscheint <b>Blutmond</b>.
+                Mit <b>Stoß</b> wirfst du Gäste um. Halte <b>Kombo</b> oder tippe mit einem Gast auf
+                <b>Faust</b>. Tippe auf <b>Magie</b> und erneut auf <b>Zünden</b> für einen frühen Ausbruch.
+                Drück im Sprung auf <b>Stampf</b>. Nach vier Treffern erscheint <b>Blutmond</b>.
               </p>
             </div>
             <div id="livePower" hidden></div>
@@ -484,9 +520,12 @@
                     Magie. Jede Runde beginnt auf Stufe I.
                   </p>
                   <p>
-                    Ab Stufe II wählst du im Pausenmenü ein Relikt. <b>Zunder</b> verkürzt die Pause zwischen
-                    Kombos um 28 %. <b>Amboss</b> verstärkt Stampfer und lässt Würfe ein Beben auslösen.
-                    <b>Gewitter</b> lässt die Kombo auf ein zweites Ziel überspringen.
+                    Relikte geben dir einen passiven Bonus. Nach drei besiegten oder gerauchten Gästen wird
+                    Zunder aktiv. Mit
+                    <b data-touch="Pause">R</b> wechselst du das Relikt. Im Pausenmenü kannst du es direkt
+                    auswählen. <b>Zunder</b> verkürzt die Pause zwischen Schlägen um bis zu 28 %.
+                    <b>Amboss</b> verstärkt Stampfer und lässt Würfe ein Beben auslösen. <b>Gewitter</b> lässt
+                    die Kombo auf ein zweites Ziel überspringen.
                   </p>
                 </details>
                 <details name="guideTopic">
@@ -497,12 +536,12 @@
                     bricht sie sofort. Die Schäden bleiben bis zur nächsten Runde.
                   </p>
                   <p>
-                    <b>II · Armschienen</b> Beim ersten Kombotreffer zieht das Blatt Umstehende zusammen. Der
-                    Joint sprengt die Gruppe auseinander.
+                    <b>II · Armschienen</b> Beim ersten Kombotreffer zieht das Blatt Umstehende zusammen. Joint
+                    und Towelie schleudern sie auseinander.
                   </p>
                   <p>
                     <b>III · Krone</b> Drück <b data-touch="Stampf">3</b> im Sprung, um sofort zu stampfen. Das
-                    Blatt zieht Gäste heran, der Joint schleudert sie höher. Fang sie mit
+                    Blatt zieht Gäste heran, Joint und Towelie schleudern sie höher. Fang sie mit
                     <b data-touch="Greifen">E</b> in der Luft.
                   </p>
                   <p>
@@ -516,7 +555,9 @@
                   <p>
                     Halte <b data-touch="Kombo">1</b> oder drücke die Taste im Takt. Auf zwei Schwünge folgt ein
                     Rundschlag, der auch Gäste hinter dir trifft. Der Joint schlägt breiter zu, das Blatt reicht
-                    weiter.
+                    weiter. Towelies Peitschenhieb erwischt bis zu fünf Gäste auf kurze Distanz. Mit
+                    <b data-touch="Stoß">Rechtsklick</b> stößt du Gäste und lose Gegenstände nach vorn. Mit
+                    einem Gast in der Hand löst du die Blutfaust aus.
                   </p>
                   <p>
                     Mit <b data-touch="Magie">2</b> zieht der Joint Gäste in den Höllenschlund. Das Blatt hält
@@ -525,9 +566,14 @@
                     Magie vorzeitig auszulösen.
                   </p>
                   <p>
+                    Towelies <b>Flutwelle</b> nimmt Gäste und Wurfobjekte mit. Drück
+                    <b data-touch="Brechen">2</b> erneut, um die Welle mitten in der Gruppe brechen zu lassen.
+                    An Hindernissen bricht sie von selbst. Ab Stufe IV folgt eine zweite Welle.
+                  </p>
+                  <p>
                     Vier Treffer laden den <b>Blutmond</b>. Drück <b data-touch="Blutmond">4</b>, um alle in
-                    Reichweite zu treffen. Die roten Steine am Handschuh zeigen die Ladung. Die Blattgravur
-                    leuchtet, wenn <b data-touch="Magie">2</b> bereit ist.
+                    Reichweite zu treffen. Die roten Steine am Handschuh oder am Frotteeband zeigen die Ladung.
+                    Das Siegel leuchtet, wenn <b data-touch="Magie">2</b> bereit ist.
                   </p>
                 </details>
                 <details name="guideTopic">

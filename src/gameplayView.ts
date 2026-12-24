@@ -206,7 +206,7 @@ export class CameraRig {
       c.fov = 0.828
       // In portrait the menu is below the character, so frame the showcase
       // above the buttons rather than leaving the hero off the right edge.
-      if (aspect < 1 && document.body.classList.contains('touch')) {
+      if (aspect < 1) {
         c.position.set(1.15 - aspect * 1.14, 2.18 + 0.014 * cos(g.clock * 0.5), -17.72)
         c.rotation.set(0.289, -0.015, 0)
         return

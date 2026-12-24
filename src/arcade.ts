@@ -1,3 +1,4 @@
+import { powers, type Hero } from './heroes'
 import { $, fmt, Game, type RunMode, target, rushSeconds } from './game'
 
 let persistent = true
@@ -97,7 +98,7 @@ export class Arcade {
   private lastScore = -1
   private time = -1
   private cool = -1
-  private team = false
+  private team?: Hero
   private pending = -1
   private chain = -1
   constructor(private g: Game) {}
@@ -111,22 +112,18 @@ export class Arcade {
   }
   skill() {
     const g = this.g
-    this.team = g.leaf
-    value('moveName', g.abilityName)
-    value(
-      'moveHint',
-      g.leaf
-        ? 'Fessle Gäste vor dir und lass die Dornen zuschnappen.'
-        : 'Öffne einen Feuerschlund, der Gäste einsaugt und ausbricht.',
-    )
-    $('menuSkillIcon').setAttribute('href', g.leaf ? '#i-thorns' : '#i-flame')
-    $('ability').style.setProperty('--skill', g.leaf ? 'var(--lime)' : '#ffb436')
-    $('skillIcon').setAttribute('href', g.leaf ? '#i-thorns' : '#i-flame')
+    this.team = g.character
+    const power = powers[g.character]
+    value('moveName', power.name)
+    value('moveHint', power.hint)
+    $('menuSkillIcon').setAttribute('href', power.icon)
+    $('ability').style.setProperty('--skill', power.color)
+    $('skillIcon').setAttribute('href', power.icon)
     value('skill', g.abilityName)
   }
   refresh() {
     const g = this.g
-    if (g.leaf !== this.team) this.skill()
+    if (g.character !== this.team) this.skill()
     $('hud').classList.toggle('ritual', !!g.smoke)
     const seconds = g.mode === 'rush' ? Math.ceil(g.remaining) : Math.floor(g.time)
     if (this.time !== seconds) {
@@ -175,7 +172,9 @@ export class Arcade {
       value('cool', left ? String(Math.ceil(left)) : '')
       $('skillIcon').parentElement!.style.display = left ? 'none' : ''
       $('ability').style.setProperty('--progress', 100 * (1 - left / g.cooldownMax) + '%')
-      value('ready', left ? 'Lädt …' : 'Bereit')
+      const follow = g.followUp
+      value('skill', follow ? powers[follow.hero].name : g.abilityName)
+      value('ready', follow?.action ?? (left ? 'Lädt …' : 'Bereit'))
     }
   }
   finish() {

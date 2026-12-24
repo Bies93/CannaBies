@@ -134,6 +134,37 @@ export const equipmentFinish = `
     vec3 trim=outfit>.5?mix(tinted,thread*(.318+.73*dark),piece==10.?.192:.616):tinted;
     lit=trim*grit+.035*sheen+.03*edge;
     if(piece==10.||piece==11.)lit+=col*(piece==10.?.184:.095);
+ }else if(piece==32.){
+    // Woven terry pile, stripes and binding follow both faces of the towel.
+    vec3 base=outfit<.5?col:lagoon?vec3(.11,.734,.764):club?vec3(.784,.27,.603):vec3(.977,.634,.178);
+    float h=uv.y;
+    float stripe=min(min(abs(h-.157),abs(h-.211)),min(abs(h-.833),abs(h-.881)));
+    float aa=clamp(fwidth(h),.0005,.022);
+    float band=1.-smoothstep(.01,.012+aa,stripe);
+    float rim=1.-smoothstep(.014,.019+aa,stripe);
+    vec2 weaveUV=uv*vec2(4.3,6.6);
+    vec4 fibres=texture2D(heroMap,vec2(.503,.003)+fract(weaveUV)*.494);
+    float pile=(fibres.r-.5)*.81+(fibres.g-.5)*.38;
+    float grain=hash21(floor(uv*vec2(394.,631.)))-.5;
+    float facing=clamp(1.-length(fwidth(uv))*36.,0.,1.);
+    vec3 towel=mix(base*(1.-.18*rim),vec3(.998,.986,.96),band);
+    lit=towel*(illumination*.862+.162)*(1.+.95*pile+.413*grain*facing)+sky*.072*edge;
+ }else if(piece==33.){
+    vec2 eyeUv=vec2(abs(bindPoint.x)-.115,bindPoint.y-1.777)/vec2(.122,.184);
+    float blink=smoothstep(.991,.999,cos(t*1.63+.16*sin(t*.4)));
+    float lid=.198-.227*eyeUv.x-.094*eyeUv.x*eyeUv.x-1.19*blink+.043*sin(t*1.71);
+    float gaze=sign(bindPoint.x)*.157*sin(t*1.15+.44*sin(3.*t));
+    float pupil=1.-smoothstep(.172,.218,length((eyeUv-vec2(-.257+gaze,-.042))*vec2(1.,1.16)));
+    float vein=sin(21.*eyeUv.x+9.*eyeUv.y+2.*sin(18.*eyeUv.y));
+    vec3 sclera=vec3(1.,.844,.763)-vec3(.0,.121,.113)*smoothstep(.66,.93,length(eyeUv))*smoothstep(.86,.99,vein);
+    vec3 cap=outfit<.5?vec3(.545,.573,.835):dye;
+    vec3 iris=mix(sclera,vec3(.087,.054,.096),pupil);
+    iris=mix(iris,cap,smoothstep(lid-.013,lid+.012,eyeUv.y));
+    lit=iris*(illumination*.51+.493)+.025*sheen;
+ }else if(piece==34.||piece==36.){
+    lit=col*(illumination*.74+.28);
+ }else if(piece==35.||piece==37.){
+    lit=col*(illumination*.789+.193)+sky*.071*edge+.059*sheen;
  }else if(piece==14.){
     float inhale=clamp(-pose.w/.79,0.,1.);
     vec3 core=col.g>col.r?vec3(.373,.712,.39):vec3(1.,.426,.061);

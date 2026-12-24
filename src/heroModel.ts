@@ -71,7 +71,10 @@ export const curve = (a: P, b: P, c: P, d: P, t: number): P => {
 
 export class HeroModel extends Form {
   tiers: number[] = []
-  constructor(public leaf: boolean) {
+  constructor(
+    public leaf: boolean,
+    public towel = false,
+  ) {
     super()
   }
   // Indexed grids carry independent parametric UVs. Geometric normals on

@@ -503,7 +503,9 @@ export class LooseObjects {
         if (!g.smoke && field && !field.leaf && field.age < field.delay) {
           const d = dist(b, field)
           if (d > 0.45 && d < field.radius && g.town.sight(b, field, b.y, 0.86)) {
-            const a = Math.atan2(field.x - b.x, field.z - b.z) + 0.68
+            const a = field.wave
+              ? Math.atan2(field.wave.dx, field.wave.dz)
+              : Math.atan2(field.x - b.x, field.z - b.z) + 0.68
             b.vx += dt * 13.8 * sin(a)
             b.vz += dt * 13.8 * cos(a)
             b.vy += dt * 17.7

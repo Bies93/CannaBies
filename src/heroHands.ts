@@ -4,6 +4,8 @@ import { bracer } from './ascension'
 import { palm, fingers } from './heroArms'
 import { HeroModel, material as M } from './heroModel'
 import { heroTexture } from './heroTexture'
+import { towelHand } from './towel'
+import { heroes, type Hero } from './heroes'
 
 // Both cameras use the same glove pattern and surface atlas. In first person
 // the palm and knuckles have their own transforms under the camera.
@@ -53,13 +55,30 @@ function orient(g: HeroModel, offset: number, scale: number) {
   }
 }
 
-function makeHand(scene: Scene, s: number, leaf: boolean) {
-  const g = new HeroModel(leaf),
-    digit = new HeroModel(leaf),
+function makeHand(scene: Scene, s: number, hero: Hero) {
+  const leaf = hero === 'leaf'
+  const g = new HeroModel(leaf, hero === 'towel'),
+    digit = new HeroModel(leaf, hero === 'towel'),
     scale = 0.696
-  sleeve(g, s)
-  palm(g, s)
-  fingers(digit, s)
+  if (hero === 'towel') {
+    g.surface(37, () => g.rod('fbf5eb', [0, 0.83, 0], [0, -0.038, 0], 0.061, 0.046, 16))
+    towelHand(g, digit, s)
+    g.surface(32, () => g.cyl('909ae9', 0, 0.116, 0, 0.074, 0.177, 0.067, 20))
+    // The wristband carries the skill seal and the four Blood Moon charges.
+    for (let i = 0; i < 4; i++) {
+      const a = (i - 1.5) * 0.371,
+        x = 0.075 * sin(a),
+        z = -0.075 * cos(a)
+      g.surface(M.brass, () => g.ball('ca9955', x, 0.115, z, 0.013, 0.013, 0.011, 9, 6))
+      g.surface(M.garnet + i, () => g.ball('981229', x, 0.115, z - 0.007, 0.01, 0.01, 0.009, 9, 6))
+    }
+    g.surface(M.seal, () => g.ball('3baebc', 0, 0.062, -0.074, 0.016, 0.025, 0.009, 12, 8))
+    for (const y of [0.15, 0.18]) g.surface(37, () => g.cyl('fffaf0', 0, y, 0, 0.076, 0.012, 0.076, 20))
+  } else {
+    sleeve(g, s)
+    palm(g, s)
+    fingers(digit, s)
+  }
   const tiers = bracer(g, s)
   orient(g, 0, scale)
   orient(digit, 0.147, scale)
@@ -69,7 +88,7 @@ function makeHand(scene: Scene, s: number, leaf: boolean) {
   mat.setVector4('pose', pose)
   mat.setVector4('motion', motion)
   mat.setTexture('heroMap', heroTexture(scene))
-  const base = g.mesh(scene, 'Lederhandschuh', mat)
+  const base = g.mesh(scene, hero === 'towel' ? 'Frotteeband' : 'Lederhandschuh', mat)
   const knuckles = digit.mesh(scene, 'Finger', mat)
   knuckles.parent = base
   knuckles.position.z = 0.147 * scale
@@ -77,15 +96,15 @@ function makeHand(scene: Scene, s: number, leaf: boolean) {
     m.alwaysSelectAsActiveMesh = true
     m.renderingGroupId = 1
   }
-  return { base, knuckles, s, leaf, mat, pose, motion, tiers }
+  return { base, knuckles, s, hero, mat, pose, motion, tiers }
 }
 
 export class FirstPersonHands {
   hands: ReturnType<typeof makeHand>[] = []
   constructor(private g: Game) {
-    for (const leaf of [false, true])
+    for (const hero of heroes)
       for (const s of [-1, 1]) {
-        const h = makeHand(g.scene, s, leaf)
+        const h = makeHand(g.scene, s, hero)
         h.mat.setVector4('stains', g.combat.stains)
         h.base.parent = g.camera
         h.base.setEnabled(false)
@@ -100,8 +119,8 @@ export class FirstPersonHands {
     const lead = g.grip.weight > 0 ? Math.sign(g.grip.target.w) : 1
     const pull = g.leaf ? g.reign.castPose : 0,
       rush = g.leaf ? 0 : g.reign.castPose
-    for (const { base, knuckles, s, leaf, pose, motion, tiers } of this.hands) {
-      const on = visible && leaf === g.leaf
+    for (const { base, knuckles, s, hero, pose, motion, tiers } of this.hands) {
+      const on = visible && hero === g.character
       base.setEnabled(on)
       if (!on) continue
       base.subMeshes[0].indexCount = tiers[g.reign.tier]

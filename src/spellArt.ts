@@ -1,14 +1,15 @@
 import type { Game } from './game'
 import type { Point } from './physics'
 import { front, type Strike } from './combat'
-import type { Field } from './reign'
+import type { Field, Gust } from './reign'
 import { type P, add, mul, sub, unit, cross, clamp, sin, cos, tau, pi } from './geo'
 import { omen, source, nova, sigil } from './eventLight'
 import { light } from './lighting'
 import { Regalia } from './regalia'
 import { arena, pump, braziers } from './layout'
 import { bowlLip } from './cityBong'
-export const amber: P = [1, 0.243, 0.027],
+export const surf: P = [0.078, 0.822, 1],
+  amber: P = [1, 0.243, 0.027],
   jade: P = [0.219, 1, 0.48],
   violet: P = [0.673, 0.272, 1]
 const honey: P = [1, 0.72, 0.161],
@@ -60,7 +61,7 @@ export class SpellArt {
     const delta = sub(start, hand)
     const spread = sin(pi * t)
     const width = 0.116 * spread
-    const hue = this.g.leaf ? jade : amber
+    const hue = this.g.towel ? surf : this.g.leaf ? jade : amber
     const yaw = this.g.yaw
     for (const side of [-1, 1]) {
       let last = hand
@@ -205,8 +206,8 @@ export class SpellArt {
         r.bong && r.joint ? -1 : r.bong ? 2 : r.joint ? 1 : 0,
       )
     omen.set(moon, power, t, omen.w)
-    if (menu) source.set(0, 0, 0, 0)
-    else source.set(p.x, p.y + 1.73, p.z, (g.leaf ? -1 : 1) * (0.18 + 0.29 * power + 0.43 * r.castPose))
+    const intensity = menu ? 0 : 0.18 + 0.29 * power + 0.43 * r.castPose
+    source.set(p.x, p.y + 1.73, p.z, g.towel ? 2 + intensity : g.leaf ? -intensity : intensity)
     nova.w = Math.max(0, nova.w - dt * 4.25)
     this.regalia.draw(power, menu)
     if (menu || g.finished) return
@@ -230,7 +231,7 @@ export class SpellArt {
     // Short, upward streaks at the player's feet. No incoming tracers,
     // target circles, camera kick or screen flash when levelling up.
     const f = 1 - clamp(rising / 1.52)
-    const color = g.leaf ? jade : honey
+    const color = g.towel ? surf : g.leaf ? jade : honey
     for (let i = 0; i < 16; i++) {
       const angle = (tau * i) / 16 + f * 1.72
       const u = clamp(f * 1.6 - (0.61 * (i % 4)) / 3)
@@ -252,7 +253,7 @@ export class SpellArt {
     const age = s.age,
       end = ring ? 0.64 : 0.46
     const side = s.beat === 2 ? -1 : 1,
-      color = s.leaf ? jade : amber
+      color = s.towel ? surf : s.leaf ? jade : amber
     const fade = clamp((end - age) * 8)
     if (t === 0) {
       const wind = age / (ring ? 0.185 : 0.108)
@@ -299,7 +300,7 @@ export class SpellArt {
           wake,
           prev,
           f,
-          s.leaf ? [0.11, 0.59, 0.22] : [0.93, 0.074, 0.009],
+          s.towel ? [0.04, 0.24, 0.68] : s.leaf ? [0.11, 0.59, 0.22] : [0.93, 0.074, 0.009],
           0.64 * fade,
           22,
           age * 0.63,
@@ -326,7 +327,8 @@ export class SpellArt {
         if (s.leaf) {
           const thorn: P = [pt[0] - 0.85 * x, pt[1] - 0.42, pt[2] - 0.85 * z]
           this.stripe(thorn, add(pt, [0.37 * x, 0.41, 0.37 * z]), 0.23, jade, fade, 3)
-        } else this.sprite(pt, 0.36, 0.33 + 0.17 * sin(a * 21 + age * 32), amber, fade * 0.88, 17, age, i)
+        } else if (s.towel) this.sprite(pt, 0.088, 0.18, white, fade * 0.9, 2, age, i)
+        else this.sprite(pt, 0.36, 0.33 + 0.17 * sin(a * 21 + age * 32), amber, fade * 0.88, 17, age, i)
       }
       last = pt
       span = w
@@ -400,9 +402,76 @@ export class SpellArt {
       if (i % 2 === 0) this.sprite(tip, 0.195, 0.184, honey, 0.77 * fade)
     }
   }
+  wind(gust: Gust) {
+    const { x, y, z, age, yaw, reach } = gust
+    for (let j = 0; j < 3; j++) {
+      const t = clamp((age - 0.038 * j) / 0.24),
+        r = 0.56 + (reach - 0.56) * (1 - (1 - t) ** 2)
+      if (!t || t >= 1) continue
+      let prev: P | undefined
+      for (let i = 0; i <= 16; i++) {
+        const a = yaw + (i - 8) * 0.081
+        const tip: P = [
+          x + r * sin(a),
+          y + 0.77 + 0.24 * j - 0.42 * t + 0.069 * sin(i * 0.85 + j),
+          z + r * cos(a),
+        ]
+        if (prev)
+          this.stripe(prev, tip, 0.05 + 0.08 * t, white, 0.84 * sin(pi * t) * sin((pi * (i - 0.5)) / 16))
+        prev = tip
+      }
+    }
+  }
+  private breaker(f: Field) {
+    const { dx, dz } = f.wave!,
+      age = f.age
+    const collapse = clamp((age - f.delay) * 2.65),
+      fade = clamp(age * 5) * (1 - collapse)
+    if (!fade) return
+    const count = light.z > 1 ? 24 : 14
+    let prev: P = [0, 0, 0],
+      span: P = prev,
+      lip: P = prev
+    for (let i = 0; i <= count; i++) {
+      const v = i / count,
+        u = 2 * v - 1,
+        arch = 1 - u * u
+      const length = f.radius * u,
+        along = 1.1 * arch - 0.68 + collapse
+      const x = f.x + dz * length + dx * along,
+        z = f.z - dx * length + dz * along
+      const h = (0.46 + 0.33 * arch + 0.068 * sin(u * 13 + age * 7) + 0.043 * sin(u * 32 - age * 14)) * fade
+      const lean = 0.26 + 0.16 * collapse
+      const p: P = [x, 0.037 + h, z],
+        width: P = [dx * lean, h, dz * lean]
+      const tip: P = [x + dx * lean, 0.037 + 1.77 * h, z + dz * lean]
+      if (i) {
+        this.g.fx.strip(prev, p, span, width, (i - 1) / count, v, surf, fade, 33, age)
+        this.stripe(lip, tip, 0.11, white, 0.84 * fade * arch, 15)
+      }
+      if (i % 2 === 1) {
+        const leap = (age * 2.4 + i * 1.41) % 1
+        this.sprite(tip, 0.33, 0.23, white, 0.56 * fade * arch, 1, leap, i)
+        this.sprite(
+          add(tip, [dx * leap, 0.55 * sin(leap * pi), dz * leap]),
+          0.046,
+          0.072,
+          white,
+          fade * sin(leap * pi),
+          2,
+        )
+        this.sprite([x - dx * 0.33, 0.11, z - dz * 0.33], 0.31, 0.2, surf, 0.65 * fade * arch)
+      }
+      prev = p
+      span = width
+      lip = tip
+    }
+    this.disc(f.x, f.z, f.radius, surf, fade * 0.57, 8, 2.1, 0.052)
+  }
   rift(f?: Field) {
     this.regalia.thorns(f)
     if (!f) return
+    if (f.wave) return this.breaker(f)
     const g = this.g,
       t = f.age / f.delay,
       k = f.age - f.delay,

@@ -110,7 +110,7 @@ export class Wardrobe {
     $('unlocks').textContent =
       diff > 0
         ? 'Vorschau · Noch ' + diff + ' Abzeichen bis zum Freischalten.'
-        : 'Dieses Outfit gilt für Joint und Blatt und bleibt für die nächste Runde gespeichert.'
+        : 'Das Outfit gilt für alle drei Figuren und bleibt für die nächste Runde gespeichert.'
     const wear = $('wear') as HTMLButtonElement
     wear.disabled = diff > 0
     wear.textContent = diff > 0 ? 'Gesperrt' : 'Anziehen'

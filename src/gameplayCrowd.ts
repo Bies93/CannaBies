@@ -782,8 +782,15 @@ export class Crowd {
       const r = dist(field, n)
       const spiral = Math.atan2(field.x - n.x, field.z - n.z) + 0.68
       const speed = field.leaf ? 0 : Math.min(7.5, r * 4.9)
-      fx = sin(spiral) * speed
-      fz = cos(spiral) * speed
+      if (field.wave) {
+        const { dx, dz, speed } = field.wave
+        // Carry the crowd along the moving crest with a little lateral drift.
+        fx = dx * speed + (field.x - n.x) * 3.94 + dz * sin(n.id + field.age * 8)
+        fz = dz * speed + (field.z - n.z) * 3.94 - dx * sin(n.id + field.age * 8)
+      } else {
+        fx = sin(spiral) * speed
+        fz = cos(spiral) * speed
+      }
       response = 1 - Math.exp(-dt * 21)
       n.fear = 1.98
       n.stun = 0

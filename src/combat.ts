@@ -8,6 +8,7 @@ export type Strike = Point & {
   age: number
   yaw: number
   leaf: boolean
+  towel: boolean
   length: number
   arc: number
   targets: number

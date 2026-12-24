@@ -377,7 +377,7 @@ ${actorMotion}
  #endif
  #endif
  #ifdef ACTOR
- if(uv.x>=28.&&omen.w<.5)gl_Position=vec4(0.,0.,-2.,1.);
+ if(uv.x>=28.&&uv.x<32.&&omen.w<.5)gl_Position=vec4(0.,0.,-2.,1.);
  #endif
 }`
 const fs = `
@@ -510,7 +510,7 @@ ${equipmentSurface}
 ${glassSurface}
 ${eventGrade}
  #ifdef ACTOR
- if(U.x>=28.){
+ if(U.x>=28.&&U.x<32.){
    float t=floor(U.x);
    float thread=hash21(floor(vec2(fract(U.x)*560.,U.y*157.)));
    vec3 cloth=col;

@@ -3,6 +3,9 @@
   --magic: #ffb149;
   --engraved: linear-gradient(116deg, #311e29f5, #18141ffa 65%, #26172bed);
 }
+#hud.tideMagic {
+  --magic: #69e8ef;
+}
 #hud.leafMagic {
   --magic: #a4fa8c;
 }

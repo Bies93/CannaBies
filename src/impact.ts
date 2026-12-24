@@ -379,7 +379,7 @@ export class Impacts {
       const impulse = (1 + 6 * power) / Math.max(0.14, d)
       g.ragdolls.knock(n, dx * impulse, 2 + power * 3, dz * impulse)
     }
-    const hue: P = g.leaf ? [0.19, 1, 0.43] : [1, 0.39, 0.066]
+    const hue: P = g.towel ? [0.11, 0.82, 1] : g.leaf ? [0.19, 1, 0.43] : [1, 0.39, 0.066]
     g.reign.art.flare([x, y + 0.12, z], hue, 1.09)
     if (y < 0.94) g.reign.art.shock({ x, z }, radius, hue)
     if (y < 0.17) this.rubble.emit(x, z, radius, hue, 0.73)
@@ -408,7 +408,11 @@ export class Impacts {
         const push = ascended && g.leaf ? -1.27 : (12 * (1 - d / 4.5)) / Math.max(0.1, d)
         g.ragdolls.knock(n, push * x, ascended && !g.leaf ? 6.59 : 3.2 + 1.9 * (1 - d / 4.5), push * z, 0.45)
         if (ascended)
-          g.reign.art.bolt([p.x, 0.28, p.z], [n.x, 0.23, n.z], g.leaf ? [0.24, 1, 0.49] : [1, 0.51, 0.1])
+          g.reign.art.bolt(
+            [p.x, 0.28, p.z],
+            [n.x, 0.23, n.z],
+            g.towel ? [0.11, 0.82, 1] : g.leaf ? [0.24, 1, 0.49] : [1, 0.51, 0.1],
+          )
         n.fear = 2.5
         n.stun = 0.62
       }
@@ -442,7 +446,13 @@ export class Impacts {
         0.78,
       )
     }
-    if (p.y < 0.05) this.rubble.emit(p.x, p.z, reach * 1.74, g.leaf ? [0.21, 0.84, 0.31] : [1, 0.26, 0.026])
+    if (p.y < 0.05)
+      this.rubble.emit(
+        p.x,
+        p.z,
+        reach * 1.74,
+        g.towel ? [0.11, 0.82, 1] : g.leaf ? [0.21, 0.84, 0.31] : [1, 0.26, 0.026],
+      )
     g.cam.shake = 0.34
     g.combat.impact(hits ? 1 : 0.26)
     this.mark(
@@ -453,7 +463,7 @@ export class Impacts {
       0,
       p.y + 0.014,
       undefined,
-      g.leaf ? [0.21, 0.84, 0.31] : [1, 0.26, 0.026],
+      g.towel ? [0.11, 0.82, 1] : g.leaf ? [0.21, 0.84, 0.31] : [1, 0.26, 0.026],
     )
     g.combat.stomp(hits)
     if (hits) {
@@ -502,7 +512,7 @@ export class Impacts {
         p = g.player
       const r = 1.48 + 0.13 * g.reign.tier + (g.reign.fury ? 1.16 : 0)
       const floor = g.town.support(p, 0.383, p.y) + 0.035
-      const hue: P = g.leaf ? [0.23, 0.86, 0.46] : [1, 0.41, 0.054]
+      const hue: P = g.towel ? [0.11, 0.82, 1] : g.leaf ? [0.23, 0.86, 0.46] : [1, 0.41, 0.054]
       g.fx.quad(p.x, floor, p.z, [r, 0, 0], [0, 0, r], hue, 0.69, 13, g.clock)
       for (const side of [-1, 1]) {
         const x = p.x + cos(g.yaw) * side * 0.31,
@@ -530,7 +540,7 @@ export class Impacts {
         m.z,
         [r * 0.87, 0, 0],
         [0, 0, r * 0.87],
-        this.g.leaf ? [0.3, 0.91, 0.29] : [1, 0.36, 0.076],
+        this.g.towel ? [0.11, 0.82, 1] : this.g.leaf ? [0.3, 0.91, 0.29] : [1, 0.36, 0.076],
         1 - clamp(m.age / 0.4),
         24,
         m.age,

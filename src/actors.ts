@@ -67,7 +67,7 @@ export function actor(scene: Scene, g: Geo, shade: Texture, player = false) {
     )
   }
   const rig = player
-    ? new Vector4(...heroRig(g instanceof HeroModel && g.leaf))
+    ? new Vector4(...heroRig(g instanceof HeroModel && g.leaf, g instanceof HeroModel && g.towel))
     : new Vector4(0.585, 0.317, 0.918, 0.154)
   mat.setVector4('rig', rig)
   const pose = new Vector4(0, 0, 0, 0)

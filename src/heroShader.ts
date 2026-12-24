@@ -1,14 +1,18 @@
 import { equipmentFinish, gloveFinish } from './equipment'
 import { armJoints, drawAngle, facePivot } from './heroSkeleton'
-const bind = (part: 'elbow' | 'wrist', leaf: boolean, s: number) =>
+const bind = (part: 'elbow' | 'wrist', leaf: boolean, s: number, towel = false) =>
   'vec3(' +
-  armJoints(leaf, s)
+  armJoints(leaf, s, towel)
     [part].map((n) => n.toFixed(5))
     .join(',') +
   ')'
 function pivot(part: 'elbow' | 'wrist') {
   return (
-    '(leafHero?(side>.0?' +
+    '(towelHero?(side>.0?' +
+    bind(part, false, 1, true) +
+    ':' +
+    bind(part, false, -1, true) +
+    '):leafHero?(side>.0?' +
     bind(part, true, 1) +
     ':' +
     bind(part, true, -1) +
@@ -29,7 +33,7 @@ export const heroMotion = `
  float inhale=clamp(-pose.w/.79,0.,1.),grasp=clamp(pose.w,0.,1.);
  float run=clamp(pose.y,0.,1.)*(1.-inhale),jump=motion.x*(1.-inhale);
  float sprint=motion.y*(1.-inhale),lateral=motion.z*(1.-inhale);
- bool leafHero=rig.z<1.32;
+ bool leafHero=rig.z<1.32,towelHero=rig.w>.45;
  float hip=rig.x,knee=rig.y,ankle=.195,len=hip-ankle;
  float pace=smoothstep(.35,1.,run),air=smoothstep(.193,.976,abs(stride))*pace;
  float brace=max(0.,strokePose.w);
@@ -212,6 +216,15 @@ export const heroMotion = `
        p=mix(p,target,engage);
        n=mix(n,rotated,engage);
      }
+   }else if(towelHero&&id==0.){
+     float loose=1.-smoothstep(.42,1.31,position.y);
+     float bend=sin(t*2.7+position.y*4.6+position.x*1.72);
+     float gust=run*(.16+.066*cycle)+.18*jump+.052*abs(strokePose.x);
+     p.z-=loose*(gust+.042*bend)*(position.z<.0?1.:.42);
+     p.x+=loose*(.052*bend-.091*lateral);
+     p.y+=loose*(run*.077+.036*jump+.021*sin(t*3.1+position.x*6.));
+     if(uv.x>=34.&&uv.x<35.) p.y+=.013*sin(t*2.64+2.*sign(position.x))+.035*brace;
+     if(uv.x>=36.&&uv.x<37.)p.y=1.399+(p.y-1.399)*(1.+.45*brace+.24*run+.66*inhale+.12*sin(2.83*t));
    }else if(id==0. && uv.x>=28. && uv.x<30.){
      // A shared bend field keeps both scarf tails and their individual
      // fringe strands connected while running or swinging an arm.
