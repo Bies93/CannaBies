@@ -138,18 +138,32 @@ function tyres(kit: Kit, Y: number, Z: number, s: number, body: string) {
       mid.plumb('706753', ...p, 0.019, 0.027, 0.02, 6)
       hi.plumb(oxide, ...ring(0.182, 0.111, a + 0.226), 0.017, 0.013, 0.017, 6)
     }
-    const arc: P[] = [],
-      lip: P[] = []
-    for (let j = 0; j <= 18; j++) {
-      const a = (j * pi) / 18
-      arc.push(ring(0.426, 0.061, a))
-      lip.push(ring(0.453, 0.042, a))
-    }
+    // A continuous rolled fender. The dark return, crown and shoulder share
+    // vertices so the highlight sweeps around the wheel in one piece.
+    const flange = [
+      [0.402, 0.032, 0.31],
+      [0.405, 0.07, 0.55],
+      [0.416, 0.082, 0.93],
+      [0.434, 0.076, 1.12],
+      [0.45, 0.042, 0.89],
+      [0.467, 0.004, 0.73],
+    ]
     g.paint(enamel, () => {
-      g.path(body, arc, 0.024, 7)
-      for (let j = 1; j < arc.length - 1; j++) mid.ball(body, ...arc[j], 0.024, 0.024, 0.024, 6, 3)
+      const start = g.pos.length / 3
+      for (let i = 0; i < flange.length; i++) {
+        const [r, z, gain] = flange[i],
+          prev = flange[Math.max(0, i - 1)],
+          next = flange[Math.min(flange.length - 1, i + 1)],
+          tilt = prev[1] - next[1],
+          color = tone(body, gain)
+        for (let j = 0; j <= n; j++) {
+          const a = (pi * j) / n,
+            q = start + i * (n + 1) + j
+          g.v(ring(r, z, a), unit([tilt * cos(a), tilt * sin(a), prev[0] - next[0]]), color)
+          if (i && j) g.idx.push(q - n - 2, q - n - 1, q, q - n - 2, q, q - 1)
+        }
+      }
     })
-    mid.paint(iron, () => mid.path(tone(body, 0.629), lip, 0.008, 4))
     for (let j = 0; j < 25; j++) {
       const a = (j * tau) / 25
       hi.rod('171514', ring(0.338, 0.086, a), ring(0.349, 0.059, a + 0.051), 0.006, 0.009, 4, false)
@@ -243,13 +257,48 @@ function chassis(kit: Kit, c: string, kind: number) {
     g.paint(reflect, () => g.plumb('bcb093', s * 0.69, 0.827, 2.107, 0.112, 0.062, 0.117, 17))
     g.paint(enamel, () => g.plumb('bb6025', s * 0.813, 1.043, 1.994, 0.053, 0.092, 0.057, 12))
     local(kit, s * 1.037, 0, 0, (-s * pi) / 2, () => {
-      for (let k of [-0.678, 0.388, 1.523]) mid.flat(tone(c, 0.479), k, 0.823, -0.003, 0.009, 0.783)
-      for (let k of [0.31, 1.166]) {
-        mid.plaque(tone(c, 0.514), k, 1.009, -0.007, 0.138, 0.079, 0.026, 0.025, 2)
-        mid.paint(chrome, () => mid.plaque(nickel, k, 1.023, -0.026, 0.145, 0.028, 0.041, 0.013, 2))
+      // Mirror the door pressings with the cab, keeping the cantina hatch clear.
+      const rear = kind === 2 ? 0.735 : kind === 1 ? -0.393 : 0.794
+      const front = kind === 1 ? 0.862 : 1.651
+      const seam = tone(c, 0.401)
+      mid.flat(seam, s * rear, 0.803, 0.004, 0.012, 0.753)
+      mid.flat(seam, s * front, 0.984, 0.004, 0.011, 0.398)
+      if (kind === 0) mid.flat(seam, -s * 0.891, 0.807, 0.004, 0.011, 0.743)
+      for (const handle of kind === 0 ? [0.627, rear + 0.148] : [rear + 0.148]) {
+        mid.plaque(tone(c, 0.514), s * handle, 1.009, -0.007, 0.138, 0.079, 0.026, 0.025, 2)
+        mid.paint(chrome, () => mid.plaque(nickel, s * handle, 1.023, -0.026, 0.145, 0.028, 0.041, 0.013, 2))
       }
-      for (let k = 0; k < 6; k++) mid.flat(tone(c, 0.328), s * -1.414, 1.108 - k * 0.04, -0.003, 0.433, 0.014)
-      mid.flat(tone(c, 0.621), 0, 0.403, 0.016, 1.667, 0.019)
+      mid.paint(iron, () => {
+        mid.box(steel, 0, 0.395, 0.022, 1.664, 0.042, 0.047)
+        mid.box(nickel, 0, 0.414, 0.004, 1.666, 0.012, 0.031)
+        for (let k = 0; k < 6; k++) {
+          const y = 1.108 - k * 0.04
+          mid.flat(tone(c, 0.328), s * -1.414, y, -0.003, 0.433, 0.014)
+          mid.flat(tone(c, 1.224), s * -1.414, y + 0.012, -0.004, 0.426, 0.009)
+        }
+      })
+      if (kind === 2) {
+        g.paint(enamel, () => {
+          // A hand-painted sun over the sea, with twin coach lines along the sill.
+          const x = s * 1.317
+          g.flat('7a3822', s * 1.205, 1.152, 0.007, 0.902, 0.052)
+          g.flat('f0d496', s * 1.205, 1.159, 0.004, 0.902, 0.019)
+          g.flat('f0d496', s * 1.205, 1.107, 0.004, 0.902, 0.008)
+          for (const [radius, depth, color] of [
+            [0.119, 0.007, 'f8dda4'],
+            [0.098, 0.004, 'c05229'],
+          ] as const) {
+            const sun: P[] = []
+            for (let j = 0; j <= 12; j++) {
+              const a = (pi * j) / 12
+              sun.push([x + radius * cos(a), 0.948 + radius * sin(a), depth])
+            }
+            g.face(color, sun, [0, 0, -1])
+          }
+          for (let j = 0; j < 4; j++)
+            g.flat(j % 2 ? 'f8dda4' : '344748', x, 0.937 - 0.022 * j, 0.004, 0.409 - j * 0.087, 0.016)
+        })
+      }
       oxidation(hi, 0, 0.462, -0.012, 8, 1.704, 0.061, 443 + kind + s)
       oxidation(hi, 0, 1.148, -0.01, 13, 3.339, 0.124, 457 + s + kind * 55)
     })
@@ -582,15 +631,32 @@ function cantina(kit: Kit, x: number, z: number) {
         })
         if (s > 0) {
           g.box('322b22', 0, 1.751, -0.013, 2.239, 0.981, 0.058)
+          // Warm ceramic splashback, timber jambs and a shaded strip lamp.
+          // The enclosed hatch uses vertex colours without a dynamic light.
+          g.paint(enamel, () => {
+            for (let row = 0; row < 6; row++) {
+              const y = row < 3 ? 1.347 + row * 0.135 : 1.826 + (row - 3) * 0.137
+              for (let col = 0; col < 9; col++) {
+                const tint = row === 1 ? '4d8380' : 'd7a663'
+                const gain = (row % 3 === 2 ? 0.78 : 0.95) + 0.071 * cos(row + col * 4.3)
+                g.flat(tone(tint, gain), (col - 4) * 0.24, y, -0.048, 0.233, 0.128)
+              }
+            }
+          })
+          g.flat('251f1d', 0.661, 1.945, -0.054, 0.761, 0.377)
           g.paint(timber, () => {
+            for (const side of pair) g.box(teak, side * 1.104, 1.743, -0.075, 0.061, 0.952, 0.136)
             g.box(oak, 0, 1.24, -0.119, 2.351, 0.079, 0.289)
             g.box(teak, 0, 1.722, -0.086, 2.176, 0.061, 0.159)
           })
           g.paint(iron, () => {
             g.box('76563f', 0, 2.249, -0.189, 2.382, 0.052, 0.435)
+            g.box(nickel, 0, 1.231, -0.263, 2.344, 0.021, 0.014)
+            g.box(steel, 0, 2.196, -0.202, 1.847, 0.059, 0.094)
             for (let k of pair)
               mid.rod(oxide, [k * 1.04, 1.958, -0.057], [k * 1.04, 2.247, -0.422], 0.018, 0.021, 7)
           })
+          g.lit('ffd78c', 0, 2.186, -0.251, 1.783, 0.022)
           sign(g, 16, 0.661, 1.945, -0.062, 0.738, 0.354)
           bottles(mid, -0.461, 1.754, -0.123, 1.236, 6, 782)
           bottles(mid, 0.549, 1.284, -0.162, 0.689, 4, 581)

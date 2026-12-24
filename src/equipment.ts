@@ -144,10 +144,28 @@ export const equipmentFinish = `
 }
 `
 
+// Only the suede reinforcements take the winter dye. Keep the glove IDs
+// separate from suede boots, sleeves and the player's unlocked outfits.
+export const gloveFinish = `
+if(abs(surface)>8.5 && abs(surface)<14.5){
+  float panelId=floor(U.x+.08);
+  if(panelId==19. && omen.w>.5 && outfit<.5){
+    float grain=dot(lit,vec3(.35,.52,.13));
+    vec3 cordovan=vec3(1.63,.346,.383)*grain+vec3(.047,.004,.006);
+    lit=mix(lit,cordovan,.92)+sky*(.051*fres+.018*lum);
+  }else if(panelId==18. || panelId==9.){
+    // Cold grazing reflections pick out the dark leather and waxed straps.
+    lit+=sky*(.054*fres+.017*lum);
+    if(panelId==18.)lit*=vec3(.79,.86,.97);
+  }
+}
+`
+
 export const equipmentSurface = `
 #ifdef HAND
  lit+=col*(.065+.158*omen.x);
 ${equipmentFinish}
+${gloveFinish}
 #endif
 #ifdef PROP
 {
@@ -157,23 +175,39 @@ ${equipmentFinish}
  if (grain+.5>propCover)discard;
  if(surface>.5&&surface<1.5){
   float fold=abs(fract(U.x*6.+.5)-.5);
-  float border=1.-smoothstep(.006,.026,fold);
-  lit*=1.-.19*border+.025*grain;
-  lit=mix(lit,sky,.081+.18*fres)+glint*.56+.14*col;
-  lit+=sky*pow(max(0.,dot(mirror,normalize(vec3(.43,.64,.68)))),17.)*.35;
+  float aa=clamp(fwidth(U.x)*2.7,.003,.084);
+  float seam=1.-smoothstep(.004,.023+aa,fold);
+  float ridge=1.-smoothstep(.006,.026+aa,abs(fold-.038));
+  float facing=pow(max(0.,dot(mirror,normalize(vec3(.43,.64,.68)))),21.);
+  float piping=1.-smoothstep(.004,.008+aa*.16,abs(abs(U.y-.5)-.395));
+  lit*=1.-.28*seam-.162*piping+.019*grain;
+  lit=mix(lit,sky,.057+.225*fres)+glint*.49+.103*col;
+  lit+=sky*(facing*.33+.072*ridge)+sunTint*.052*smoothstep(.04,.23,mirror.y)*(1.-smoothstep(.26,.33,mirror.y));
  }else if(abs(surface-3.)<.1){
   float reflection=exp(-abs(mirror.y-.46)*18.);
-  lit=lit*.88+sky*(.14*reflection+.33*fres)+vec3(1.,.86,.68)*glint*.81;
+  float base=1.-smoothstep(.008,.045,abs(propLocal.y+.295));
+  vec3 transmission=col*pow(max(0.,dot(-n,sun)),2.)*.63;
+  lit=lit*.88+sky*(.18*reflection+.38*fres+.117*base)+vec3(1.,.86,.68)*glint*.81+transmission;
   lit+=vec3(.69,.94,1.)*pow(max(0.,dot(mirror,normalize(vec3(.58,.42,-.57)))),45.)*.62;
  }else if(abs(surface-4.)<.1){
-  float fibre=hash21(floor(U*vec2(217.,26.)+sin(U.y*8.)*.61));
-  lit*=.76+.47*fibre+.08*grain;
+  // The meshed shell has no authored UVs. Lock fibrous streaks to the
+  // rotating object so the ridges travel with it when kicked or thrown.
+  vec2 husk=vec2(atan(propLocal.x,propLocal.z+.00001)*39.47,propLocal.y*15.);
+  float fibre=valueNoise(husk+sin(husk.y*2.)*1.14);
+  float knot=valueNoise(propLocal.xz*32.+propLocal.y*7.);
+  lit*=.765+.371*fibre+.424*knot;
+  lit+=vec3(.112,.069,.037)*(fibre+.78*fres);
  }else if(abs(surface-5.)<.1){
-  lit+=.14*col+.28*glint+.066*grain;
+  lit+=.14*col+.28*glint+.035*grain;
  }else if(surface>1.5){
-  lit+=.221*glint+.136*fres*sky+grain*.049;
-  lit+=col*step(.74,col.b)*(.127+.224*omen.x);
+  vec2 plastic=propLocal.xz+propLocal.y*vec2(.385,.69);
+  float wear=valueNoise(plastic*78.);
+  float band=step(.74,col.b);
+  lit*=.883+.19*wear;
+  lit+=.221*glint+.136*fres*sky+grain*.027;
+  lit+=col*band*(.122+.224*omen.x+.151*pow(max(0.,dot(n,v)),9.));
  }
+ lit*=mix(vec3(.55,.491,.462),vec3(1.),smoothstep(.0,.181,W.y));
  if(propFocus>0.){
    // A narrow champagne glint runs across the selected object in world space.
    float pulse=.77+.23*sin(propFocus*4.3);

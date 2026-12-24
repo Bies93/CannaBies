@@ -1,5 +1,5 @@
-import { Model, timber, chrome } from './cityModel'
-import { sin, cos, tau, tone, rng, type P } from './geo'
+import { Model, timber, chrome, plant } from './cityModel'
+import { sin, cos, tau, tone, rng, unit, type P } from './geo'
 import type { Obstacle } from './physics'
 
 const bulb = 45,
@@ -14,8 +14,7 @@ const lights = ['ffae36', 'ff421b', 'ffe9a1', '41ceaa', 'ffc75c']
 export type Spark = { at: P; color: P; r: number }
 export function lamp(g: Model, glows: Spark[], at: P, i: number, r = 0.048) {
   const color = lights[i % lights.length]
-  const [x, y, z] = at
-  g.paint(bulb, () => g.ball(color, x, y, z, r, 1.18 * r, r, 5, 3))
+  g.paint(bulb, () => shell(g, color, at, [r, 1.22 * r, r], 6, 3))
   glows.push({
     at: g.point(at),
     r: r * 5,
@@ -42,7 +41,7 @@ function ribbon(g: Model, x: number, y: number, z: number, r: number, c: string)
       [x + s * 0.35 * r, y, z],
     ])
   }
-  g.ball(tone(c, 1.14), x, y, z - 0.11 * r, r * 0.255, r * 0.255, r * 0.241, 8, 4)
+  shell(g, tone(c, 1.14), [x, y, z - 0.11 * r], [r * 0.255, r * 0.255, r * 0.241], 8, 4)
 }
 export function gift(g: Model, x: number, y: number, z: number, r: number, i: number, finish = 1) {
   g.at(x, y, z, i * 1.795, () => {
@@ -57,74 +56,142 @@ export function gift(g: Model, x: number, y: number, z: number, r: number, i: nu
     })
   })
 }
-// Serrated bough fans, overhanging layers and pockets of snow on the tips.
+// A closed shell shares the two poles and each intermediate ring. This leaves
+// room for more detail in silhouette without adding a mesh or a material.
+function shell(g: Model, c: string, center: P, size: P, n: number, rows: number, snow = false) {
+  const first = g.pos.length / 3
+  const [x, y, z] = center,
+    [rx, ry, rz] = size
+  for (let j = 0; j <= rows; j++) {
+    const t = (j * Math.PI) / rows
+    const radius = sin(t),
+      h = cos(t)
+    for (let i = 0; i < (!j || j === rows ? 1 : n); i++) {
+      const a = (i * tau) / n
+      const u = radius * cos(a),
+        v = radius * sin(a)
+      // Broad distortions, not individual vertex jitter, keep the lumps smooth.
+      const ridge = snow ? sin(7 * u + 4 * v - 5 * h) * cos(8 * v + 3 * h + 5 * y) : 0
+      const scale = 1 + ridge * 0.028
+      const shade = snow ? tone(c, 0.885 + 0.099 * h + 0.049 * ridge) : c
+      g.v(
+        [x + rx * u * scale, y + ry * h * scale, z + rz * v * scale],
+        unit([(u + ridge * 0.082) / rx, h / ry, (v + ridge * 0.058) / rz]),
+        shade,
+      )
+    }
+  }
+  const last = first + 1 + (rows - 1) * n
+  for (let i = 0; i < n; i++) {
+    const next = (i + 1) % n
+    g.idx.push(first, first + 1 + next, first + 1 + i, last, last - n + i, last - n + next)
+    for (let j = 0; j < rows - 2; j++) {
+      const start = first + 1 + j * n
+      const a = start + i,
+        b = start + next
+      g.idx.push(a, b, a + n, b, b + n, a + n)
+    }
+  }
+}
+
+// Narrow forked sprays grow from a sagging centreline, with a different
+// silhouette on every tier. The shaded undersides and snow sit on the same
+// branch instead of cutting through each other as two overlapping fans.
 export function fir(o: Obstacle, sparks: Spark[]) {
   const g = new Model(),
     rand = rng(Math.round((o.x + 36) * 3135)),
     h = o.h * 0.936
   const polar = (a: number, r: number, y: number): P => [cos(a) * r, y, sin(a) * r]
-  const rad = (t: number) => h * (0.029 + 0.201 * (1 - t))
+  const rad = (t: number) => h * (0.019 + 0.206 * (1 - t))
+  const levels = 13
   g.at(o.x, 0, o.z, 0, () => {
     g.paint(timber, () => g.cyl('603e2a', 0, h * 0.45, 0, 0.205, h * 0.9, 0.062, 10))
-    g.paint(powder, () => g.ball(cream, 0, 0.033, 0, 0.813, 0.235, 0.813, 14, 5))
-    for (let j = 0; j < 13; j++) {
-      const t = j / 13,
-        y = h * (0.161 + t * 0.823),
-        r = rad(t),
-        count = 18 - Math.floor(t * 9)
-      g.paint(6, () =>
-        g.cyl(tone('174833', 0.8 + rand() * 0.32), 0, y + 0.045 * h, 0, r * 0.791, h * 0.183, r * 0.16, count),
-      )
+    g.paint(powder, () => shell(g, 'f6fcff', [0, 0.023, 0], [0.894, 0.204, 0.854], 16, 6, true))
+    for (let j = 0; j < levels; j++) {
+      const t = j / levels,
+        y = h * (0.166 + t * 0.822),
+        r = rad(t)
+      const count = 17 - Math.floor(10 * t)
+      const angle = j * 2.39 + rand() * 0.36
       for (let k = 0; k < count; k++) {
-        const a = (tau * (k + 0.28 * rand())) / count + j * 2.39
-        const length = r * (0.88 + 0.18 * rand()),
-          w = (tau / count) * 0.86
-        const drop = h * (0.024 + 0.043 * rand())
-        const core = polar(a, 0.18 * length, y + h * 0.077)
-        const end = polar(a, length, y - drop)
-        const ridge = polar(a, length * 0.68, y + 0.006 * h)
-        const color = tone(j % 2 ? '145139' : '254f39', 0.74 + 0.49 * rand())
-        for (const s of [-1, 1]) {
-          const edge = polar(a + s * w, length * 0.665, y - 0.31 * drop)
-          const normal: P = [cos(a + s * 0.54) * 0.59, 0.817, sin(a + s * 0.54) * 0.59]
-          g.face(color, [core, edge, ridge], normal)
-          g.face(tone(color, 1.19), [edge, end, ridge], normal)
-          const snowy = rand() > 0.42
-          for (let l = 0; l < 5; l++) {
-            const p = l / 5
-            const tip = polar(
-              a + s * w * (0.83 - 0.48 * p),
-              length * (0.598 + 0.437 * p + 0.064 * rand()),
-              y - drop * (0.25 + 0.94 * p),
-            )
-            const base = polar(a, length * (0.298 + p * 0.48), y + 0.066 * h * (1 - p) - drop * 0.56 * p)
-            const root = polar(a, length * (0.576 + p * 0.52), y + 0.04 * h * (1 - p) - drop * p)
-            g.face(tone(color, 0.84 + 0.55 * rand()), [base, tip, root], normal)
-            if (snowy && l < 4 && rand() > 0.19) {
-              const white = polar(a + s * w * 0.375, length * (0.721 + p * 0.287), y + 0.012 * h - drop * p)
-              g.paint(powder, () => g.face('e2e8ef', [base, white, root], normal))
+        const a = (tau * (k + 0.28 * rand())) / count + angle
+        const reach = r * (0.86 + 0.216 * rand())
+        const width = ((r * tau) / count) * (0.62 + 0.21 * rand())
+        const dip = h * (0.02 + 0.031 * rand()) * (1 - 0.46 * t)
+        const drift = (rand() - 0.5) * 0.51 * width
+        const rise = h * (0.071 - 0.031 * t)
+        const place = (u: number, side: number, lift = 0): P => {
+          const arc = width * side + u * u * drift
+          const d = reach * (0.15 + 0.85 * u)
+          const b = y + rise * (1 - u) ** 2 - dip * u ** 2 - 0.17 * width * Math.abs(side) + lift
+          return [cos(a) * d - sin(a) * arc, b, sin(a) * d + cos(a) * arc]
+        }
+        // Fold a spray over its stem. UVs follow the curved surface and
+        // narrow at the tip. Crossed offshoots break up the side silhouette.
+        const variation = Math.min(3, Math.floor(rand() * 4.77))
+        const exposure = 0.83 + rand() * 0.28
+        const base = g.pos.length / 3
+        g.paint(48, () => {
+          for (let l = 0; l <= 4; l++) {
+            const row = base + l * 3
+            const u = l / 4
+            const width = 0.49 + 0.81 * sin(u * Math.PI) ** 0.72
+            for (const s of [-1, 0, 1]) {
+              const normal = polar(a + s * 0.88, 0.63 + 0.19 * u, 0.76 - 0.51 * Math.abs(s))
+              const tint = tone('f4fff5', exposure * (0.43 + 0.64 * u - 0.06 * Math.abs(s)))
+              g.v(place(u * 1.103, s * width), unit(normal), tint, u, (variation + 0.5 + 0.486 * s) * 0.25)
+            }
+            if (l) for (const e of [row, row + 1]) g.idx.push(e - 3, e - 2, e, e, e - 2, e + 1)
+          }
+          // View from below: stagger tips in height and length.
+          for (const s of [-1, 1]) {
+            const at = g.pos.length / 3
+            const side = s * (0.22 + rand() * 0.25)
+            const spread = s * (0.37 + rand() * 0.46)
+            const fall = dip * (0.69 + 1.01 * rand())
+            for (let l = 0; l <= 2; l++) {
+              const u = l * 0.5
+              for (const d of [-1, 1]) {
+                const p = place(0.139 + u * 0.857, side * u + spread * d * 0.44, -fall * (u + 0.55 * u * d))
+                const color = tone('dce9d5', 0.44 + 0.56 * u + 0.11 * d)
+                g.v(
+                  p,
+                  unit(polar(a + s * 0.5, 0.92, 0.19)),
+                  color,
+                  u,
+                  (((variation + 1) % 4) + 0.5 + 0.49 * d) * 0.25,
+                )
+              }
+              const e = at + 2 * l
+              if (l) g.idx.push(e - 2, e - 1, e, e, e - 1, e + 1)
             }
           }
-        }
-        if (k % 3 === 0 && j < 12) {
-          const [x, b, z] = polar(a, length * 0.997, y - drop - 0.031)
-          const r = 0.052 + 0.046 * rand()
-          g.paint(lacquer, () => g.ball(ornament[(k + j) % 6], x, b, z, r, r, r, 8, 5))
-          g.paint(chrome, () => g.cyl(gold, x, b + r, z, r * 0.26, 0.043, r * 0.26, 5))
+        })
+        if ((k + 2 * j) % 4 === 0 && j < 12) {
+          const [x, b, z] = place(0.994, 0)
+          const radius = 0.058 + 0.035 * rand()
+          const col = ornament[(Math.floor(k / 4) + j) % ornament.length]
+          g.paint(lacquer, () =>
+            shell(g, col, [x, b - radius - 0.057, z], [radius, radius * 1.07, radius], 10, 5),
+          )
+          g.paint(chrome, () => {
+            g.rod(gold, [x, b - 0.062, z], [x, b - 0.027, z], radius * 0.29, radius * 0.224, 5, false)
+            g.rod(gold, [x, b - 0.032, z], place(0.94, 0), 0.007, 0.006, 3, false)
+          })
         }
       }
     }
-    const count = 140
+    const count = 128
     let prev: P | undefined
     for (let j = 0; j <= count; j++) {
       const u = j / count,
         a = u * tau * 6.37
-      const p = polar(a, rad(u) * 1.007, h * (0.139 + u * 0.823 + 0.014 * sin(a * 3.1)))
-      if (prev) g.rod('755d2e', prev, p, 0.012, 0.012, 4, false)
-      lamp(g, sparks, p, j % 3 ? 0 : j, 0.034 + 0.011 * (1 - u))
+      const p = polar(a, rad(u) * 1.02, h * (0.138 + u * 0.823 + 0.014 * sin(a * 3.1)))
+      if (prev) g.rod('3c422d', prev, p, 0.009, 0.009, 3, false)
+      lamp(g, sparks, p, j % 3 ? 0 : j, 0.028 + 0.01 * (1 - u))
       prev = p
     }
-    const top = h * 1.025,
+    const top = h * 1.029,
       r = h * 0.068
     for (let i = 0; i < 10; i++) {
       const a = (tau * i) / 10,
@@ -142,57 +209,189 @@ export function fir(o: Obstacle, sparks: Spark[]) {
   return g
 }
 
+// A soft knitted strip following the curvature of the torso. Stop at each
+// stripe so that colour changes stay crisp even at arm's length.
+function scarf(g: Model) {
+  shell(g, 'a21a27', [0, 0.923, 0], [0.395, 0.078, 0.38], 26, 6)
+  shell(g, 'cf2334', [0, 0.959, 0], [0.377, 0.054, 0.364], 26, 4)
+  shell(g, scarlet, [0.13, 0.934, -0.341], [0.104, 0.081, 0.077], 12, 5)
+  const point = (t: number, s: number, front: number): P => [
+    0.13 + 0.055 * sin(t * 2.7) + 0.079 * s,
+    0.925 - 0.438 * t + 0.013 * s,
+    -0.367 - 0.104 * sin(2.17 * t) - front * 0.022 + 0.024 * s + 0.005 * cos(5 * s + t * 4),
+  ]
+  const stops = [0, 0.18, 0.36, 0.52, 0.62, 0.65, 0.735, 0.81, 0.9, 0.935, 1]
+  for (let i = 1; i < stops.length; i++) {
+    const c = i === 5 || i === 9 ? gold : i === 7 ? cream : scarlet
+    const base = g.pos.length / 3
+    for (const t of [stops[i - 1], stops[i]]) {
+      for (let j = 0; j < 10; j++) {
+        const a = (tau * j) / 10
+        g.v(
+          point(t, cos(a), sin(a)),
+          unit([0.44 * cos(a) + 0.21 * sin(a), 0.18 * cos(t * 2.17), -sin(a)]),
+          tone(c, 0.91 + 0.11 * sin(a) + 0.053 * cos(4 * a + t)),
+          j / 10,
+          t,
+        )
+      }
+    }
+    for (let j = 0; j < 10; j++) {
+      const a = base + j,
+        b = base + ((j + 1) % 10)
+      g.idx.push(a, b, a + 10, a + 10, b, b + 10)
+    }
+  }
+  for (let i = -4; i <= 4; i++) {
+    const p = point(0.976, i * 0.2, 0)
+    g.rod(
+      i % 2 ? scarlet : 'a81a2b',
+      p,
+      [p[0] - 0.009, p[1] - 0.062 + 0.008 * cos(i * 4), p[2] - 0.008],
+      0.009,
+      0.006,
+      5,
+      false,
+    )
+  }
+}
+
 export function snowman(o: Obstacle) {
   const g = new Model()
   g.at(o.x, 0, o.z, o.x > 0 ? 0.36 : -0.39, () => {
     g.paint(powder, () => {
-      g.ball('faf7eb', 0, 0.19, 0, 0.56, 0.27, 1.31, 18, 8)
-      g.ball('faf7eb', 0, 0.553, 0, 0.477, 0.494, 0.475, 19, 10)
-      g.ball('ffffff', 0, 1.107, 0, 0.35, 0.309, 0.348, 19, 11)
+      shell(g, 'f2faff', [0, 0.19, 0], [0.56, 0.27, 1.31], 18, 7, true)
+      shell(g, 'ffffff', [0, 0.553, 0], [0.477, 0.494, 0.475], 23, 13, true)
+      shell(g, 'ffffff', [0, 1.107, 0], [0.35, 0.309, 0.348], 24, 13, true)
+      shell(g, 'f7feff', [0.031, 1.732, 0], [0.322, 0.064, 0.321], 21, 5, true)
+      shell(g, 'eff6ff', [-0.191, 1.395, -0.267], [0.14, 0.038, 0.086], 12, 4, true)
     })
-    g.paint(1, () => {
-      g.cyl('201b29', 0, 1.374, 0, 0.427, 0.054, 0.427, 23)
-      g.cyl('252131', 0, 1.552, 0, 0.261, 0.356, 0.309, 23)
-      g.cyl('bd2533', 0, 1.452, 0, 0.281, 0.089, 0.286, 23)
-      g.cyl(cream, 0, 1.744, 0, 0.31, 0.037, 0.302, 20)
-      g.ball(scarlet, 0, 0.927, 0, 0.377, 0.11, 0.367, 21, 6)
-      for (let i = 0; i < 6; i++)
-        g.box(
-          i === 2 || i === 4 ? cream : scarlet,
-          0.138,
-          0.93 - 0.071 * i,
-          -0.37 - 0.091 * sin(i * 0.344),
-          0.166,
-          0.077,
-          0.055,
-        )
-      for (const s of [-1, 1]) {
-        g.ball('2c242a', s * 0.122, 1.166, -0.324, 0.036, 0.042, 0.034, 8, 5)
-        g.rod('613829', [s * 0.269, 0.777, 0], [s * 0.717, 1.067, 0], 0.035, 0.021, 7)
-        g.rod('613829', [s * 0.543, 0.964, 0], [s * 0.567, 1.138, 0], 0.021, 0.014, 5)
+    g.paint(10, () => {
+      scarf(g)
+      g.cyl('251e2f', 0, 1.374, 0, 0.427, 0.042, 0.431, 30)
+      g.rod('342c3c', [0, 1.391, 0], [0.032, 1.735, 0], 0.26, 0.31, 28, false)
+      g.rod('bd2533', [0, 1.4, 0], [0.01, 1.497, 0], 0.269, 0.286, 28, false)
+      g.rod(gold, [0.009, 1.483, 0], [0.01, 1.492, 0], 0.286, 0.287, 28, false)
+    })
+    // Holly pinned into the hatband.
+    g.paint(plant, () => {
+      for (const a of [-0.61, 0.62, 1.82]) {
+        const leaf = (length: number, w: number): P => [
+          0.145 + sin(a) * length + cos(a) * w,
+          1.461 + cos(a) * length - sin(a) * w,
+          -0.251 + 0.35 * length - 1.6 * Math.abs(w),
+        ]
+        for (const s of [-1, 1]) {
+          const c = s < 0 ? '215539' : '498647'
+          const root = leaf(0, 0),
+            tip = leaf(0.157, 0),
+            mid = leaf(0.083, 0.022 * s)
+          g.face(c, [root, leaf(0.045, 0.037 * s), mid, tip], [s * 0.46, 0.3, -0.83])
+          g.face(c, [mid, leaf(0.098, 0.036 * s), tip], [s * 0.55, 0.36, -0.75])
+        }
       }
-      g.rod('e77529', [0, 1.094, -0.334], [0.043, 1.102, -0.581], 0.058, 0.009, 9)
-      for (let j = -2; j <= 2; j++)
-        g.ball('2b2223', 0.063 * j, 1.012 + j * j * 0.012, -0.338, 0.016, 0.018, 0.018, 6, 4)
-      for (let j = -1; j < 2; j++)
-        g.ball('3d2526', 0, 0.565 + j * 0.183, -0.47 + j * j * 0.029, 0.033, 0.036, 0.035, 6, 4)
+    })
+    g.paint(lacquer, () => {
+      for (let j = 0; j < 3; j++) {
+        const a = (j * tau) / 3
+        shell(
+          g,
+          'bd1721',
+          [0.151 + 0.028 * sin(a), 1.457 + 0.028 * cos(a), -0.265],
+          [0.027, 0.028, 0.026],
+          7,
+          4,
+        )
+      }
+      for (const s of [-1, 1]) {
+        const x = s * 0.122,
+          y = 1.172 + s * 0.005
+        shell(g, '282029', [x, y, -0.319], [0.042, 0.045, 0.037], 9, 5)
+        shell(g, 'ffefd2', [x - 0.009, y + 0.011, -0.351], [0.009, 0.01, 0.006], 5, 3)
+      }
+      for (let j = -3; j <= 3; j++) {
+        const x = 0.048 * j,
+          y = 1.024 + 0.0057 * j * j
+        const z = -0.348 * Math.sqrt(1 - (x / 0.35) ** 2 - ((y - 1.107) / 0.309) ** 2)
+        shell(g, '342628', [x, y, z], [0.017, 0.018 + 0.003 * sin(j), 0.02], 6, 4)
+      }
+      for (let j = -1; j < 2; j++) {
+        const y = 0.637 + 0.162 * j
+        shell(
+          g,
+          '3d2526',
+          [0, y, -0.475 * Math.sqrt(1 - ((y - 0.553) / 0.494) ** 2)],
+          [0.036, 0.039, 0.037],
+          7,
+          4,
+        )
+      }
+    })
+    // Taper and bend through a few ridges in the carrot.
+    let prev: P = [0, 1.108, -0.321]
+    for (let i = 1; i <= 6; i++) {
+      const t = i / 6
+      const p: P = [0.041 * t * t, 1.108 + 0.028 * t - 0.021 * t * t, -0.321 - 0.267 * t]
+      g.rod(i % 2 ? 'f78b2c' : 'df6720', prev, p, 0.061 - 0.009 * (i - 1), 0.059 - 0.009 * i, 10, false)
+      prev = p
+    }
+    g.paint(timber, () => {
+      for (const s of [-1, 1]) {
+        const elbow: P = [s * 0.487, 0.89 + s * 0.041, 0.047]
+        const fork: P = [s * 0.638, 1.022 + s * 0.072, -0.02]
+        g.rod('65412a', [s * 0.265, 0.749, 0], elbow, 0.039, 0.029, 7, false)
+        g.rod('583324', elbow, fork, 0.034, 0.024, 7, false)
+        g.rod('74422a', fork, [s * 0.796, 1.086 + s * 0.118, -0.11], 0.026, 0.011, 6)
+        g.rod('65412a', fork, [s * 0.652, 1.181 + s * 0.066, 0.01], 0.021, 0.009, 6)
+        g.rod(
+          '573224',
+          [s * 0.7, 1.048 + s * 0.093, -0.055],
+          [s * 0.792, 1.001 + s * 0.112, -0.092],
+          0.014,
+          0.008,
+          5,
+        )
+      }
     })
     for (const s of [-1, 1]) gift(g, 0.04, 0.22, s * 0.791, 0.49, s + 2)
   })
   return g
 }
 
+// Pinwheel of paired spruce tips. The same sprig lies around a vertical
+// wreath or wraps around the plinth using the model's local orientation.
+function sprig(g: Model, center: P, a: number, r: number, i: number) {
+  const [x, y, z] = center
+  const p = (u: number, v: number, depth: number): P => [
+    x + r * (u * cos(a) + v * sin(a)),
+    y + r * (v * cos(a) - u * sin(a)),
+    z - r * depth,
+  ]
+  g.paint(plant, () => {
+    shell(g, i % 2 ? pine : '123827', center, [r, r, r * 0.93], 6, 4)
+    for (const s of [-1, 1]) {
+      const normal: P = [sin(a) * 0.56 * s, cos(a) * 0.56 * s, -0.83]
+      const c = i % 2 ? '27613b' : '23543a'
+      const length = 1.29 + 0.17 * cos(i * 3 + s)
+      const root = p(-0.48, 0, 0.67),
+        middle = p(0.39, 0.55 * s, 0.9)
+      g.face(c, [root, p(-0.04, 0.73 * s, 0.47), p(0.79, length * s, 0.47), middle], normal)
+      g.face(tone(c, 1.27), [root, middle, p(1.47, 0.85 * s, 0.62), p(0.78, 0.13 * s, 0.83)], normal)
+      g.face(c, [root, p(0.77, 0.12 * s, 0.81), p(1.56, 0.34 * s, 0.74)], normal)
+    }
+  })
+}
+
 export function wreath(g: Model, x: number, y: number, z: number, angle: number, r = 0.327) {
   g.at(x, y, z, angle, () => {
     for (let i = 0; i < 22; i++) {
       const a = (tau * i) / 22
-      g.paint(6, () =>
-        g.ball(i % 2 ? '245f39' : '133f2d', r * sin(a), r * cos(a), 0, r * 0.305, r * 0.293, r * 0.27, 6, 4),
-      )
+      sprig(g, [r * sin(a), r * cos(a), 0], a, 0.3 * r, i)
       if (i % 2 === 0)
-        g.paint(lacquer, () =>
-          g.ball(i % 4 ? scarlet : gold, r * sin(a), r * cos(a), -r * 0.236, 0.057, 0.058, 0.06, 6, 4),
-        )
+        g.paint(lacquer, () => {
+          const size = r * (i % 4 ? 0.175 : 0.141)
+          shell(g, i % 4 ? scarlet : gold, [r * sin(a), r * cos(a), -r * 0.289], [size, size, size], 7, 4)
+        })
     }
     ribbon(g, 0, -r * 0.78, -r * 0.339, r * 0.684, scarlet)
   })
@@ -214,7 +413,8 @@ export function garland(g: Model, sparks: Spark[], a: P, b: P, depth: number, ar
     const [x, y, z] = p
     const d = j % 4 === 0 ? 0.178 : 0.078
     g.rod('293428', p, [x, y - d, z], 0.012, 0.013, 4, false)
-    lamp(g, sparks, [x, y - d - 0.039, z], j, 0.056)
+    g.rod('725438', [x, y - d + 0.026, z], [x, y - d - 0.008, z], 0.021, 0.031, 4, false)
+    lamp(g, sparks, [x, y - d - 0.048, z], j, 0.056)
     last = p
   }
 }
@@ -224,7 +424,7 @@ export function wreathBase(g: Model, sparks: Spark[]) {
       x = sin(a),
       z = cos(a),
       y = 0.389 + 0.095 * cos(6 * a)
-    g.paint(6, () => g.ball(i % 2 ? pine : '22683e', x * 1.809, y, 3 + z * 1.809, 0.128, 0.139, 0.129, 7, 5))
+    g.at(x * 1.809, y, 3 + z * 1.809, a + Math.PI, () => sprig(g, [0, 0, 0], 0.17 * sin(6 * a), 0.132, i))
     if (i % 2 === 0) lamp(g, sparks, [x * 1.925, y, 3 + z * 1.925], i % 4 ? 0 : i, 0.043)
     if (i % 12 === 6) g.at(x * 1.943, y, 3 + z * 1.943, a + Math.PI, () => ribbon(g, 0, 0, 0, 0.214, scarlet))
   }

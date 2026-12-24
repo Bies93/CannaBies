@@ -15,10 +15,18 @@ import { reflectActors } from './glassCapture'
 const shadowWrite = `
  precision highp float;
  varying vec3 W;
+ #ifdef EVERGREEN
+ varying vec2 U;
+ varying float surface;
+ uniform sampler2D tex;
+ #endif
  void main(){
+  #ifdef EVERGREEN
+  if(surface>47.5 && texture2D(tex,U).a<.405)discard;
+  #endif
   float height=clamp(W.y/24.,0.,.999);
   vec2 enc=fract(vec2(1.,255.)*height);
-  gl_FragColor=vec4(enc.x-enc.y/255.,enc.y,0.,1.);
+  gl_FragColor=vec4(enc.x-enc.y/255.,enc.y,smoothstep(.003,.026,W.y),1.);
  }
 `
 export class Cinema {
@@ -36,7 +44,7 @@ export class Cinema {
       new RenderTargetTexture(name, 64, scene, {
         generateMipMaps: false,
         doNotChangeAspectRatio: true,
-        samplingMode: Texture.NEAREST_SAMPLINGMODE,
+        samplingMode: Texture.BILINEAR_SAMPLINGMODE,
         generateDepthBuffer: true,
         generateStencilBuffer: false,
       })
@@ -95,9 +103,12 @@ export class Cinema {
       if (!['ACTOR', 'TOWN', 'PROP', 'BOWL', 'RUBBLE'].includes(mode)) continue
       const person = people.find((a) => a.mesh === mesh)
       if (!person && mode === 'ACTOR') continue
-      let caster = staticSets.get(mode)
+      const tree = mat === game.world.christmas.firMaterial
+      const shadowKey = tree ? 'EVERGREEN' : mode
+      let caster = staticSets.get(shadowKey)
       if (!caster) {
         const defines = ['#define OCCLUSION']
+        if (tree) defines.push('#define EVERGREEN')
         if (mode === 'ACTOR' && mesh.name === 'Held') defines.push('#define HERO')
         if (mode === 'ACTOR' || mode === 'TOWN' || mode === 'RUBBLE') defines.push('#define ' + mode)
         caster = new ShaderMaterial(
@@ -122,9 +133,11 @@ export class Cinema {
               'gripTarget',
               'strokePose',
             ],
+            samplers: tree ? ['tex'] : [],
             defines,
           },
         )
+        if (tree) caster.setTexture('tex', game.world.christmas.firSheet)
         caster.backFaceCulling = false
         caster.setVector4('lighting', light)
         caster.setVector4('omen', omen)
@@ -147,7 +160,7 @@ export class Cinema {
             caster.setVector4('wear', visitor.life.wear)
           }
         } else if (mode === 'RUBBLE') caster.setVector4('pose', mesh.metadata.rupture)
-        else staticSets.set(mode, caster)
+        else staticSets.set(shadowKey, caster)
         this.casters.push(caster)
       }
       const fixed = mode === 'TOWN'

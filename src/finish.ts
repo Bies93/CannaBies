@@ -39,8 +39,8 @@ float ambientContact(vec2 uv){
  vec2 ray=vec2(cos(start),sin(start));
  mat2 spin=mat2(-.73737,.67549,-.67549,-.73737);
  float occ=.0;
- for(int k=0;k<18;k++){
-   float t=(float(k)+.771)/18.;
+ for(int k=0;k<16;k++){
+   float t=(float(k)+.771)/16.;
    float r=radius*mix(.094,.98,t*t);
    vec2 tap=uv+ray*r/(lens.xy*p.z);
    vec3 delta=viewPosition(tap)-p;
@@ -50,7 +50,7 @@ float ambientContact(vec2 uv){
    occ+=fade*fade*hemi;
    ray=spin*ray;
  }
- return 1.-min(.583,occ*.157)*(1.-smoothstep(24.,39.,p.z));
+ return 1.-min(.583,occ*.18)*(1.-smoothstep(24.,39.,p.z));
 }
 
 void main(){
@@ -58,7 +58,7 @@ void main(){
  c+=texture2D(textureSampler,vUV+vec2(pixel.x,-pixel.y)).rgb+texture2D(textureSampler,vUV-vec2(pixel.x,-pixel.y)).rgb;
  c*=.25;
  float y=max(max(c.r,c.b),c.g)*.62+dot(c,vec3(.2126,.7152,.0722))*.38;
- gl_FragColor=vec4(c*smoothstep(.725,1.,y),ambientContact(vUV));
+ gl_FragColor=vec4(c*smoothstep(.798,1.,y),ambientContact(vUV));
 }`
 Effect.ShadersStore.beachBlurPixelShader =
   head +

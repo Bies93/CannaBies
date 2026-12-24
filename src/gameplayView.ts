@@ -86,6 +86,7 @@ function locked() {
 export class Tags {
   stars: Mesh[] = []
   panic: Mesh[] = []
+  private highlighted?: Guest
   focused: Mesh
   bounty: Mesh
   constructor(private g: Game) {
@@ -140,7 +141,13 @@ export class Tags {
         }
     for (; j < this.stars.length; j++) this.stars[j].setEnabled(false)
     for (; k < this.panic.length; k++) this.panic[k].setEnabled(false)
-    this.focused.setEnabled(!!focused && !inMenu && !g.smoke)
+    const next = inMenu || g.smoke ? undefined : focused
+    if (next !== this.highlighted) {
+      this.highlighted?.mat.setFloat('inReach', 0)
+      next?.mat.setFloat('inReach', 1)
+      this.highlighted = next
+    }
+    this.focused.setEnabled(!!next)
 
     if (focused) {
       if (g.ragdolls.airborne(focused)) {

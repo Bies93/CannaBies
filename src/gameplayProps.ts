@@ -3,6 +3,7 @@ import { Quaternion, Vector4 } from '@babylonjs/core/Maths/math.vector'
 import type { Game } from './game'
 import type { Guest } from './gameplayCrowd'
 import { dist } from './physics'
+import { chip } from './fx'
 import { propSets, type PropKind } from './propModels'
 import { fly, preview, shot, launchSpin, extent } from './propFlight'
 
@@ -282,7 +283,7 @@ export class LooseObjects {
       const x = cos(a),
         z = sin(a)
       g.fx.spawn(
-        i % 5 === 0 ? 2 : glass ? 26 : 27,
+        i % 5 === 0 ? 2 : glass ? chip.glass : chip.paper,
         b.x + x * 0.087,
         b.y + 0.15 * u,
         b.z + z * 0.087,
@@ -375,6 +376,8 @@ export class LooseObjects {
     if (b.y <= floor + 0.004 && b.vy <= 0) {
       b.y = floor
       impact = -b.vy
+      if (impact > 3.9 && b.kicked > 0 && floor - half < 0.04)
+        g.throws.impacts.scatter(b.x, b.z, 0.34 + 0.34 * clamp(impact / 12), b.vx, b.vz)
       b.vy = impact > 0.96 ? impact * b.spec.bounce : 0
       const friction = Math.exp(-dt * (b.round ? 1.62 : 5.7))
       b.vx *= friction
@@ -552,7 +555,13 @@ export class LooseObjects {
         if (b.idle < 0.74 || b.kicked > 0) g.town.resolve(b, b.r, b.y - extent(b) + 0.01, b, 0.23)
         this.rotate(b, dt)
       }
-      g.fx.shadow(b.x, b.z, b.r * 2.52, Math.max(0, b.y - extent(b)))
+      const lift = Math.max(0, b.y - extent(b))
+      g.fx.shadow(b.x, b.z, b.r * 2.67, lift)
+      // A small dense core under the actual point of support, also on low.
+      if (lift < 0.18 && (b.x - g.player.x) ** 2 + (b.z - g.player.z) ** 2 < 128) {
+        const w = b.r * (b.round ? 0.68 : 0.92)
+        g.fx.quad(b.x, 0.018, b.z, [w, 0, 0], [0, 0, w], [0.052, 0.038, 0.06], 0.485 * (1 - lift / 0.18))
+      }
     }
   }
 }

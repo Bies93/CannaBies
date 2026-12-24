@@ -22,6 +22,9 @@ const corners = [
   [1, 1],
   [-1, 1],
 ]
+// Shared by particles and ground decals. 26, 27 and 28 are reserved
+// by ribbons in fxMaterial for briars, shoe prints and wall runoff.
+export const chip = { glass: 29, paper: 30, grit: 31, scuff: 32 } as const
 const pool = 4352
 const dark: P = [0.066, 0.045, 0.049],
   mint: P = [0.56, 1, 0.2],
@@ -37,9 +40,19 @@ void main(){
  vec2 p=abs(U);
  float a=1.-smoothstep(.01,1.,d);
  vec3 c=C.rgb;
- if(fx.x>25.5 && fx.x<27.5){
+ if(fx.x>${chip.scuff}.0-.5){
+   // A shallow pressure trough. Break up both the centre and the lip.
+   float soil=vapor(7.*U+fx.z);
+   float rim=d+.39*(soil-.5);
+   a=(1.-smoothstep(.48,.91,rim))*(.36+.56*soil);
+   c+=vec3(.497,.492,.451)*smoothstep(.33,.628,rim)*(.71-.32*U.y);
+ }else if(fx.x>${chip.grit}.0-.5){
+   float chipEdge=max(.79*p.x+.47*p.y,p.y-.17*U.x);
+   a=1.-smoothstep(.49,.81,chipEdge);
+   c*=.81+.24*U.y+.21*step(.14,U.x+.31*U.y);
+ }else if(fx.x>${chip.glass}.0-.5){
    float flicker=sin(fx.z+fx.y*22.);
-   if(fx.x<26.5){
+   if(fx.x<${chip.paper}.0-.5){
      float edge=max(p.x-.84,p.y*.98+.32*U.x-.32);
      a=(1.-smoothstep(-.06,.02,edge))*.85;
      c+=vec3(.73,.92,1.)*(.46*smoothstep(-.15,-.04,edge)+.69*pow(abs(flicker),9.));
@@ -279,7 +292,7 @@ export class FX {
         dark,
         0.26,
       )
-    this.quad(x, 0.021, z, [0.456 * k, 0, 0], [0, 0, 0.315 * k], dark, 0.359 / (1 + y * 4))
+    this.quad(x, 0.021, z, [0.46 * k, 0, 0], [0, 0, 0.373 * k], dark, 0.391 / (1 + y * 4))
   }
   spawn(
     style: number,
@@ -405,11 +418,11 @@ export class FX {
       }
       const t = p.age / p.life
       {
-        if (p.style === 2 || p.style === 3 || p.style === 26 || p.style === 27) {
+        if (p.style === 2 || p.style === 3 || p.style >= chip.glass) {
           p.vy -= 8.7 * dt
           if (p.y < 0.032 && p.vy < 0) {
             p.y = 0.032
-            p.vy *= -0.27
+            p.vy *= p.style === chip.grit ? -0.145 : -0.27
           }
         }
         p.x += p.vx * dt

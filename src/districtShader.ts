@@ -138,6 +138,7 @@ export const districtSurface = `
  }
  #endif
  #ifdef FLOOR
+ vec4 paving;
  {
    vec2 street=W.xz;
    float plazaR=length(street-vec2(0.,3.));
@@ -163,6 +164,7 @@ export const districtSurface = `
    finishRough=clamp(ridges.b*.81+.079,.24,.92);
    float cloud=valueNoise(street*.354+valueNoise(street*2.03)*.179);
    float sunwash=valueNoise(street*1.7);
+   paving=vec4(cloud,sunwash,fine.g,ritual);
    float dirt=(cloud-.5)*.136+(sunwash-.5)*.075;
    col*=clamp((fine-.5)*1.79+1.+dirt,vec3(.42),vec3(1.52));
    col*=1.-.044*smoothstep(12.,17.,abs(W.x));

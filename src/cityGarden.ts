@@ -36,12 +36,12 @@ function palm(kit: Kit, x: number, z: number, h: number, seed: number, datePalm 
     let i = 0
     for (let j = 0; j <= rows; j++) {
       const height = j / rows
-      const wash = 0.66 + 0.29 * Math.min(1, height * 2.6)
-      const warm = datePalm ? '594936' : rand() < 0.56 ? '947054' : '9f7b57'
+      const wash = 0.58 + 0.37 * Math.min(1, height * 3.2) - 0.24 * height ** 9
+      const warm = datePalm ? '594936' : rand() < 0.56 ? '8d6a53' : '98775b'
       const variation = rand() * 0.16
       for (const [dy, width, light, tilt] of [
-        [-0.16, 0.989, 0.92, -0.27],
-        [0.02, 1.02, 1.23, 0.09],
+        [-0.16, 0.989, 0.74, -0.35],
+        [0.02, 1.02, 1.19, 0.09],
         [0.145, 1.004, 1.04, 0.23],
         [0.81, 0.964, 0.855, 0.026],
       ]) {
@@ -51,7 +51,7 @@ function palm(kit: Kit, x: number, z: number, h: number, seed: number, datePalm 
         for (let k = 0; k <= n; k++) {
           const a = (k * tau) / n
           const p = ring(t, a, width)
-          p[1] += 0.019 * sin(2 * a + t * 7) + 0.008 * sin(6 * a + t * 9)
+          p[1] += 0.027 * sin(2 * a + t * 7 + seed) + 0.013 * sin(6 * a + t * 9)
           const normal = unit([p[0] - base[0], 0.25 * tilt, p[2] - base[2]])
           g.v(p, normal, col, k / n, -p[1] * 0.769)
           if (i && k) {
@@ -141,22 +141,29 @@ function palm(kit: Kit, x: number, z: number, h: number, seed: number, datePalm 
   }
   // Separate stone sections sit in a circle around the root flare.
   g.paint(20, () => {
-    g.cyl('6d5845', x, 0.067, z, collar * 0.983, 0.143, collar, 24)
+    // Recessed mortar closes the joints between the coping stones.
+    g.lathe('554738', x, 0, z, [
+      [collar * 0.95, -0.001],
+      [collar * 0.94, 0.231],
+      [collar - 0.124, 0.231],
+      [collar - 0.124, 0.147],
+    ])
     for (let j = 0; j < 12; j++) {
       const a = (tau * j) / 12 + 0.007,
         b = (tau * (j + 1)) / 12 - 0.007
       const p = (a: number, r: number, y: number): P => [x + sin(a) * r, y, z + cos(a) * r]
       const top = 0.238 + rand() * 0.041
       const color = tone(datePalm ? '928879' : '97826a', 0.803 + 0.277 * rand())
-      for (const [lo, r, up, R] of [
-        [0.013, collar, top - 0.021, collar],
-        [top - 0.021, collar, top, collar - 0.021],
-        [top, collar - 0.021, top, collar - 0.138],
-        [top, collar - 0.138, 0.143, collar - 0.148],
+      for (const [lo, r, up, R, gain] of [
+        [0.009, collar, top - 0.039, collar, 0.84],
+        [top - 0.039, collar, top - 0.029, collar - 0.009, 0.62],
+        [top - 0.029, collar - 0.009, top, collar - 0.021, 1.08],
+        [top, collar - 0.021, top, collar - 0.138, 1.04],
+        [top, collar - 0.138, 0.143, collar - 0.148, 0.67],
       ]) {
         const angle = (a + b) * 0.5
         const normal = unit([sin(angle) * (up - lo), r - R, cos(angle) * (up - lo)])
-        g.face(color, [p(a, r, lo), p(b, r, lo), p(b, R, up), p(a, R, up)], normal)
+        g.face(tone(color, gain), [p(a, r, lo), p(b, r, lo), p(b, R, up), p(a, R, up)], normal)
       }
     }
   })
@@ -166,7 +173,7 @@ function palm(kit: Kit, x: number, z: number, h: number, seed: number, datePalm 
       r = (collar - 0.154) * (0.68 + 0.32 * rand())
     const where: P = [x + r * cos(a), 0.177, z + r * sin(a)]
     const w = 0.029 + rand() * 0.052
-    mid.ball(i % 4 === 0 ? '43332a' : '715743', ...where, w, w * 0.461, w * 0.793, 5, 3)
+    if (r + w > rad(0.03)) mid.ball(i % 4 === 0 ? '43332a' : '715743', ...where, w, w * 0.461, w * 0.793, 5, 3)
   }
   // Hemp lashings, raised strands and a short loose tail on the two framing palms.
   if (!datePalm && (front || z === 8.86)) {
@@ -240,7 +247,7 @@ function palm(kit: Kit, x: number, z: number, h: number, seed: number, datePalm 
           ? j
             ? '88713d'
             : '8b653b'
-          : ['657127', '6e7727', '4d591e', '525f23', '72832d', '787f2f', '596622', '667229'][j % 8]
+          : ['52692b', '6b7b2c', '385329', '4a6024', '758632', '6d7f35', '415e2a', '5e772d'][j % 8]
     const mesh = j < 12 ? g : mid
     const steps = front ? 25 : 18
     // Airy, folded pairs of pinnae follow the curved rib instead of a cutout fan.
@@ -248,18 +255,24 @@ function palm(kit: Kit, x: number, z: number, h: number, seed: number, datePalm 
       const push = (p: P, n: P, c: string, t: number, tail: number) => {
         mesh.v(p, n, c, t * t * (0.64 + 0.13 * tail), tail)
       }
+      // Join each side of the rib to the previous pair. Its normals now follow
+      // the arched leaf so light travels continuously from the crown to the tip.
+      const rib = mesh.pos.length / 3
+      const stem = dry ? '896038' : '99933e'
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps,
+          p = pt(t),
+          w = 0.059 - 0.052 * t,
+          normal = unit(cross(axis, slope(t))),
+          tint = tone(stem, 0.66 + 0.47 * Math.sqrt(t))
+        for (const sign of pair)
+          push(add(p, mul(axis, sign * w)), unit(add(normal, mul(axis, sign * 0.48))), tint, t, 0)
+        const k = rib + i * 2
+        if (i) mesh.idx.push(k - 2, k - 1, k, k - 1, k + 1, k)
+      }
       for (let i = 0; i < steps; i++) {
         const t = i / steps,
-          u = (i + 1) / steps
-        const p = pt(t),
-          q = pt(u),
-          w = 0.059 - 0.052 * t
-        const A = mesh.pos.length / 3
-        for (const sign of pair) {
-          push(add(p, mul(axis, sign * w)), [0, 0.91, 0.2], '8b8436', t, 0)
-          push(add(q, mul(axis, sign * (w - 0.052 / steps))), [0, 0.94, 0.18], 'a9a256', u, 0)
-        }
-        mesh.idx.push(A, A + 2, A + 1, A + 2, A + 3, A + 1)
+          p = pt(t)
         if (i % 4 === 0 && i < steps - 3)
           shade.polygon([
             add(p, mul(axis, 0.171)),
@@ -272,14 +285,18 @@ function palm(kit: Kit, x: number, z: number, h: number, seed: number, datePalm 
         for (const sign of pair) {
           const f = clamp(t + rand() * 0.024, 0, 0.998),
             begin = pt(f)
-          const normal = unit(cross(axis, slope(f)))
+          const tangent = slope(f),
+            normal = unit(cross(axis, tangent))
           const size = radius * (0.86 + 0.25 * rand())
           const bend = ((datePalm && dry ? 1.33 : 0.43) + 0.58 * rand()) * (1 - 0.24 * row)
           const lateral = mul(axis, sign * size * (0.83 + 0.14 * rand()))
-          const pushOut = mul(slope(f), size * (0.554 + f * 0.46) + 0.091)
+          const pushOut = mul(tangent, size * (0.554 + f * 0.46) + 0.091)
           const width = (datePalm ? 0.091 : front ? 0.078 : 0.112) * (0.7 + 0.43 * rand()) * (1.02 - 0.431 * t)
           const crease = rand() * 0.65 + 0.26
-          const albedo = tone(color, (0.747 + rand() * 0.365) * (0.74 + 0.31 * row))
+          const albedo = tone(
+            color,
+            (0.791 + rand() * 0.319) * (0.74 + 0.31 * row) * (0.76 + 0.28 * Math.sqrt(f)),
+          )
           const A = mesh.pos.length / 3,
             sections = front ? 4 : 3
           for (let k = 0; k <= sections; k++) {
@@ -293,7 +310,7 @@ function palm(kit: Kit, x: number, z: number, h: number, seed: number, datePalm 
               add(normal, add(mul(axis, sign * (1.47 * bend * l - 0.28)), mul(direction, 0.26 * crease))),
             )
             for (const side of pair) {
-              const p = add(b, add(mul(slope(f), span * side), mul(normal, span * side * crease * (1 - 2 * l))))
+              const p = add(b, add(mul(tangent, span * side), mul(normal, span * side * crease * (1 - 2 * l))))
               push(
                 p,
                 unit(add(N, mul(direction, side * 0.37))),

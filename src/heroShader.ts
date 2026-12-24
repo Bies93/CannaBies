@@ -1,4 +1,4 @@
-import { equipmentFinish } from './equipment'
+import { equipmentFinish, gloveFinish } from './equipment'
 import { armJoints, drawAngle, facePivot } from './heroSkeleton'
 const bind = (part: 'elbow' | 'wrist', leaf: boolean, s: number) =>
   'vec3(' +
@@ -19,7 +19,7 @@ function pivot(part: 'elbow' | 'wrist') {
     '))'
   )
 }
-export const heroSurface = equipmentFinish
+export const heroSurface = equipmentFinish + gloveFinish
 
 // Skeleton in mesh coordinates. Upper and lower limbs are rigid between
 // joints. Two linked segments solve the planted foot and both hand grips.
@@ -212,6 +212,15 @@ export const heroMotion = `
        p=mix(p,target,engage);
        n=mix(n,rotated,engage);
      }
+   }else if(id==0. && uv.x>=28. && uv.x<30.){
+     // A shared bend field keeps both scarf tails and their individual
+     // fringe strands connected while running or swinging an arm.
+     float drop=(leafHero?1.116:1.886)-position.y;
+     float loose=smoothstep(.126,leafHero?.57:.66,drop);
+     float sway=sin(3.2*t-5.3*drop);
+     p.z-=loose*(.025+.027*sway+run*(.159+.042*stride)+.093*jump);
+     p.x+=loose*(.034*sway-.072*lateral+.058*strokePose.x);
+     p.y+=loose*run*(.038+.013*cycle);
    }else if(id==8.5){
      vec3 pivot=vec3(0.,1.399,${facePivot});
      float opening=smoothstep(.13,.96,inhale);

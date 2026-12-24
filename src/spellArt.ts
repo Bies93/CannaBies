@@ -51,6 +51,7 @@ export class SpellArt {
     if (this.arcs.length < 12) this.arcs.push({ from, to, age: 0, color })
   }
   shock(at: Point, r: number, color: P = amber) {
+    if (r > 1.8 && this.waves.length < 3) this.g.throws.impacts.scatter(at.x, at.z, Math.min(2.14, r * 0.35))
     if (this.waves.length < 16) this.waves.push({ x: at.x, z: at.z, r, age: 0, color })
   }
   // The smoke ribbon grows from the glove when the player deliberately

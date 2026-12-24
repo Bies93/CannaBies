@@ -4,6 +4,7 @@ import { sin, cos, clamp, cross, unit, mul, type P } from './geo'
 import { gravity } from './gameplayMotion'
 import { Fragments } from './fragments'
 import { light } from './lighting'
+import { chip } from './fx'
 import { Ruptures } from './rupture'
 
 type Spot = {
@@ -74,6 +75,50 @@ export class Impacts {
         )
     }
   }
+  private scuffs: { x: number; z: number; age: number; yaw: number; scale: number }[] = []
+  private scattered = 0
+  // Ground strikes expel powder in the direction of travel. Budget the
+  // whole frame, including secondary hits in a crowded area.
+  scatter(x: number, z: number, scale: number, vx = 0, vz = 0) {
+    const g = this.g
+    const distance = (g.player.x - x) ** 2 + (g.player.z - z) ** 2
+    if (distance > 17 * 17 || this.scattered >= 3) return
+    const snow = g.world.christmas.enabled && x * x + (z - 3) ** 2 > 10
+    const speed = Math.hypot(vx, vz)
+    const yaw = speed > 0.25 ? Math.atan2(vx, vz) : x + z
+    const count = Math.ceil(
+      ((light.z === 3 ? 15 : light.z === 2 ? 10 : 6) * Math.min(scale, 1.34)) / (1 + this.scattered),
+    )
+    this.scattered++
+    const powder: P = snow ? [0.813, 0.891, 1] : [0.619, 0.501, 0.412]
+    const carry = Math.min(0.128, 1.91 / Math.max(0.01, speed))
+    for (let i = 0; i < count; i++) {
+      const a = i * 2.39996 + yaw + 0.32 * Math.random()
+      const s = sin(a),
+        c = cos(a),
+        puff = i % 3 === 0
+      const spread = scale * (0.15 + 0.24 * Math.random())
+      const v = scale * (0.79 + Math.random() * 1.74)
+      const rise = puff ? 0.31 + Math.random() * 0.38 : 0.72 + Math.random() * 1.85
+      g.fx.spawn(
+        puff ? 1 : chip.grit,
+        x + s * spread,
+        0.057,
+        z + c * spread,
+        v * s + vx * carry,
+        rise,
+        v * c + vz * carry,
+        (puff ? 0.267 : 0.026) * (0.68 + 0.74 * Math.random()) * Math.sqrt(scale),
+        powder,
+        puff ? 0.269 + 0.18 * Math.random() : 0.17 + rise * 0.209,
+        puff ? (snow ? 0.54 : 0.32) : 0.93,
+      )
+    }
+    if (snow) {
+      if (this.scuffs.length >= 14) this.scuffs.shift()
+      this.scuffs.push({ x, z, age: 0, yaw, scale })
+    }
+  }
   private soles = [0, 0]
   private soundDelay = 0
   private cursor = 0
@@ -89,7 +134,7 @@ export class Impacts {
   reset() {
     this.beads.length = this.cursor = this.soundDelay = this.spots.length = this.drops.length = this.crushed = 0
     this.prints.length = 0
-    this.snow.length = 0
+    this.snow.length = this.scuffs.length = this.scattered = 0
     this.soles.fill(0)
     this.g.world.runoff.reset()
     this.shock.age = 1
@@ -198,6 +243,8 @@ export class Impacts {
     const close = distance < 2.6
     if (close) g.combat.spray(0.3 + 0.59 * clamp(1 - distance / 2.6))
     g.crowd.incident({ x, z }, magic ? 0.92 : 1.24, true)
+    if (!magic && y < 0.29 && normal[1] > 0.61 && power > 5 && this.shock.age > 0.05)
+      this.scatter(x, z, energy, vx, vz)
     this.fragments.emit(x, y, z, normal, energy, vx, vz, !!magic)
     if (!magic && distance < 20) {
       const reflect = 1.48 * Math.min(0, vx * normal[0] + vz * normal[2])
@@ -344,6 +391,7 @@ export class Impacts {
     this.shock = { x: p.x, y: p.y, z: p.z, age: 0 }
     const reach = 1.28 + 0.25 * clamp((speed - 9.8) / 2.2) + 0.13 * g.reign.tier + (g.reign.fury ? 1.16 : 0)
     let hits = 0
+    if (p.y < 0.05) this.scatter(p.x, p.z, reach, p.vx * 0.45, p.vz * 0.45)
     g.sound.play('impact', 0.91, 0.52)
     g.demolition.hit(p, reach * 1.52, 2.4)
     for (const n of g.guests) {
@@ -443,6 +491,7 @@ export class Impacts {
   }
   draw(dt: number) {
     this.g.world.runoff.update(dt, light.z)
+    this.scattered = 0
     this.soundDelay -= dt
     this.fragments.draw(dt)
     this.fragments.debris.draw(dt, (x, z, r) => this.mark(x, z, r, r * 1.35, x + z))
@@ -493,6 +542,29 @@ export class Impacts {
     const yaw = camera.rotation.y,
       u = cos(yaw),
       w = -sin(yaw)
+    for (let i = this.scuffs.length - 1; i >= 0; i--) {
+      const m = this.scuffs[i]
+      m.age += dt
+      if (m.age >= 4.5 || !this.g.world.christmas.enabled) {
+        this.scuffs.splice(i, 1)
+        continue
+      }
+      const span = m.scale * (0.34 + 0.5 * clamp(m.age * 6)),
+        a = cos(m.yaw) * span,
+        b = sin(m.yaw) * span
+      fx.quad(
+        m.x,
+        0.009,
+        m.z,
+        [a * 0.82, 0, -b * 0.82],
+        [b, 0, a],
+        [0.19, 0.224, 0.299],
+        0.62 * clamp((4.5 - m.age) * 0.52),
+        chip.scuff,
+        m.age,
+        m.x + m.z,
+      )
+    }
     for (const list of [this.spots, this.beads])
       for (let i = 0; i < list.length; i++) {
         const m = list[i]

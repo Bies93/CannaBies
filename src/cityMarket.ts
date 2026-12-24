@@ -1,7 +1,117 @@
-import { type P, pi, tau, sin, cos, tone, rng } from './geo'
-import { type Kit, timber, pair, enamel, glow } from './cityModel'
+import { type P, pi, tau, sin, cos, tone, rng, unit } from './geo'
+import { type Kit, type Model, timber, pair, enamel, glow, fabric, plant } from './cityModel'
 import { upright, iron, oak, teak, shell, brass, oxide, ebony, sisal, plankWall } from './cityCraft'
 import { plankBox, bottles } from './cityDisplay'
+
+// A continuous canvas between the ridge and eaves. Neighbouring stripes share
+// a seam position. Only the free edge and its bound hem move in the breeze.
+function canvasRoof(g: Model, stripe: string) {
+  const width = 0.237
+  g.paint(fabric, () => {
+    for (const side of pair) {
+      for (let i = -5; i <= 5; i++) {
+        const tint = i % 2 ? stripe : 'f3ddb7'
+        const start = g.pos.length / 3
+        for (let j = 0; j <= 4; j++) {
+          const u = j / 4,
+            x = (i + u - 0.5) * width,
+            fold = sin(pi * u),
+            edge = 2.062 - fold * 0.068,
+            curl = 0.024 * fold,
+            light = 0.839 + fold * 0.193
+          const seam = -cos(pi * u) * 0.315
+          const vertex = (y: number, z: number, ny: number, nz: number, c: string, wind: number) =>
+            g.v([x, y, side * z], unit([seam, ny, nz * side]), c, u, wind)
+          vertex(2.69, 0, 1, 0, tint, 0)
+          vertex(2.486 + curl, 0.343, 1, 0.497, tone(tint, light), 0)
+          vertex(2.334 + curl, 0.741, 1, 0.295, tone(tint, light), 0)
+          vertex(2.308 + curl, 0.876, 0.79, 0.612, tone(tint, light * 1.07), 0)
+          vertex(2.273, 0.902 + curl, 0.123, 1, tone(tint, light), 0)
+          vertex(edge + 0.024, 0.892 + curl, -0.02, 1, tone(tint, light * 0.91), 0.251)
+          vertex(edge + 0.018, 0.898 + curl, 0.2, 1, 'f2cb8c', 0.261)
+          vertex(edge, 0.892 + curl, -0.3, 1, 'ba813d', 0.275)
+          if (j) {
+            for (let k = 1; k < 8; k++) {
+              const b = start + j * 8 + k
+              g.idx.push(b - 9, b - 8, b - 1, b - 1, b - 8, b)
+            }
+          }
+        }
+      }
+    }
+  })
+}
+
+export function marketStall(g: Model, style: number) {
+  const stripe = style ? 'be562f' : '246a70'
+  g.paint(upright, () => {
+    for (const s of pair) {
+      for (const d of pair) {
+        g.box(oak, s * 1.1, 1.197, d * 0.49, 0.102, 2.394, 0.102)
+        g.box(teak, s * 1.1, 2.08, d * 0.49, 0.137, 0.198, 0.136)
+        g.rod(teak, [s * 1.1, 2.584, 0], [s * 1.1, 2.234, d * 0.882], 0.045, 0.034, 6)
+        g.rod(oak, [s * 1.1, 1.74, d * 0.49], [s * 0.773, 2.121, d * 0.49], 0.038, 0.038, 5, false)
+      }
+      g.box('573623', s * 0.69, 0.47, -0.589, 0.12, 0.87, 0.065)
+    }
+  })
+  g.paint(timber, () => {
+    g.box('432c22', 0, 0.064, 0, 2.314, 0.124, 1.17)
+    g.box('785435', 0, 2.603, 0, 2.581, 0.108, 0.081)
+    for (const s of pair) {
+      for (let j = 0; j < 5; j++) {
+        g.box(tone('925632', 1 + 0.09 * sin(j * 4)), 0, 0.194 + j * 0.149, s * 0.543, 2.25, 0.144, 0.055)
+        g.box(tone('aa744b', 1 + 0.07 * cos(j * 4)), s * 1.123, 0.194 + j * 0.149, 0, 0.045, 0.144, 1.09)
+      }
+      g.box('4a3322', 0, 2.14, s * 0.515, 2.47, 0.141, 0.104)
+      g.box('623926', 0, 2.241, s * 0.854, 2.547, 0.069, 0.056)
+      g.box(tone(stripe, 0.8), 0, 0.839, s * 0.594, 2.302, 0.06, 0.04)
+      g.box('704a31', 0, 0.489, s * 0.534, 2.249, 0.728, 0.047)
+    }
+    g.box('c8985e', 0, 0.91, 0, 2.47, 0.09, 1.32)
+  })
+  g.paint(glow, () => {
+    for (const s of pair) g.box('e6a453', 0, 2.064, s * 0.523, 1.406, 0.028, 0.047)
+  })
+  // Shallow fruit trays. A second row sits slightly higher at the back.
+  for (let r = -1; r <= 1; r++) {
+    const center = r * 0.709
+    g.paint(timber, () => {
+      for (const d of pair) {
+        g.box('795037', center, 1.013, d * 0.253, 0.69, 0.122, 0.036)
+        g.box('623d2b', center + d * 0.327, 1.013, 0, 0.031, 0.122, 0.477)
+      }
+      g.box('4c3021', center, 0.968, 0, 0.644, 0.026, 0.468)
+      g.box('845633', center, 0.999, 0.111, 0.644, 0.042, 0.195)
+    })
+    for (let i = 0; i < 8; i++) {
+      const t = i % 4,
+        x = center + (t - 1.5) * 0.151,
+        z = (i < 4 ? -0.105 : 0.094) + 0.022 * sin(i * 3.47 + r),
+        radius = 0.077 + 0.005 * sin(i * 1.8 + r),
+        h = radius * (r === 1 ? 1.31 : 1.044),
+        y = (i < 4 ? 0.981 : 1.02) + h
+      const tint = tone(['cb4924', '91a83e', 'eda83c'][r + 1], 0.945 + 0.127 * cos(i * 2.71))
+      g.ball(tint, x, y, z, radius, h, radius, 7, 4)
+      if (i % 3 !== 0) {
+        const dx = (i % 2 ? 1 : -1) * 0.067
+        g.paint(plant, () =>
+          g.face(
+            '5c7739',
+            [
+              [x, y + h - 0.007, z],
+              [x + dx * 0.32, y + h + 0.016, z - 0.018],
+              [x + dx, y + h + 0.027, z],
+              [x + dx * 0.57, y + h + 0.02, z + 0.016],
+            ],
+            [0, 0.89, -0.46],
+          ),
+        )
+      }
+    }
+  }
+  canvasRoof(g, stripe)
+}
 
 // A shallow return on each recessed shop window gives the exhibits a frame.
 export function reveal(kit: Kit, id: number, x: number, w: number) {

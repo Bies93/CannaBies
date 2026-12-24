@@ -33,7 +33,10 @@ function sleeve(g: HeroModel, s: number) {
         g.line('2c241d', (t) => point(u, t, 0.0005), 0.004, 19)
         g.stitches('72593e', (t) => point(u + 0.019, t, 0.001), 22, 0.0016)
       }
-      g.grid(24, 4, (u, t) => point(u, 0.027 + 0.072 * t, 0.007 + 0.003 * sin(t * pi)), '322620', 1, true)
+      g.surface(M.lining, () =>
+        g.grid(24, 4, (u, t) => point(u, 0.027 + 0.072 * t, 0.007 + 0.003 * sin(t * pi)), '261f1b', 1, true),
+      )
+      g.stitches('ac895f', (t) => point(t, 0.083, 0.0097), 36, 0.00125)
     }
   })
 }
@@ -123,12 +126,15 @@ export class FirstPersonHands {
       const drive = s > 0 ? stroke.y : stroke.z
       const draw = Math.max(0, -drive),
         slash = Math.max(0, drive)
+      // Recoil only affects a free wrist. The captive and the throw
+      // preview both depend on an unperturbed grip anchor.
+      const recoil = g.holding ? 0 : clamp(g.combat.kick) * g.motionScale * (0.23 + 0.77 * slash)
       base.position.x += s * (0.116 * draw - 0.31 * slash)
       base.position.y += 0.117 * draw + 0.094 * slash - 0.068 * stroke.w
-      base.position.z += 0.32 * slash - 0.086 * draw
+      base.position.z += 0.32 * slash - 0.086 * draw - 0.046 * recoil
       base.rotation.y += s * (0.31 * draw - 0.62 * slash)
       base.rotation.z += s * (0.73 * draw - 1.24 * slash)
-      base.rotation.x -= 0.31 * draw + 0.18 * slash
+      base.rotation.x -= 0.31 * draw + 0.18 * slash + 0.094 * recoil
       if (s > 0) {
         const wind = g.throws.winding,
           swing = g.throws.swing
@@ -141,8 +147,10 @@ export class FirstPersonHands {
       // The fingers anticipate contact and close as the hand is withdrawn.
       const close = clamp((catchPhase - 0.529) * 4.84) * grab
       knuckles.rotation.x = -0.089 + 0.077 * breathe - 0.879 * reach + 1.197 * close
-      knuckles.rotation.x -= Math.abs(drive) * 0.61
-      if (s > 0) knuckles.rotation.x -= 0.94 * g.havoc.squeeze
+      // In camera space a positive rotation curls the fingertips into
+      // the palm. Squeeze on impact and open immediately on release.
+      knuckles.rotation.x += (g.reign.field ? -0.61 : 0.49) * slash - 0.39 * draw
+      if (s > 0) knuckles.rotation.x += 0.86 * g.havoc.squeeze + 0.14 * g.throws.winding - 0.51 * g.throws.swing
       knuckles.rotation.y = s * 0.107 * reach
     }
   }

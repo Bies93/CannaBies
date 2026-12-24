@@ -2,7 +2,8 @@ import { pierEdge } from './layout'
 import { sleigh } from './sleigh'
 import type { Game } from './game'
 import type { Mesh, Scene, ShaderMaterial, P } from './geo'
-import { sin, cos } from './geo'
+import { sin, cos, shader } from './geo'
+import { firTexture } from './firTexture'
 import { omen } from './eventLight'
 import { partition, type Structure } from './fracture'
 import { Model } from './cityModel'
@@ -22,7 +23,14 @@ export class Christmas {
   private version = -1
   private buffer: Uint32Array
   private installed: Decoration[] = []
+  readonly firMaterial: ShaderMaterial
+  readonly firSheet: ReturnType<typeof firTexture>
   constructor(scene: Scene, streets: ShaderMaterial, objects: Structure[]) {
+    this.firSheet = firTexture(scene)
+    this.firMaterial = shader(scene, 'Küstentannen', 'TOWN', this.firSheet)
+    // Only the six trees require cutout foliage. Their timber and needles
+    // have no mirror surfaces, so they can render directly into the probe.
+    this.firMaterial.options.defines.push('#define EVERGREEN', '#define REFLECTION_PASS')
     this.flight = sleigh(scene)
     this.flakes = snowfall(scene)
     this.flakes.mesh.setEnabled(false)
@@ -45,7 +53,7 @@ export class Christmas {
         const replacement = model.mesh(
           scene,
           object.kind === 'pot' ? 'Schneemann 1' : 'Weihnachtstanne 1',
-          streets,
+          object.kind === 'pot' ? streets : this.firMaterial,
         )
         replacement.freezeWorldMatrix()
         replacement.setEnabled(false)

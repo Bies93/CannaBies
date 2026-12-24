@@ -76,16 +76,16 @@ export function plankWall(
         const k = mat === painted ? 0.822 + 0.265 * r() : 0.847 + 0.242 * r()
         const col = tone(c, k),
           Z = z + r() * 0.017
-        g.face(
-          col,
-          [
-            [l, bottom, Z],
-            [e, bottom, Z],
-            [e, top, Z + 0.019],
-            [l, top, Z + 0.019],
-          ],
-          [0, 0.078, -1],
-        )
+        // The lower edge catches the light. The next board shades its lap,
+        // including where the painted siding is too distant to resolve the gap.
+        const index = g.pos.length / 3,
+          lip = tone(col, 1.054),
+          lap = tone(col, mat === painted ? 0.917 : 0.79)
+        g.v([l, bottom, Z], [0, 0.154, -0.988], lip)
+        g.v([e, bottom, Z], [0, 0.154, -0.988], lip)
+        g.v([e, top, Z + 0.019], [0, 0.012, -1], lap)
+        g.v([l, top, Z + 0.019], [0, 0.012, -1], lap)
+        g.idx.push(index, index + 1, index + 2, index, index + 2, index + 3)
         g.face(
           tone(col, 0.59),
           [
@@ -166,7 +166,11 @@ export function windowFrame(
   })
   g.paint(timber, () => {
     for (let s of pair) g.box(frame, x, y + s * h * 0.5, z - 0.102, w + 0.125, 0.107, 0.166)
+  })
+  mid.paint(timber, () => {
     mid.box(tone(frame, 1.15), x, y - h * 0.5 - 0.075, z - 0.128, w + 0.254, 0.064, 0.231)
+    mid.flat(tone(frame, 0.61), x, y - h * 0.5 - 0.124, z - 0.057, w + 0.129, 0.039)
+    mid.flat(tone(frame, 1.29), x, y + h * 0.5 + 0.034, z - 0.19, w + 0.124, 0.023)
   })
   kit.panes.add(g, lit ? 'a87841' : '253133', lit, x, y, z - 0.079, w - 0.083, h - 0.084)
   g.paint(upright, () => {
@@ -180,10 +184,29 @@ export function windowFrame(
     for (let s of pair) {
       const l = x + s * (w * 0.5 + 0.268)
       mid.paint(upright, () => mid.box(tone(frame, 0.86), l, y, z - 0.065, 0.361, h + 0.193, 0.142))
-      for (let i = 0; i < 8; i++)
-        hi.paint(timber, () =>
-          hi.box(tone(frame, 1.07), l, y + (i - 3.5) * h * 0.116, z - 0.157, 0.309, 0.062, 0.047),
-        )
+      mid.paint(timber, () => {
+        for (let i = 0; i < 8; i++) {
+          const b = y + (i - 3.5) * h * 0.116
+          mid.face(
+            tone(frame, 1.19),
+            [
+              [l - 0.15, b - 0.046, z - 0.183],
+              [l + 0.15, b - 0.046, z - 0.183],
+              [l + 0.15, b + 0.046, z - 0.132],
+              [l - 0.15, b + 0.046, z - 0.132],
+            ],
+            [0, 0.485, -0.874],
+          )
+          mid.flat(tone(frame, 0.52), l, b - 0.051, z - 0.139, 0.301, 0.018)
+        }
+      })
+      hi.paint(iron, () => {
+        for (const end of pair) {
+          const b = y + h * end * 0.475
+          hi.box(oxide, l - s * 0.083, b, z - 0.182, 0.194, 0.046, 0.032)
+          hi.flat(brass, l - s * 0.023, b, z - 0.2, 0.016, 0.016)
+        }
+      })
     }
   }
 }

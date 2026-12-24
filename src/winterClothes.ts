@@ -8,13 +8,15 @@ import { sin, cos, tau, type P } from './geo'
 export function santa(g: Figure, d: Outfit, far = false) {
   if (!(d.hat === 'beanie' || (d.hat === 'none' && d.haircut !== 4))) return
   const n = far ? 7 : 13,
-    s = d.i % 2 ? 1 : -1
+    s = d.i % 2 ? 1 : -1,
+    wool = d.i % 5 ? (d.i % 3 ? 'ad2032' : '871f31') : '195944'
   g.use(28, joint.hat).skin(
-    d.i % 5 ? 'ba1628' : '126548',
+    wool,
     [
-      [1.059, 0.063, 0.078, -0.009],
+      [1.059, 0.063, 0.078, -0.009, 0, 0.61],
+      [1.088, 0.064, 0.078, -0.009, 0, 0.8],
       [1.11, 0.062, 0.07, -0.009],
-      [1.158, 0.048, 0.045, -0.012, s * 0.017],
+      [1.158, 0.048, 0.045, -0.012, s * 0.017, 0.92],
       [1.194, 0.024, 0.021, -0.014, s * 0.048],
       [1.198, 0.011, 0.012, -0.015, s * 0.061],
     ],
@@ -22,19 +24,21 @@ export function santa(g: Figure, d: Outfit, far = false) {
     1,
     0.021,
   )
-  g.rod('ac142b', [s * 0.048, 1.173, -0.012], [s * 0.101, 1.122, -0.031], 0.029, 0.009, n)
+  g.rod(wool, [s * 0.048, 1.173, -0.012], [s * 0.101, 1.122, -0.031], 0.029, 0.009, n)
   g.use(29).ball('fff4d8', s * 0.101, 1.117, -0.032, 0.023, 0.025, 0.023, n, far ? 4 : 6)
   g.skin(
     'fff5dc',
     [
-      [1.043, 0.056, 0.073, -0.006],
+      [1.043, 0.056, 0.073, -0.006, 0, 0.62],
       [1.053, 0.066, 0.081, -0.006],
       [1.076, 0.067, 0.081, -0.007],
-      [1.087, 0.06, 0.076, -0.008],
+      [1.087, 0.06, 0.076, -0.008, 0, 0.86],
     ],
     n,
     0.96,
     0.027,
+    // Lift the front edge clear of the eyelids and keep the sides snug.
+    (p, a) => (p[1] += 0.017 * Math.max(0, cos(a)) + s * 0.004 * sin(a)),
   )
 }
 
@@ -53,7 +57,7 @@ export function wrapped(g: HeroModel) {
         const radius = r + cos(b) * 0.042 + 0.009 * sin(3 * b + sin(5 * a))
         return [sin(a) * radius, y + w * 0.5 * sin(b) + 0.03 * sin(a + 0.45), cos(a) * radius]
       },
-      'bc1627',
+      'aa2130',
       1,
       true,
       (u, v) => [u, v],
@@ -72,7 +76,7 @@ export function wrapped(g: HeroModel) {
         9,
         24,
         pos,
-        (_, v) => (v > 0.79 && v < 0.87 ? 'ffefca' : 'b01828'),
+        (u, v) => (v > 0.79 && v < 0.87 ? 'ffefca' : u < 0.1 || u > 0.9 ? '801627' : 'a92030'),
         1,
         false,
         (u, v) => [u, v],

@@ -35,7 +35,9 @@ void main(){
    vec3 look=normalize(r+vec3(clockAngle,0.,.006*cos(clock*.032)));
    c=atmosphere(look);
    float d=distance(sun,look);
-   c+=vec3(.46,.305,.184)*exp(-d*24.)+.42*(1.-smoothstep(.011,.015,d));
+   float halo=exp(-d*17.);
+   c+=vec3(.24,.148,.055)*halo+vec3(.241,.184,.103)*halo*halo;
+   c+=vec3(.421,.481,.467)*(1.-smoothstep(.010,.014,d));
  } else {
   float depth=(eye.y+.245)/max(.0001,-r.y);
   vec2 q=eye.xz+r.xz*depth;
@@ -51,7 +53,9 @@ void main(){
   vec3 crest=vec3(.059,.631,.568);
   vec3 water=mix(deep,crest,fade*foam*foam*.59);
   c=mix(water,light*vec3(.666,.838,.971),f);
-  c+=vec3(1.,.648,.336)*pow(max(.0,dot(refl,sun)),256.)*1.41;
+  float path=max(0.,dot(refl,sun));
+  float sunGlitter=pow(path,214.)*(.46+.76*smoothstep(.39,.79,foam));
+  c+=vec3(1.,.64,.321)*(sunGlitter+.149*pow(path,43.));
   c+=vec3(.782,.828,.74)*smoothstep(.788,.948,foam+dot(slope,slope))*fade*.48;
   // Evaluate the reflector at the undisturbed sea plane. Horizontal motion
   // is small. Vertical ripples scatter the wheel lights along the swell.

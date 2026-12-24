@@ -83,38 +83,59 @@ export function palm(g: HeroModel, s: number) {
       return [x, y, r * (1 - Math.min(1, Math.abs(x / w)) ** (2 / 0.784)) ** (0.784 / 2) - z + d]
     }
     // Reinforced palm, then the wrap-around elastic cuff.
-    g.patch(pad, -s * 0.012, -0.109, 0.054, 0.066, 0.049, 0.011, 0.002, 0.769, 13)
+    g.surface(M.suede, () => g.patch(pad, -s * 0.012, -0.109, 0.054, 0.066, 0.049, 0.011, 0.002, 0.769, 13))
     g.surface(M.lining, () => g.ring('211c19', 0, 0.085, 0.064, 0.08, 18))
-    g.form(
-      pad,
-      [
-        [-0.032, 0.081, 0.064],
-        [-0.023, 0.09, 0.069],
-        [0.026, 0.089, 0.071],
-        [0.035, 0.081, 0.061],
-      ],
-      19,
-      0.734,
+    g.surface(M.suede, () =>
+      g.form(
+        (j) => (j === 0 || j === 3 ? tone(pad, 0.62) : pad),
+        [
+          [-0.032, 0.081, 0.064],
+          [-0.023, 0.09, 0.069],
+          [0.026, 0.089, 0.071],
+          [0.035, 0.081, 0.061],
+        ],
+        19,
+        0.734,
+      ),
     )
     for (let h of [-0.023, 0.025])
-      g.loop('53433b', (t) => [0.089 * power(sin(t), 0.745), h, 0.069 * power(cos(t), 0.739)], 0.00327, 23, 5)
+      g.loop('2b201c', (t) => [0.089 * power(sin(t), 0.745), h, 0.069 * power(cos(t), 0.739)], 0.00327, 23, 5)
     g.stitches(
-      '9c8464',
+      'b9996c',
       (t) => [0.09 * power(sin(t * tau), 0.738), 0.013, 0.071 * power(cos(t * tau), 0.735)],
       32,
       0.00119,
     )
     // Finger gussets and a worn patch on the back of the hand.
     g.at(0, 0, 0, pi, () => {
-      g.panel(pad, 0, -0.091, 0.058, 0.118, 0.074, 0.0032)
-      g.tab('3e342e', s * 0.017, 0.001, 0.071, 0.103, 0.039, 0.011, 0.34, 13)
-      g.outline('715d46', 0, -0.089, 0.066, 0.052, 0.03, 0.0012, 0.3)
+      g.surface(M.lining, () => {
+        g.panel('251f1e', 0, -0.091, 0.058, 0.118, 0.074, 0.0032)
+        g.tab('28211e', s * 0.017, 0.001, 0.071, 0.103, 0.039, 0.011, 0.34, 13)
+      })
+      g.surface(M.brass, () => g.outline('967044', 0, -0.089, 0.066, 0.052, 0.03, 0.00145, 0.3))
       g.rivet(-s * 0.018, 0.002, 0.079, 0.0084)
+      // Sculpted pads share the curvature of the metacarpals. They stop
+      // above the finger hinges, so a closed fist keeps a clean silhouette.
+      g.surface(M.suede, () => {
+        for (let j = 0; j < 4; j++) {
+          const x = (j - 1.5) * 0.045
+          g.grid(
+            5,
+            5,
+            (u, t) => {
+              const dome = sin(pi * u) * sin(pi * t)
+              const width = 0.016 + 0.004 * sin(pi * t)
+              return back(x + (u * 2 - 1) * width, -0.174 + t * 0.04, 0.0007 + 0.007 * dome)
+            },
+            (u, t) => tone(pad, 0.7 + 0.63 * sin(pi * u) * sin(pi * t)),
+          )
+        }
+      })
       for (let j = -1; j <= 1; j++) {
         const x = j * 0.045
         g.line('201e1c', (t) => back(x * (1 + 0.035 * t), -0.132 - 0.043 * t), 0.00218, 9, 5)
       }
-      for (const k of side) g.stitches('92755a', (t) => back(k * 0.071, -0.147 + 0.096 * t), 11, 0.00141)
+      for (const k of side) g.stitches(C.thread, (t) => back(k * 0.071, -0.131 + 0.08 * t), 9, 0.00141)
       // Four garnets and a leaf-shaped seal let the player read both
       // cooldowns on the gloves, including in first person with no HUD.
       for (let j = 0; j < 4; j++) {
@@ -170,7 +191,7 @@ export function palm(g: HeroModel, s: number) {
       leaf ? [0.038, 0.043, 0.039] : [0.039, 0.042, 0.037, 0.033, 0.027],
       11,
     )
-    g.ball(pad, ...thumb[1], 0.039, 0.043, 0.037, 12, 7)
+    g.surface(M.suede, () => g.ball(pad, ...thumb[1], 0.039, 0.043, 0.037, 12, 7))
     g.line(
       '52463a',
       (t) =>
@@ -232,7 +253,9 @@ export function fingers(g: HeroModel, s: number) {
     g.surface(M.leather, () => {
       g.tube('322a25', knuckle, [d * 1.061, d * 1.126, d * 1.133, d * 1.076], 10)
       g.rod('211e1a', knuckle[2], knuckle[3], d * 1.183, d * 1.146, 11)
-      g.rod('63503d', lerp(knuckle[2], knuckle[3], 0.816), knuckle[3], d * 1.154, d * 1.177, 11)
+      g.surface(M.brass, () =>
+        g.rod('735235', lerp(knuckle[2], knuckle[3], 0.816), knuckle[3], d * 1.154, d * 1.177, 11),
+      )
     })
     g.surface(leaf ? M.bark : M.leather, () => {
       g.tube(colour, digits, [d, d * 0.99, d * 0.967, d * 0.918, d * 0.87, d * 0.808, d * 0.621], 10)

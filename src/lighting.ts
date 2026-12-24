@@ -27,49 +27,40 @@ float valueNoise(vec2 p){
  vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
  return mix(mix(hash21(i),hash21(i+vec2(1.,0.)),f.x),mix(hash21(i+vec2(0.,1.)),hash21(i+1.),f.x),f.y);
 }
-float shadowTap(sampler2D source,vec2 p,float h){
- vec2 rg=texture2D(source,p).rg;
- float blocker=dot(rg,vec2(24.,24./255.));
- #ifdef FLOOR
- return smoothstep(.003,.026,blocker-h);
- #else
- return smoothstep(.013,.072,blocker-h);
- #endif
-}
 #ifdef FLOOR
-// Paving is a flat receiver and is excluded from both caster lists. There
-// is no need to lift the receiver away from the shoes. Reconstruction over
-// the actual texel grid keeps the long sunset shadows continuous in motion.
-float groundOcclusion(sampler2D source,vec2 p){
+// Blue stores visibility at y=0. Combine adjacent weights of a cubic
+// B-spline so the GPU reconstructs a 4x4 footprint with four linear reads.
+// Both shadow maps use the same grid, including at medium quality.
+float groundOcclusion(sampler2D source,vec2 lo,vec2 hi,vec2 weight){
+ vec2 a=vec2(texture2D(source,lo).b,texture2D(source,vec2(hi.x,lo.y)).b);
+ vec2 b=vec2(texture2D(source,vec2(lo.x,hi.y)).b,texture2D(source,hi).b);
+ vec2 row=mix(a,b,weight.y);
+ return mix(row.x,row.y,weight.x);
+}
+#else
+float shadowTap(sampler2D source,vec2 p,float h){
+ // Non-planar receivers compare actual blocker heights in RG. Interpolation
+ // across a silhouette would invent a ramp between the street and a roof.
  vec2 center=lighting.w*(floor(p/lighting.w)+.5);
- vec2 f=(p-center)/lighting.w;
- vec2 stepX=vec2(lighting.w,0.),stepY=stepX.yx;
- vec2 neg=.5*(.5-f)*(.5-f);
- vec2 pos=.5*(.5+f)*(.5+f);
- vec2 mid=1.-neg-pos;
- float c=shadowTap(source,center,0.);
- float l=shadowTap(source,center-stepX,0.),r=shadowTap(source,center+stepX,0.);
- float b=shadowTap(source,center-stepY,0.),t=shadowTap(source,center+stepY,0.);
- float quick=c+l+r+b+t;
- if(quick<.001||quick>4.999)return c;
- float edge=neg.y*(neg.x*shadowTap(source,center-stepY-stepX,0.)+pos.x*shadowTap(source,center-stepY+stepX,0.));
- edge+=pos.y*(neg.x*shadowTap(source,center+stepY-stepX,0.)+pos.x*shadowTap(source,center+stepY+stepX,0.));
- return edge+mid.y*(l*neg.x+mid.x*c+r*pos.x)+mid.x*(neg.y*b+pos.y*t);
+ float blocker=dot(texture2D(source,center).rg,vec2(24.,24./255.));
+ return smoothstep(.013,.072,blocker-h);
 }
 #endif
 float solar(vec3 position,vec3 norm){
  if(lighting.z<1.5)return 1.;
  #ifdef FLOOR
- if(lighting.z>2.5){
-   vec2 receiver=shadowUV(position);
-   float solid=groundOcclusion(architecture,receiver);
-   if(solid>.999)return 0.;
-   return (1.-solid)*(1.-groundOcclusion(sundial,receiver));
- }
- float bias=0.;
+ vec2 pixel=shadowUV(position)/lighting.w-.5;
+ vec2 f=fract(pixel),g=1.-f;
+ vec2 left=g*g*g/6.,right=f*f*f/6.;
+ vec2 weight=right+(4.+g*g*(3.*g-6.))/6.;
+ vec2 center=floor(pixel)+.5;
+ vec2 lo=lighting.w*(center-left/(1.-weight));
+ vec2 hi=lighting.w*(center+1.+right/weight);
+ float solid=groundOcclusion(architecture,lo,hi,weight);
+ if(solid>.999)return 0.;
+ return (1.-solid)*(1.-groundOcclusion(sundial,lo,hi,weight));
  #else
  float bias=lighting.w*shadowSpan;
- #endif
  vec3 offset=position+norm*(bias*1.52);
  vec2 p=shadowUV(offset);
  if(max(abs(p.x-.5),abs(p.y-.5))>.498)return 1.;
@@ -90,6 +81,7 @@ float solar(vec3 position,vec3 norm){
  b*=.63;
  #endif
  return (1.-.25*a)*(1.-.25*b);
+ #endif
 }
 vec3 skyRef(vec3 ray) {
  vec3 base=mix(vec3(.986,.772,.626),vec3(.25,.419,.642),smoothstep(.02,.73,ray.y));
@@ -136,6 +128,12 @@ export const surfaceLighting = `
  #endif
  #endif
  #if defined(TOWN) || defined(ACTOR) || defined(FLOOR) || defined(PROP) || defined(PRINT) || defined(BOWL)
+ #ifdef EVERGREEN
+ // Several canopies overlap. Inner-to-outer occlusion is already painted
+ // on every spray. Sample both shadow maps only for solid ornaments.
+ if(surface>47.5)mask=.43+.53*smoothstep(.15,.83,lum);
+ else
+ #endif
  if(detail>1.5)mask=solar(W,trueN);
  #endif
  vec3 amb=mix(vec3(.483,.418,.403),vec3(.647,.648,.703),lum);
@@ -192,11 +190,13 @@ export const surfaceLighting = `
     if(mirrorRay.y<-.01)t=min(t,-W.y/mirrorRay.y);
     vec3 hit=W+max(t,.003)*mirrorRay-vec3(0.,2.38,3.);
     vec3 aimed=normalize(mix(mirrorRay,normalize(hit),.69*smoothstep(.35,6.1,t)));
-    vec3 pane=textureCube(seafront,aimed*vec3(1.,-1.,1.),.61).rgb;
-    float bright=smoothstep(.05,.46,0.64*pane.g+.36*pane.r);
+    vec3 pane=textureCube(seafront,aimed*vec3(1.,-1.,1.),1.24).rgb;
+    float horizon=smoothstep(-.23,.37,mirrorRay.y);
     float dust=valueNoise(W.xy*17.6+W.z*vec2(12.,.9));
-    vec3 window=mix(lit*.72+vec3(.012,.009,.009),pane*vec3(.776,.805,.863),.465+.155*bright+.29*fres);
-    lit=window*(.958+dust*.086);
+    vec3 cabin=lit*.62+vec3(.014,.019,.027);
+    vec3 window=mix(cabin,pane*vec3(.74,.808,.881),.292+.112*horizon+.42*fres);
+    float streak=1.-smoothstep(.0,.051,abs(mirrorRay.y-.097-.09*mirrorRay.x));
+    lit=window*(.92+dust*.083)+sky*(.051*streak+.103*fres);
   }else
   #endif
   {
@@ -220,7 +220,7 @@ export const surfaceLighting = `
  float glint=pow(max(0.,dot(reflect(-v,n),normalize(vec3(-.84,.251,.51)))),17.);
  vec3 reflected=vec3(0.);
  if(detail>1.5){
-  float patina=valueNoise(city*1.9);
+  float patina=paving.y;
   float wave=(valueNoise(vec2(1.3*W.x,15.*W.z))-.5);
   vec2 rp=city-v.xz*(2.9/max(v.y,.22))*.63+vec2(wave,patina)*.38;
   if(omen.x>.14)reflected=streetGlow(vec3(rp.x,1.5,rp.y))*smoothstep(.14,.94,omen.x)*.29;
@@ -234,19 +234,27 @@ export const surfaceLighting = `
  lit*=mix(vec3(1.),vec3(.928,.898,.923),stone);
  lit*=.321+.679*floorAO;
  if(omen.w>.5){
-    // Wind scours the central mosaic. Preserve the paving joints, shaded
-    // recesses and wet streaks under a broken layer of blue-white powder.
-    vec2 st=city+vec2(.6,-.18)*valueNoise(city*.76);
-    float drift=valueNoise(st*.26)*.55+valueNoise(st*.93)*.27+valueNoise(city*3.1)*.18;
-    float grit=valueNoise(city*31.);
-    float ring=smoothstep(2.6,4.7,length(city-vec2(0.,3.)));
-    float cover=smoothstep(.245,.618,drift+.145*(grit-.5)+.08*(1.-road)-.34*(1.-ring));
-    vec3 snow=mix(vec3(.435,.518,.688),vec3(.916,.827,.825),mask*.826);
-    snow*=.89+.107*grit+.18*col.g;
-    snow*=.48+.52*floorAO;
-    lit=mix(lit,snow,cover*.854);
-    lit+=vec3(.175,.137,.092)*cover*smoothstep(.87,.971,grit)*mask;
-    lit+=.097*streetGlow(W);
+    // Weathering follows each surface. Reuse the scanned relief and the
+    // low frequencies that already break up the repeating paving texture.
+    float closeup=1.-smoothstep(5.,16.,length(W-eye));
+    float grit=closeup>.001?mix(.5,valueNoise(city*26.),closeup):.5;
+    float drift=.48*paving.x+.26*paving.y+.26*valueNoise(city*vec2(.89,.46)+paving.x);
+    float seam=1.-smoothstep(.224,.493,paving.z);
+    float ring=smoothstep(2.6,4.76,length(city-vec2(0.,3.)));
+    float scuff=abs(abs(W.x)-11.39+.114*sin(.44*W.z)+.053*(paving.y-.5));
+    float track=road*(1.-smoothstep(.077,.229,abs(scuff-.742)));
+    float depth=drift+.124*(grit-.5)+.086*seam-.336*(1.-ring)-.173*wood-.086*road;
+    depth+=.111*(1.-floorAO)-.253*track-.086*paving.w;
+    float cover=smoothstep(.153,.562,depth);
+    // Cold diffuse skylight in the shade, warmer crystals on the crests.
+    float slope=clamp(.24+key*.99,.28,.96);
+    vec3 snow=mix(vec3(.444,.527,.689),vec3(.922,.824,.788),mask*slope);
+    snow*=.827+.094*grit+.146*paving.z+.105*drift;
+    snow*=.337+.663*floorAO;
+    lit=mix(lit*(1.-.135*track),snow,cover*(.925-.144*wood-.173*track));
+    float crystal=smoothstep(.821,.973,grit)*mask;
+    lit+=cover*(sunTint*(.152*crystal+.083*glint*mask)+vec3(.034,.046,.078)*fres);
+    lit+=.077*streetGlow(W)*floorAO;
  }
  // A single bilinear lookup supplies thickness, dried residue and the
  // surface slope for sunset reflections. No full-screen water pass.
@@ -271,19 +279,37 @@ export const surfaceLighting = `
  if(omen.w>.5){
     if(surface>44.5&&surface<45.5){
       float glow=.9+.1*sin(1.82*clock+W.x*1.16+W.y*.93+W.z);
-      lit=col*glow*1.55+vec3(.105,.081,.047);
+      float core=pow(abs(dot(n,v)),1.44);
+      lit=col*glow*(.86+.44*core)+vec3(.91,.739,.427)*(.132+.63*core*core);
+    }else if(surface>47.5){
+      float fill=pow(max(0.,dot(-v,sun)),2.);
+      lit+=col*vec3(.34,.32,.187)*(.52+fill);
+      lit+=vec3(.059,.045,.016)*fres;
     }else if(surface>45.5&&surface<46.5){
-      lit=vec3(.90,.947,1.)*illumination*.887;
+      float wrap=smoothstep(-.52,.98,dot(trueN,sun));
+      float fluff=1.-smoothstep(3.,16.,length(W-eye));
+      float grain=.5;
+      if(fluff>.001){
+        vec2 st=W.xz+W.y*vec2(.331,.762);
+        grain=mix(.5,.71*valueNoise(st*68.)+.29*valueNoise(st*19.),fluff);
+      }
+      vec3 ice=mix(vec3(.433,.494,.619),vec3(.664,.751,.91),lum);
+      ice=mix(ice,vec3(1.,.876,.794),wrap*mask*.81);
+      lit=col*(ice*(.897+.2*grain)+sky*(.105*fres)+sunTint*mask*.172*smoothstep(.793,.97,grain));
     }else if(surface>46.5&&surface<47.5){
-      float gl=pow(max(0.,dot(n,normalize(sun+v))),32.);
-      lit=col*(.084+illumination)+sky*.26*fres+gl*vec3(1.,.86,.51);
+      float gl=pow(max(0.,dot(n,normalize(sun+v))),56.);
+      float stripe=1.-smoothstep(.043,.195,abs(mirrorRay.y-.25));
+      vec3 lacquer=mix(col*illumination,col*vec3(.174,.132,.118),.32*(1.-lum));
+      lit=lacquer+sky*(.075+.36*fres)+vec3(1.,.816,.456)*(.164*stripe+gl*(.47+.79*mask));
     }else if(surface<40.5){
       float up=trueN.y;
       if(W.y>.13 && up>.31 && (surface<2.5||surface>4.5)){
         float flakes=valueNoise(W.xz*6.38+W.y*.59);
-        float frosting=smoothstep(.61,.95,up+flakes*.39-.19);
+        float frosting=smoothstep(.588,.973,up+flakes*.45-.24);
         vec3 snow=mix(vec3(.39,.481,.649),vec3(.979,.877,.834),mask)*(.892+.145*flakes);
-        lit=mix(lit,snow,frosting*(surface>39.5?.47:.79));
+        float amount=(abs(surface-10.)<.48||abs(surface-6.)<.48)?.24:(surface>39.5?.46:.76);
+        snow*=clamp(.94+.31*(key-.5)+.145*(finishRough-.54),.788,1.083);
+        lit=mix(lit,snow,frosting*amount);
       }
     }
  }
@@ -324,9 +350,13 @@ export const lightFinish = `
  else if(W.z>41.&&W.x>7.5)fog*=.642;
  #endif
  if(omen.w>.5){
-   mist=mix(mist,vec3(.63,.666,.812),.73);
-   fog=1.-(1.-fog)*exp(-max(0.,d-6.)*.0062);
+   mist=mix(mist,vec3(.581,.642,.776),.62);
+   fog=1.-(1.-fog)*exp(-max(0.,d-6.)*.0049);
  }
+ #ifdef COAST
+ // Preserve depth between the first and last row of hotel windows.
+ if(surface>.5 && surface<1.5)fog*=.756;
+ #endif
  mist=mix(mist,vec3(.397,.149,.158),omen.x);
  fog=1.-(1.-fog)*exp(-omen.x*max(0.,d-6.)*.0125);
  lit=mix(lit,mist,fog);

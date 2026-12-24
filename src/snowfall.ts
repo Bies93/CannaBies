@@ -9,9 +9,9 @@ attribute vec2 uv;
 attribute vec4 color;
 uniform mat4 viewProjection;
 uniform vec3 viewer;
-uniform float time;
+uniform float time,aspect;
 varying vec2 q;
-varying vec2 light;
+varying vec3 light;
 void main(){
  float seed=color.a;
  float pace=.56+.62*color.g;
@@ -27,23 +27,28 @@ void main(){
  float d=length(relative);
  float alpha=smoothstep(.33,1.63,d)*(1.-smoothstep(.38*span,.5*span,d));
  alpha*=smoothstep(.0,.32,p.y)*(1.-smoothstep(5.4,6.99,abs(relative.y)));
- float radius=(.009+color.r*color.r*.032)*(.68+.32*smoothstep(1.,5.,d));
- float blur=1.-smoothstep(.4,2.,d);
- vec2 corner=uv*vec2(1.,1.16);
+ float radius=(.011+color.r*color.r*.031)*(.52+.48*smoothstep(.72,4.2,d));
+ float blur=1.-smoothstep(.42,2.4,d);
+ vec2 corner=uv*vec2(1.,1.+.21*color.g);
  vec4 clip=viewProjection*vec4(p,1.);
- clip.xy+=vec2(corner.x-.13*corner.y,corner.y)*max(.00225*d,radius)*(1.+blur*.7);
+ // Keep the near field light in the line of sight. Scale in viewport
+ // pixels so widescreen displays do not stretch flakes into horizontal ovals.
+ vec2 focus=clip.xy*vec2(aspect,1.)/max(.05,clip.w);
+ alpha*=1.-.52*(1.-smoothstep(.02,.19,dot(focus,focus)))*(1.-smoothstep(2.,6.,d));
+ float sunset=clamp(.38+dot(relative,vec3(-.69,.13,.42))/max(.1,d),0.,1.);
+ clip.xy+=vec2((corner.x-.175*corner.y)/aspect,corner.y)*max(.00263*d,radius)*(1.+blur*.93);
  gl_Position=clip;
  q=uv;
- light=vec2(alpha*(.72+.23*cos(t*2.7+seed))*(1.-blur*.64),blur);
+ light=vec3(alpha*(.665+.194*cos(t*2.7+seed))*(1.-blur*.69),blur,sunset);
 }`
 const fragmentSource = `
 precision highp float;
 varying vec2 q;
-varying vec2 light;
+varying vec3 light;
 void main(){
  float r=dot(q,q);
  float a=1.-smoothstep(.115-light.y*.15,.96,r);
- gl_FragColor=vec4(1.,.989,.976,light.x*a);
+ gl_FragColor=vec4(mix(vec3(.794,.873,1.),vec3(1.,.954,.863),light.z),light.x*a);
 }`
 export function snowfall(scene: Scene) {
   const mat = new ShaderMaterial(
@@ -52,7 +57,7 @@ export function snowfall(scene: Scene) {
     { vertexSource, fragmentSource },
     {
       attributes: ['position', 'uv', 'color'],
-      uniforms: ['viewProjection', 'viewer', 'time'],
+      uniforms: ['viewProjection', 'viewer', 'time', 'aspect'],
       needAlphaBlending: true,
     },
   )
@@ -85,6 +90,7 @@ export function snowfall(scene: Scene) {
       if (!cam) return
       mat.setVector3('viewer', cam.position)
       mat.setFloat('time', t)
+      mat.setFloat('aspect', scene.getEngine().getAspectRatio(cam))
       mesh.subMeshes[0].indexCount = [0, 3200, 6200, 9800][quality] * 6
     },
   }

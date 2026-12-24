@@ -1,6 +1,6 @@
 import type { Kit, Model } from './cityModel'
 import type { Mesh, P } from './geo'
-import { cos, sin, tone } from './geo'
+import { marketStall } from './cityMarket'
 import type { Obstacle } from './physics'
 
 export type Material = 'palm' | 'lamp' | 'stall' | 'bench' | 'van' | 'shade' | 'crate' | 'glass' | 'pot'
@@ -101,49 +101,7 @@ export function markets(make: Break) {
   ]) {
     make('stall', ({ g, town }) => {
       town.rect(x, z, 2.38, 1.19, 2.56, 'stall')
-      const stripe = style ? 'd46331' : '247980'
-      g.at(x, 0, z, 0, () => {
-        g.paint(8, () => {
-          for (const s of [-1, 1]) {
-            for (const d of [-1, 1]) g.box('794b31', s * 1.1, 1.16, d * 0.49, 0.102, 2.32, 0.102)
-            for (let j = 0; j < 6; j++)
-              g.box(tone('925632', 1 + 0.09 * sin(j * 4)), 0, 0.091 + j * 0.147, s * 0.543, 2.25, 0.141, 0.055)
-            for (let j = 0; j < 6; j++)
-              g.box(tone('aa744b', 1 + 0.07 * cos(j * 4)), s * 1.123, 0.091 + j * 0.147, 0, 0.045, 0.141, 1.09)
-            g.box('4a3322', 0, 2.14, s * 0.515, 2.47, 0.141, 0.104)
-            g.box('573623', s * 0.69, 0.47, -0.589, 0.12, 0.87, 0.065)
-          }
-          g.box('d09d64', 0, 0.91, 0, 2.47, 0.09, 1.32)
-          for (let r = -1; r <= 1; r++) {
-            for (const d of [-1, 1]) g.box('795037', r * 0.709, 1.015, d * 0.343, 0.69, 0.15, 0.046)
-            for (let i = 0; i < 8; i++) {
-              const t = i % 4
-              g.ball(
-                ['cc5827', 'b5b739', 'eeb733'][r + 1],
-                r * 0.709 + (t - 1.5) * 0.156,
-                1.076 + 0.037 * sin(i * 1.8),
-                i < 4 ? -0.14 : 0.068,
-                0.09,
-                0.097,
-                0.092,
-                8,
-                5,
-              )
-            }
-          }
-        })
-        g.paint(41, () => {
-          for (let i = -5; i <= 5; i++) {
-            const tint = i % 2 ? stripe : 'f3ddb7',
-              X = i * 0.235
-            for (const side of [-1, 1]) {
-              g.rod(tint, [X, 2.59, 0], [X, 2.235, 0.89 * side], 0.137, 0.135, 8)
-              g.box(tint, X, 2.152, side * 0.841, 0.237, 0.221, 0.067)
-              g.ball(tint, X, 2.044, side * 0.841, 0.118, 0.059, 0.034, 8, 4)
-            }
-          }
-        })
-      })
+      g.at(x, 0, z, 0, () => marketStall(g, style))
     })
   }
   for (const [x, z] of [

@@ -244,6 +244,7 @@ uniform vec4 pose,rig,complexion;
 uniform vec3 eye;
 uniform vec4 pickup;
 varying float propCover,propFocus;
+varying vec3 propLocal;
 #endif
 #ifdef HERO
 uniform vec4 gripTarget,strokePose;
@@ -347,6 +348,7 @@ ${actorMotion}
  W=(world*vec4(p,1.)).xyz;
  N=mat3(world)*n;
  #if defined(PROP) && !defined(OCCLUSION)
+ propLocal=position;
  // Test the centre, so each panel, valve and seam fades as one unit.
  vec3 offset=world[3].xyz-eye;
  propFocus=distance(world[3].xyz,pickup.xyz)<.005 ? pickup.w : 0.;
@@ -389,6 +391,7 @@ varying vec2 U;
 uniform vec3 eye;
 #ifdef PROP
 varying float propCover,propFocus;
+varying vec3 propLocal;
 #endif
 uniform float outfit;
 uniform sampler2D tex,shade,heroMap;
@@ -396,6 +399,7 @@ uniform vec4 pose,rig,complexion;
 #if defined(ACTOR) && !defined(HERO)
 varying vec3 rest;
 uniform vec4 dissolve,acting,wear;
+uniform float inReach;
 uniform sampler2D prints;
 #endif
 ${lightingLibrary}
@@ -423,6 +427,13 @@ void main(){
     float density=smoothstep(.165,.99,line.a);
     col=mix(complexion.rgb*.944,line.rgb*.714+.095*complexion.rgb,density*(facePart>20.5?.96:.86));
    }
+ }
+ #endif
+ #ifdef EVERGREEN
+ if(surface>47.5){
+   vec4 spray=texture2D(tex,U);
+   if(spray.a<.405)discard;
+   col*=spray.rgb/spray.a;
  }
  #endif
  #ifdef PRINT
@@ -516,10 +527,14 @@ ${eventGrade}
    if(t==30.)lit+=vec3(.941,.742,.237)*(.17+.85*pow(max(0.,dot(n,normalize(sun+v))),21.));
    if(t==31.)lit=cloth*1.5+vec3(.113,.071,.043);
  }
+ #ifndef HERO
+ // A grazing catchlight follows only the guest that E would actually grab.
+ // Keep the eyes, skin tone and clothing readable against the snow.
+ if(inReach>.5){
+   float edgeLight=1.-smoothstep(.06,.53,abs(dot(n,v)));
+   lit+=vec3(1.,.698,.261)*(.036+.415*edgeLight)*(.87+.13*sin(clock*6.));
+ }
  #endif
- #ifdef HAND
- if(omen.w>.5 && floor(U.x+.08)==9. && outfit<.5)
-   lit=mix(lit,lit*vec3(2.26,.53,.61)+vec3(.134,.011,.02)*(.48+key*mask),.85);
  #endif
 ${lightFinish}
 }`
@@ -547,6 +562,7 @@ export function shader(scene: Scene, name: string, mode = '', tex?: Texture, sha
         'rightLeg',
         'stepMix',
         'dissolve',
+        'inReach',
         'acting',
         'wear',
         'clock',
@@ -586,7 +602,7 @@ export function shader(scene: Scene, name: string, mode = '', tex?: Texture, sha
   m.setVector4('fireLight', fireLight)
   m.setVector4('sigil', sigil)
   m.metadata = { pass: mode, reflectionOrigin: null }
-  if (mode === 'ACTOR') m.setFloat('localCapture', 0)
+  if (mode === 'ACTOR') m.setFloat('localCapture', 0).setFloat('inReach', 0)
   bindDistrict(m, scene, mode)
   if (mode === 'ACTOR' || mode === 'HAND') m.setFloat('outfit', 0)
   if (tex) m.setTexture('tex', tex)

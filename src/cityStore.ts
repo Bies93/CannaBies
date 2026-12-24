@@ -1,5 +1,5 @@
 import { pi, tone, rng } from './geo'
-import { type Kit, local, timber, pair, fixture, roofHit } from './cityModel'
+import { type Kit, local, timber, glow, pair, fixture, roofHit } from './cityModel'
 import {
   upright,
   iron,
@@ -35,8 +35,17 @@ function rail(kit: Kit, x: number, y: number, z: number, w: number, h: number, l
   g.paint(upright, () => {
     for (let j = 1; j < n; j++) {
       const X = x + (j / n - 0.5) * w
-      g.box(j % 5 ? (light ? '906e50' : teak) : oak, X, y + h * 0.54, z, 0.048, h - 0.081, 0.057)
-      if (j % 4 === 0) mid.box(ash, X, y + h * 0.8, z, 0.071, 0.038, 0.079)
+      const post = j % 4 === 0
+      g.box(
+        post ? oak : light ? '906e50' : teak,
+        X,
+        y + h * 0.54,
+        z,
+        post ? 0.069 : 0.043,
+        h - 0.081,
+        post ? 0.082 : 0.057,
+      )
+      if (post) mid.paint(timber, () => mid.box(ash, X, y + h * 0.8, z, 0.084, 0.038, 0.094))
     }
   })
 }
@@ -48,12 +57,52 @@ function column(kit: Kit, x: number, z: number, y: number, h: number, size = 0.1
     g.box(teak, x, y + 0.115, z, size + 0.045, 0.226, size + 0.047)
     g.box(teak, x, y + h - 0.109, z, size + 0.051, 0.207, size + 0.058)
   })
+  function postBand(offset: number, height: number, color: string) {
+    mid.box(color, x, y + offset, z, size + 0.067, height, size + 0.072)
+  }
+  // A stone shoe keeps the ground-floor timbers out of the surf.
+  if (y < 0.1) {
+    g.paint(roughStone, () => g.box('6a5949', x, y + 0.048, z, size + 0.104, 0.13, size + 0.104))
+    mid.paint(iron, () => postBand(0.134, 0.036, '47382f'))
+  }
+  mid.paint(timber, () => {
+    postBand(0.226, 0.034, oak)
+    postBand(h - 0.209, 0.043, 'ad8661')
+  })
   if (braces)
     for (let s of pair) beam(mid, oak, [x, y + h - 0.731, z], [x + 0.619 * s, y + h - 0.072, z], 0.086, 0.096)
   hi.paint(iron, () => {
     for (let b of [0.169, h - 0.592, h - 0.193])
       hi.plumb(oxide, x, y + b, z - size * 0.5 - 0.026, 0.023, 0.032, 0.019, 6)
   })
+}
+
+// Broad brass shades break up the sign skyline. The warm underside is
+// emissive geometry in the same facade batch, even in the reflection pass.
+function litSign(
+  kit: Kit,
+  cell: number,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  color: string,
+  boards: number,
+) {
+  const { g, mid } = kit
+  signboard(kit, cell, x, y, z, w, h, color, boards)
+  const top = y + h / 2
+  for (const p of [-0.367, 0, 0.367]) {
+    const u = x + w * p
+    g.paint(iron, () => {
+      g.rod(oxide, [u, top + 0.031, z], [u, top + 0.237, z - 0.129], 0.031, 0.023, 6, false)
+      g.rod(oxide, [u, top + 0.237, z - 0.129], [u, top + 0.232, z - 0.393], 0.023, 0.022, 6, false)
+      g.cyl('4e4031', u, top + 0.175, z - 0.393, 0.167, 0.134, 0.054, 10)
+    })
+    mid.paint(iron, () => mid.cyl(brass, u, top + 0.109, z - 0.393, 0.173, 0.024, 0.173, 10))
+    g.paint(glow, () => g.cyl('ffc579', u, top + 0.09, z - 0.393, 0.129, 0.042, 0.152, 10))
+  }
 }
 
 export function motel(kit: Kit) {
@@ -117,7 +166,7 @@ export function motel(kit: Kit) {
     if (j === 1 || j === 3 || j === 6)
       stringLights(kit, [a, top - 0.267, -0.981], [b, top - 0.267, -0.981], 0.155, 6)
   }
-  signboard(kit, 0, 0.136, 3.324, fascia - 0.209, 10.186, 1.123, '485559', 5)
+  litSign(kit, 0, 0.136, 3.324, fascia - 0.209, 10.186, 1.123, '395859', 5)
   for (let x of [-4.713, -1.307, 1.455, 4.854]) {
     mid.paint(iron, () => mid.box(oxide, x, 3.508, fascia - 0.093, 0.116, 1.307, 0.207))
   }
@@ -237,7 +286,7 @@ export function highTide(kit: Kit) {
   const L = x - 4.951,
     R = x + 4.951
   gabledRoof(kit, gable, 3.684, -0.93, 10.44, 7.783, 2.256, 273)
-  signboard(kit, 1, gable, 4.012, signZ, 8.141, 1.627, '294954', 6)
+  litSign(kit, 1, gable, 4.012, signZ, 8.141, 1.627, '294954', 6)
   thatching(
     kit,
     [

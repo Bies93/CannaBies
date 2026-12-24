@@ -158,6 +158,14 @@ export const actorMotion = `
      p=mix(p,position,seam);
      n=mix(n,normal,seam);
    }else if(head){
+     // The soft end of the seasonal hat lags behind a head turn. The
+     // brim stays attached on both crowd detail levels.
+     if(uv.x>=28. && id==4.25){
+       float tip=smoothstep(.058,.109,abs(position.x))*smoothstep(1.088,1.128,position.y);
+       p.x+=tip*(.012*shoulderBeat-.012*look+.008*caught*sin(8.*t+wear.x));
+       p.y+=tip*(.014*air*move-.006*alarm);
+       p.z-=tip*move*(.016+.009*jog);
+     }
      if(abs(id-5.)<.45){
        float tail=smoothstep(.0,.115,1.064-position.y);
        p.y+=tail*move*(.021+.025*air);p.z-=tail*move*.025;
@@ -214,23 +222,32 @@ export const actorSurface = `
  float part=floor(U.x+.03);
  float region=abs(surface);
  // Inset seams, collars and inner limbs are occluded by neighbouring geometry.
- float skyView=.5+.5*n.y;
+ float skyView=lum;
  float oblique=clamp(dot(n,normalize(vec3(-.48,.46,-.77))),-.61,1.);
  lit*=.913+.092*skyView+.063*oblique;
  float u=fract(U.x)*1.33333333,h=U.y;
  vec3 reflected=reflect(-v,n);
- float edge=pow(max(0.,1.-abs(dot(n,v))),3.);
+ float edge=fres;
  // Broad warm light scattered through exposed cloth and fine hair, with a
  // softer skylight response in the palm shadows at dusk.
  float wrapLight=(.31+.69*mask)*(.46+.54*key);
  lit+=sunTint*wrapLight*(.187*edge+.128*max(0.,n.y)+.103*col);
  float sharp=pow(max(0.,dot(reflected,sun)),41.)*mask;
  float soft=pow(max(0.,dot(reflected,sun)),9.)*mask;
- float closeUp=1.-smoothstep(2.2,8.0,length(W-eye));
- float fine=1.-smoothstep(.86,3.8,length(W-eye));
+ float range=length(W-eye);
+ float closeUp=1.-smoothstep(2.2,8.0,range);
+ float fine=1.-smoothstep(.86,3.8,range);
  vec2 panel=vec2(u*19.,h*29.);
- float fleck=(hash21(floor(panel*15.))-.5)*fine;
- float fiber=sin(1187.*u+7.*h)*sin(h*1136.-u*14.)*fine;
+ // Filter cloth patterns by their screen footprint. Small folds survive
+ // on a running guest after individual yarns have become subpixel.
+ vec2 footprint=fwidth(panel);
+ float yarn=fine*(1.-smoothstep(.024,.099,max(footprint.x,footprint.y*.64)));
+ float fleck=(hash21(floor(panel*15.))-.5)*yarn;
+ float fiber=sin(1187.*u+7.*h)*sin(h*1136.-u*14.)*yarn;
+ // Reflected light from the ground fills faces in shadow. It is cooler
+ // and stronger on snow, weakest on the upward planes in direct sun.
+ vec3 groundFill=mix(vec3(.113,.079,.053),vec3(.143,.153,.187),step(.5,omen.w));
+ groundFill*=closeUp*(1.-key*mask)*(.97-.53*skyView);
  if(part==16.){
    lit=col*(.25+.21*skyView+.13*key*mask)+.039*sharp;
  }else if(part>16.5){
@@ -240,8 +257,14 @@ export const actorSurface = `
       float cheeks=exp(-abs(rest.y-1.027)*81.)*smoothstep(.009,.026,abs(rest.x))*smoothstep(.032,.049,rest.z);
       float wrap=.34+.66*skyView;
       float bounceLight=(.31+.69*mask);
-      lit+=col*vec3(.161,.117,.086)*(1.-key);
+      float front=smoothstep(.011,.051,rest.z);
+      lit+=col*(vec3(.161,.117,.086)*(1.-key)+groundFill*(.57+.94*front));
       lit+=vec3(.029,.006,.003)*cheeks;
+      // Warm transmission on the cheek and ear edges, with a tighter
+      // sheen on the nose and the wet lower lip.
+      float lip=(1.-smoothstep(.001,.005,abs(rest.y-1.001)))*(1.-smoothstep(.006,.021,abs(rest.x)))*front;
+      lit+=vec3(.129,.036,.014)*closeUp*edge*(.31+.69*wrapLight);
+      lit+=vec3(.92,.79,.69)*closeUp*(.082*nose+.085*lip)*(.22+soft);
       lit+=vec3(1.,.844,.761)*bounceLight*(.035*soft+.023*sharp+.027*nose*wrap);
       lit*=1.+(hash21(floor(rest.xy*4275.+rest.z*17.))-.5)*.032*fine;
       lit*=.864+.136*smoothstep(.961,1.005,rest.y+rest.z*.246);
@@ -249,7 +272,7 @@ export const actorSurface = `
       float beardLine=.994+.027*smoothstep(.013,.041,x);
       float jaw=(1.-smoothstep(beardLine-.009,beardLine+.008,rest.y))*smoothstep(-.018,.024,rest.z);
       float tash=(1.-smoothstep(.014,.021,x))*smoothstep(1.002,1.008,rest.y+.31*x)*(1.-smoothstep(1.011,1.014,rest.y+.31*x));
-      float bristles=hash21(floor(rest.xy*2718.));
+      float bristles=mix(.5,hash21(floor(rest.xy*2718.)),fine);
       lit*=1.-.395*complexion.w*max(jaw,.94*tash)*(.763+.328*bristles);
       if(fine>.01){
         float band=exp(-abs(rest.y-1.042)*88.)*smoothstep(.032,.052,rest.z);
@@ -259,24 +282,27 @@ export const actorSurface = `
         float furrow=sin(1672.*rest.y+2.6*sin(rest.x*111.));
         float age=1.-step(.12,min(abs(mod(wear.x-1.,13.)-4.),abs(mod(wear.x-1.,17.)-7.)));
         float lines=smoothstep(1.047,1.061,rest.y)*(1.-smoothstep(1.067,1.089,rest.y));
-        lit*=1.-.093*band-.11*age*lines*max(.0,furrow);
+        lit*=1.-fine*(.093*band+.11*age*lines*max(.0,furrow));
         lit+=fine*heat*(vec3(.081,.007,.002)*cheeks+vec3(.94,.83,.68)*(.19*sharp+.32*sweat*(.05+soft+edge)));
       }
    }else if(part<18.5)lit*=.315;
    else if(part<19.5){
       float wet=pow(max(0.,dot(reflected,normalize(vec3(-.413,.614,-.712)))),66.);
       float rim=1.-smoothstep(.032,.048,abs(rest.y-1.043)+.026);
-      lit*=.82+.113*skyView;
-      lit+=fine*rim*vec3(.18,.19,.21)*pow(max(0.,dot(n,normalize(vec3(.07,.34,.93)+v))),72.);
+      lit*=.82+.113*skyView+groundFill;
+      // Camera-relative catchlight remains visible when a held guest
+      // looks away from the setting sun.
+      vec3 catchRay=normalize(v+vec3(-.133,.231,.0));
+      lit+=closeUp*rim*vec3(.43,.47,.54)*pow(max(0.,dot(n,catchRay)),93.);
       lit+=vec3(.392,.391,.377)*(.69*sharp+wet)+sky*.067;
       lit+=vec3(.97,.89,.82)*fine*(.035+.16*acting.z)*pow(max(0.,dot(n,normalize(sun+v))),118.);
    }else if(part>21.5){
       lit*=.952+.051*fine*(hash21(floor(rest.xy*4217.))-.5);
-      lit+=vec3(.967,.843,.711)*(.056*soft+.023*edge+.031*sharp);
+      lit+=vec3(.967,.843,.711)*(.056*soft+.038*edge+.031*sharp);
    }else lit*=.954;
  }else if(part<.5){
    // Diffuse red bounce in skin shadow, weak highlights across forehead and nose.
-   lit+=col*vec3(.139,.086,.051)*(1.-key)+vec3(1.,.72,.59)*(.038*soft+.023*sharp);
+   lit+=col*(vec3(.139,.086,.051)*(1.-key)+groundFill)+vec3(1.,.72,.59)*(.038*soft+.023*sharp);
    lit*=1.+fleck*.043;
    if(region>3.5&&region<4.5){
      float orbit=exp(-abs(h-1.046)*101.);
@@ -313,7 +339,11 @@ export const actorSurface = `
    }
    float crinkle=sin(panel.x*1.73+sin(panel.y*.79)*1.33)*sin(panel.y*1.7);
    float thread=part>5.?fiber+fleck:fiber*.45+fleck*.54;
-   lit*=1.061+.074*crinkle*closeUp+.067*thread;
+   lit*=1.043+.084*crinkle*closeUp+.081*thread;
+   // Keep the garment colour legible in the crowd against sand or snow.
+   float clothLuma=dot(lit,vec3(.26,.61,.13));
+   lit=mix(vec3(clothLuma),lit,1.095+.07*(1.-closeUp));
+   lit+=col*groundFill*.43+edge*sky*(part==7.?.067:.034);
    if(region<.5&&h>.596&&h<.783){
      float compression=sin(h*106.+1.68*sin(17.68*u))+.48*cos(h*157.-u*21.);
      lit*=1.+.098*compression*closeUp*(1.-smoothstep(.026,.093,abs(h-.679)));
@@ -329,7 +359,8 @@ export const actorSurface = `
    if(region<.5&&h>.814){
      float neck=length(vec2(rest.x,(rest.z+.006)*.86));
      float crease=exp(-abs(neck-.053)*64.)*smoothstep(.842,.944,h);
-     lit*=1.-.276*crease;
+     float shoulder=smoothstep(.851,.921,h)*(1.-smoothstep(.049,.149,abs(rest.x)));
+     lit*=1.-.276*crease-.154*shoulder;
    }
    if(region>.5&&region<1.5){
      float cuff=smoothstep(.11,.193,h)*(1.-smoothstep(.195,.295,h));
@@ -339,21 +370,26 @@ export const actorSurface = `
    }
    if(part>2.5&&part<3.5){
      // Flannel has two dark warp bands and a fine cream thread.
-     vec2 q=fract(panel*vec2(.658,.49)+crinkle*.021);
-     float dark=step(.64,q.x)+step(.63,q.y);
-     float line=step(.92,q.x)+step(.94,q.y);
+     vec2 pitch=vec2(.658,.49);
+     vec2 q=panel*pitch+crinkle*.021;
+     vec2 aa=clamp(.5*footprint*pitch,.003,.43);
+     vec2 strips=1.-smoothstep(.18-aa,.18+aa,abs(fract(q-.32)-.5));
+     vec2 threadLine=1.-smoothstep(.037-aa,.037+aa,abs(fract(q-.46)-.5));
+     vec2 resolved=1.-smoothstep(vec2(.26),vec2(.85),footprint*pitch);
+     float dark=dot(mix(vec2(.36),strips,resolved),vec2(1.));
      lit*=1.-(.17+.14*closeUp)*dark;
-     lit+=vec3(.20,.183,.16)*line*closeUp;
+     lit+=vec3(.20,.183,.16)*dot(threadLine,resolved)*closeUp;
    }else if(part>3.5&&part<4.5){
      // Broken foliage print, with seams and a smaller horizontal repeat.
      vec2 q=panel*vec2(.54,.74);q.x+=.43*floor(q.y);
      vec2 leaf=fract(q)-.5;
      float a=atan(leaf.y,leaf.x);
      float petal=length(leaf)-.17-.092*cos(5.*a+floor(q.x));
-     float print=(1.-smoothstep(.0,.065,petal))*(.41+.41*closeUp);
+     float softness=min(.28,.03+.27*max(footprint.x,footprint.y));
+     float print=(1.-smoothstep(.03-softness,.03+softness,petal))*(.41+.41*closeUp);
      lit=mix(lit,vec3(.79,.741,.618)*(.47+.38*key*mask+.14*n.y),print);
    }else if(part>4.5&&part<5.5){
-     lit*=.944+.061*fine*sin(u*477.+h*708.)+.148*edge;
+     lit*=.944+.061*yarn*sin(u*477.+h*708.)+.148*edge;
    }else if(part>6.5&&part<7.5){
      lit*=.994+.041*fine*sin(185.*u);
    }else if(part>7.5){

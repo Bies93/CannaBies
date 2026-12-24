@@ -250,6 +250,6 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
     },
     streets,
     streetsInGlass,
-    animated: [skyMat, glassMat, streets, streetsInGlass, horizonMat],
+    animated: [skyMat, glassMat, streets, streetsInGlass, horizonMat, christmas.firMaterial],
   }
 }
