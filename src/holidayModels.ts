@@ -18,7 +18,7 @@ export function lamp(g: Model, glows: Spark[], at: P, i: number, r = 0.048) {
   g.paint(bulb, () => shell(g, color, at, [r, 1.22 * r, r], 6, 3))
   glows.push({
     at: g.point(at),
-    r: r * 5,
+    r: r * 6.35,
     color: [
       parseInt(color.slice(0, 2), 16) / 255,
       parseInt(color.slice(2, 4), 16) / 255,

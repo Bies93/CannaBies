@@ -1,4 +1,6 @@
-import { pierEdge } from './layout'
+import { bounds, pierEdge } from './layout'
+import { palmTrunk } from './cityGarden'
+import { setWinterLight } from './lighting'
 import { sleigh } from './sleigh'
 import type { Game } from './game'
 import type { Mesh, Scene, ShaderMaterial, P } from './geo'
@@ -61,6 +63,21 @@ export class Christmas {
         this.versions.push({ object, summer, winter: { meshes: [replacement], sections } })
         this.decor.push({ owners: [object], indices: [], sparks })
       }
+      if (object.kind === 'palm' && z === -3.54) {
+        // The plaza palms have a fixed lean. Follow their actual trunk profile.
+        const { ring } = palmTrunk(x, z, o.h, 0)
+        add([object], (g, s) => {
+          let prev: P | undefined
+          for (let j = 0; j <= 84; j++) {
+            const t = (0.69 + (3.65 * j) / 84) / o.h
+            const angle = (j * Math.PI) / 7
+            const at = ring(t, angle, 1.139)
+            if (prev) g.rod('263c2d', prev, at, 0.012, 0.012, 4, false)
+            if (j % 2 === 0) lamp(g, s, ring(t, angle, 1.21), j % 6 === 0 ? 0 : 2, 0.036)
+            prev = at
+          }
+        })
+      }
       if (object.kind === 'lamp') {
         add([object], (g, s) => {
           const a = Math.atan2(x, z + 4)
@@ -85,15 +102,34 @@ export class Christmas {
     for (const [kind, z, level, sag] of [
       ['lamp', 11.45, 3.54, 0.42],
       ['lamp', -15.4, 3.77, 0.57],
-      ['palm', -3.54, 4.34, 0.52],
+      ['palm', -3.54, 4.19, 0.864],
     ] as const) {
       const supports = pair(kind, z)
       if (supports.length !== 2) continue
       const ends = supports.map((s) => {
         const x = s.walls[0].x
-        return [x + (kind === 'palm' ? Math.sign(x) * 1.31 : 0), level, z] as P
+        if (kind === 'palm') {
+          const { h } = s.walls[0]
+          return palmTrunk(x, z, h, 0).track(level / h)
+        }
+        return [x, level, z] as P
       })
       add(supports, (g, s) => garland(g, s, ends[0], ends[1], sag, 1))
+    }
+    // Longitudinal strings frame the view out to sea, leaving the central sky open.
+    for (const side of [-1, 1]) {
+      for (const row of [
+        [-15.4, -0.28, 11.45],
+        [-10.7, -0.83],
+      ]) {
+        const posts = row.map((z) => pair('lamp', z).find((p) => Math.sign(p.walls[0].x) === side))
+        const anchor = ({ walls: [p] }: Structure): P => [p.x, p.h - 0.62, p.z]
+        for (let i = 1; i < posts.length; i++) {
+          const a = posts[i - 1],
+            b = posts[i]
+          if (a && b) add([a, b], (g, s) => garland(g, s, anchor(a), anchor(b), 0.47))
+        }
+      }
     }
     add([], (g, s) => {
       for (const sign of [-1, 1]) {
@@ -105,7 +141,14 @@ export class Christmas {
           garland(g, s, [x * sign, y, z1], [x * sign, y, z2], 0.384, n)
         }
         // Soft amber fairy lights along the pier railing.
-        garland(g, s, [0, 1.064, pierEdge - 0.104], [16 * sign, 1.064, pierEdge - 0.104], 0.119, 8)
+        garland(
+          g,
+          s,
+          [0, 1.064, pierEdge - 0.104],
+          [bounds.x * sign, 1.064, pierEdge - 0.104],
+          0.119,
+          bounds.x / 2,
+        )
       }
       for (const x of [-24, -12, -4, 4, 12, 24]) {
         const w = Math.abs(x) === 24 ? 7.95 : 3.895
@@ -123,6 +166,7 @@ export class Christmas {
   set(on: boolean, detail: number) {
     this.enabled = on
     omen.w = Number(on)
+    setWinterLight(on)
     this.mesh.setEnabled(on)
     this.flakes.mesh.setEnabled(on)
     if (!on) this.flight.reset()
@@ -161,7 +205,7 @@ export class Christmas {
     const eye = g.camera.position
     const a = cos(g.camera.rotation.y),
       b = sin(g.camera.rotation.y)
-    const range = g.world.detail === 1 ? 180 : 610
+    const range = g.world.detail === 1 ? 196 : 841
     const width = Math.tan(g.camera.fov * 0.5) * g.scene.getEngine().getAspectRatio(g.camera) + 0.17
     const end = Math.min(g.fx.count + 760, 4100 - g.fx.particles.length)
     for (const {
@@ -175,7 +219,7 @@ export class Christmas {
       const forward = dx * b + dz * a
       if (forward < 0.2 || dx * dx + dz * dz > range || Math.abs(dx * a - dz * b) > width * forward + 1.6)
         continue
-      const k = 0.58 + 0.14 * sin(x * 2.35 + z + y * 1.78 + g.clock * 2.6)
+      const k = 0.706 + 0.13 * sin(x * 2.35 + z + y * 1.78 + g.clock * 2.6)
       g.fx.quad(x, y, z, [r * a, 0, -r * b], [0, r, 0], color, k, 5)
     }
   }

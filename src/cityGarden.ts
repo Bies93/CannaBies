@@ -2,8 +2,7 @@ import { type P, pi, tau, cos, sin, rng, tone, add, sub, unit, mul, cross, clamp
 import { type Model, type Kit, pair, plant, frond } from './cityModel'
 
 // All growth follows the same tilted centre line, including the woven rope.
-function palm(kit: Kit, x: number, z: number, h: number, seed: number, datePalm = false) {
-  const { g, mid, hi, town, shade } = kit
+export function palmTrunk(x: number, z: number, h: number, seed: number, datePalm = false) {
   const rand = rng(seed * 71321 + 1088)
   const front = z === -3.54
   const side = x > 0 ? 1 : -1
@@ -26,6 +25,12 @@ function palm(kit: Kit, x: number, z: number, h: number, seed: number, datePalm 
     const r = rad(t) * k * (1 + 0.024 * sin(a * 7 + t * 16) + 0.014 * cos(a * 3 + seed + t * 27))
     return add(track(t), [sin(a) * r, 0, cos(a) * r])
   }
+  return { track, rad, ring, rand, front }
+}
+
+function palm(kit: Kit, x: number, z: number, h: number, seed: number, datePalm = false) {
+  const { g, mid, hi, town, shade } = kit
+  const { track, rad, ring, rand, front } = palmTrunk(x, z, h, seed, datePalm)
   const collar = front ? 0.608 : 0.532
   town.circle(x, z, collar - 0.058, h, 'palm')
   shade.disk(x, z, 0, collar)

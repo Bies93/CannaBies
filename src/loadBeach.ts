@@ -1,12 +1,13 @@
 import { rng, sin, cos, tau } from './geo'
 
-// Original one-shot travel-poster backdrop. The canvas is released at the
-// menu, before the first active frame, and needs no texture request.
-export function paintBeach(canvas: HTMLCanvasElement, winter = false) {
+// Shared travel poster for loading and the shorter, right-aligned pause header.
+// Both are drawn once per season without any extra texture request.
+export function paintBeach(canvas: HTMLCanvasElement, winter = false, banner = false) {
   const c = canvas.getContext('2d')!,
     r = rng(78446)
   canvas.width = 1800
-  canvas.height = 990
+  canvas.height = banner ? 432 : 990
+  if (banner) c.translate(0, -201)
   const path = (pts: number[][], color: string, line = 0) => {
     c.beginPath()
     for (const [x, y] of pts) c.lineTo(x, y)
@@ -41,12 +42,27 @@ export function paintBeach(canvas: HTMLCanvasElement, winter = false) {
     [0.743, '#241831'],
     [1, '#130f21'],
   ] as const)
-    sky.addColorStop(p, col)
+    sky.addColorStop(
+      p,
+      winter
+        ? {
+            0: '#060e32',
+            0.24: '#123566',
+            0.48: '#60558b',
+            0.556: '#dc91a0',
+            0.558: '#463b67',
+            0.743: '#101e3d',
+            1: '#070e1c',
+          }[p]
+        : col,
+    )
   c.fillStyle = sky
   c.fillRect(0, 0, 1800, 990)
-  const sun = c.createRadialGradient(495, 497, 65, 495, 497, 394)
-  sun.addColorStop(0, '#ffb34799')
-  sun.addColorStop(1, '#ff942c00')
+  const sunX = banner ? 1075 : 495,
+    sunY = winter ? 345 : 483
+  const sun = c.createRadialGradient(sunX, sunY, 45, sunX, sunY, 394)
+  sun.addColorStop(0, winter ? '#aaceff76' : '#ffb34799')
+  sun.addColorStop(1, winter ? '#98cfff00' : '#ff942c00')
   c.fillStyle = sun
   c.fillRect(0, 0, 1800, 890)
   for (let i = 0; i < 158; i++) disc(r() * 1800, r() * 347, r() * 1.7, '#ffecd283')
@@ -61,15 +77,22 @@ export function paintBeach(canvas: HTMLCanvasElement, winter = false) {
         [x + w * 0.21, y - 5],
         [x + w, y + 1],
       ],
-      j % 2 ? '#ffa37523' : '#45244921',
+      j % 2 ? (winter ? '#ccd9ff19' : '#ffa37523') : '#45244921',
     )
   }
-  c.save()
-  c.beginPath()
-  for (let j = 0; j < 32; j++) c.rect(280, 310 + j * 8, 420, 8 - Math.max(0, j - 14) * 0.29)
-  c.clip()
-  disc(495, 483, 122, '#ffde8a')
-  c.restore()
+  if (winter) {
+    disc(sunX, sunY, 70, '#fff6d8')
+    disc(sunX - 17, sunY + 24, 22, '#eddabe80')
+    disc(sunX + 11, sunY + 36, 11, '#eddabe80')
+    disc(sunX + 28, sunY - 24, 15, '#eddbbf71')
+  } else {
+    c.save()
+    c.beginPath()
+    for (let j = 0; j < 32; j++) c.rect(sunX - 215, 310 + j * 8, 420, 8 - Math.max(0, j - 14) * 0.29)
+    c.clip()
+    disc(sunX, sunY, 122, '#ffde8a')
+    c.restore()
+  }
   for (let j = 0; j < 3; j++) {
     const h = 545 + j * 6,
       pts = [[0, h]]
@@ -78,16 +101,24 @@ export function paintBeach(canvas: HTMLCanvasElement, winter = false) {
         x,
         h - Math.max(0, 16 + 42 * cos(x * 0.004 + j * 0.33) + sin(x * 0.016 + j * 2) * 16 + r() * 9),
       ])
-    path([...pts, [1800, h]], ['#ae5455', '#873b50', '#642e48'][j])
+    path(
+      [...pts, [1800, h]],
+      (winter ? ['#554677', '#353767', '#21234a'] : ['#ae5455', '#873b50', '#642e48'])[j],
+    )
   }
   for (let i = 0; i < 1050; i++) {
     const x = r() * 1800,
       y = 560 + 185 * r(),
       w = (1 + r() * 28) * (1 + (y - 560) * 0.015)
-    c.fillStyle = Math.abs(x - 498) < 46 + 0.61 * (y - 560) + r() * 46 ? '#ffc67678' : '#f3a78420'
+    c.fillStyle =
+      Math.abs(x - sunX - 3) < 46 + 0.61 * (y - 560) + r() * 46
+        ? winter
+          ? '#f4faff9e'
+          : '#ffc67678'
+        : '#f3a78420'
     c.fillRect(x, y, w, r() * 3)
   }
-  const wharf = '#351d36'
+  const wharf = winter ? '#0c142e' : '#351d36'
   path(
     [
       [1250, 522],
@@ -138,7 +169,7 @@ export function paintBeach(canvas: HTMLCanvasElement, winter = false) {
       ],
       wharf,
     )
-    disc(u, v, 2.4, '#ffe19f')
+    disc(u, v, winter ? 5.5 : 2.4, '#ffe19f')
   }
   disc(x, y, 15, wharf)
   function palm(x: number, y: number, s: number, dir: number, col: string) {
@@ -209,7 +240,7 @@ export function paintBeach(canvas: HTMLCanvasElement, winter = false) {
   c.fillStyle = fade
   c.fillRect(0, 567, 1800, 423)
   if (winter) {
-    c.fillStyle = '#1327454d'
+    c.fillStyle = '#1327451c'
     c.fillRect(0, 0, 1800, 990)
     for (let i = 0; i < 1192; i++) {
       c.globalAlpha = 0.23 + r() * 0.72

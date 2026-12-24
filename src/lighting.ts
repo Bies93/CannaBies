@@ -2,8 +2,16 @@ import { atlasSpan, atlasZ } from './layout'
 import { skylineSurface } from './skyline'
 import { districtLibrary, districtSurface } from './districtShader'
 import { Vector4 } from '@babylonjs/core/Maths/math.vector'
-/** Sun projection on the paving, quality setting, shadow texel pitch */
+const moonX = 0.105
+export const moonDirection = `vec3(${moonX},.246,1.)`
+/** Light projection on the paving, quality setting, shadow texel pitch */
 export const light = new Vector4(1.587, -0.458, 1, 1 / 2048)
+// Steepen the moonlight relative to the actual sky disc so tall buildings
+// don't put the entire plaza into shadow. Both shadow passes share this vector.
+export function setWinterLight(winter: boolean) {
+  light.x = winter ? -1.65 * moonX : 1.587
+  light.y = winter ? -1.65 : -0.458
+}
 export const sunProject = `
 vec2 sunOffset() {return lighting.xy;}
 const float shadowSpan=${atlasSpan.toFixed(1)};
@@ -139,9 +147,22 @@ export const surfaceLighting = `
  vec3 amb=mix(vec3(.483,.418,.403),vec3(.647,.648,.703),lum);
  vec3 sunTint=vec3(1.,.813,.577);
  vec3 direct=sunTint*sunTint*1.79;
+ vec3 fairy=vec3(0.);
  if(omen.w>.5){
-    amb*=vec3(.881,.941,1.103);
-    direct*=vec3(.89,.81,.82);
+    amb*=vec3(.435,.54,.789);
+    sunTint=vec3(.52,.675,.99);
+    direct=sunTint*sunTint*.46;
+    sky*=vec3(.234,.363,.625);
+    #if defined(TOWN) || defined(ACTOR) || defined(FLOOR) || defined(PROP) || defined(HAND) || defined(PRINT)
+    // Reuse the analytic pools of light, including for the snow layer.
+    fairy=streetGlow(W);
+    amb+=fairy*.393;
+    #endif
+    #if defined(HERO) || defined(HAND)
+    amb+=vec3(.29,.215,.156)*(.55+.45*max(0.,dot(n,v)));
+    #elif defined(ACTOR)
+    amb+=vec3(.197,.13,.073);
+    #endif
  }
  vec3 illumination=sqrt(amb*amb+direct*key*mask);
  vec3 lit=col*illumination;
@@ -161,7 +182,7 @@ export const surfaceLighting = `
    lit+=col*vec3(.109,.13,.149);
    lit+=vec3(.011,.013,.017)*shadeWood;
  }else if(abs(surface-5.)<.48||abs(surface-8.)<.48||abs(surface-13.)<.48||abs(surface-14.)<.48){
-   lit+=col*shadeWood*vec3(.197,.181,.17);
+   lit+=col*shadeWood*vec3(.197,.181,.17)*(1.-.62*omen.w);
  }else if(abs(surface-7.)<.48){
    lit+=col*shadeWood*vec3(.053,.046,.048);
  }
@@ -177,7 +198,7 @@ export const surfaceLighting = `
   lit=mix(lit,sky*.78+.23*col,.68)+spec*1.14+fres*vec3(.12,.148,.176);
   lit+=vec3(.143,.126,.107)*glossStripe;
  }else if(surface>2.5&&surface<3.5){
-  lit=col*(1.04+.36*omen.x)+vec3(.085,.044,.017);
+  lit=col*(1.04+.36*omen.x+.39*omen.w)+vec3(.085,.044,.017);
  }else if(surface>3.5&&surface<4.5){
   // Project rays against the approximate shop frontage and paving instead
   // of pinning reflections to the sky at infinity. Share the plaza probe
@@ -207,7 +228,7 @@ export const surfaceLighting = `
  }else if((surface>5.5&&surface<6.5)||(surface>39.5&&surface<40.5)){
   float translucency=pow(max(0.,-dot(n,sun)),.84)*(.45+.55*mask);
   float backlight=pow(max(0.,dot(-v,sun)),3.);
-  lit+=col*vec3(.78,.596,.114)*(translucency*.7+.62*backlight);
+  lit+=col*mix(vec3(.78,.596,.114),vec3(.124,.231,.341),omen.w)*(translucency*.7+.62*backlight);
   lit+=fres*vec3(.071,.058,.018);
  }
  }
@@ -217,7 +238,7 @@ export const surfaceLighting = `
  float road=step(9.745,abs(W.x))*step(abs(W.x),13.11)*step(W.z,12.722);
  float wood=step(12.722,W.z);
  float wet=road*.061+wood*.107+.034;
- float glint=pow(max(0.,dot(reflect(-v,n),normalize(vec3(-.84,.251,.51)))),17.);
+ float glint=pow(max(0.,dot(reflect(-v,n),normalize(mix(vec3(-.84,.251,.51),${moonDirection},omen.w)))),17.);
  vec3 reflected=vec3(0.);
  if(detail>1.5){
   float patina=paving.y;
@@ -248,13 +269,13 @@ export const surfaceLighting = `
     float cover=smoothstep(.153,.562,depth);
     // Cold diffuse skylight in the shade, warmer crystals on the crests.
     float slope=clamp(.24+key*.99,.28,.96);
-    vec3 snow=mix(vec3(.444,.527,.689),vec3(.922,.824,.788),mask*slope);
+    vec3 snow=mix(vec3(.116,.17,.299),vec3(.318,.429,.601),mask*slope);
     snow*=.827+.094*grit+.146*paving.z+.105*drift;
     snow*=.337+.663*floorAO;
     lit=mix(lit*(1.-.135*track),snow,cover*(.925-.144*wood-.173*track));
     float crystal=smoothstep(.821,.973,grit)*mask;
     lit+=cover*(sunTint*(.152*crystal+.083*glint*mask)+vec3(.034,.046,.078)*fres);
-    lit+=.077*streetGlow(W)*floorAO;
+    lit+=.403*fairy*floorAO;
  }
  // A single bilinear lookup supplies thickness, dried residue and the
  // surface slope for sunset reflections. No full-screen water pass.
@@ -280,10 +301,10 @@ export const surfaceLighting = `
     if(surface>44.5&&surface<45.5){
       float glow=.9+.1*sin(1.82*clock+W.x*1.16+W.y*.93+W.z);
       float core=pow(abs(dot(n,v)),1.44);
-      lit=col*glow*(.86+.44*core)+vec3(.91,.739,.427)*(.132+.63*core*core);
+      lit=col*glow*(1.19+.57*core)+vec3(.91,.739,.427)*(.132+.63*core*core);
     }else if(surface>47.5){
       float fill=pow(max(0.,dot(-v,sun)),2.);
-      lit+=col*vec3(.34,.32,.187)*(.52+fill);
+      lit+=col*vec3(.152,.163,.173)*(.52+fill);
       lit+=vec3(.059,.045,.016)*fres;
     }else if(surface>45.5&&surface<46.5){
       float wrap=smoothstep(-.52,.98,dot(trueN,sun));
@@ -293,8 +314,8 @@ export const surfaceLighting = `
         vec2 st=W.xz+W.y*vec2(.331,.762);
         grain=mix(.5,.71*valueNoise(st*68.)+.29*valueNoise(st*19.),fluff);
       }
-      vec3 ice=mix(vec3(.433,.494,.619),vec3(.664,.751,.91),lum);
-      ice=mix(ice,vec3(1.,.876,.794),wrap*mask*.81);
+      vec3 ice=mix(vec3(.186,.25,.389),vec3(.394,.498,.704),lum);
+      ice=mix(ice,vec3(.564,.712,.948),wrap*mask*.81)+.32*fairy;
       lit=col*(ice*(.897+.2*grain)+sky*(.105*fres)+sunTint*mask*.172*smoothstep(.793,.97,grain));
     }else if(surface>46.5&&surface<47.5){
       float gl=pow(max(0.,dot(n,normalize(sun+v))),56.);
@@ -306,7 +327,7 @@ export const surfaceLighting = `
       if(W.y>.13 && up>.31 && (surface<2.5||surface>4.5)){
         float flakes=valueNoise(W.xz*6.38+W.y*.59);
         float frosting=smoothstep(.588,.973,up+flakes*.45-.24);
-        vec3 snow=mix(vec3(.39,.481,.649),vec3(.979,.877,.834),mask)*(.892+.145*flakes);
+        vec3 snow=mix(vec3(.15,.202,.356),vec3(.439,.548,.724),mask)*(.892+.145*flakes)+.28*fairy;
         float amount=(abs(surface-10.)<.48||abs(surface-6.)<.48)?.24:(surface>39.5?.46:.76);
         snow*=clamp(.94+.31*(key-.5)+.145*(finishRough-.54),.788,1.083);
         lit=mix(lit,snow,frosting*amount);
@@ -350,8 +371,12 @@ export const lightFinish = `
  else if(W.z>41.&&W.x>7.5)fog*=.642;
  #endif
  if(omen.w>.5){
-   mist=mix(mist,vec3(.581,.642,.776),.62);
+   mist=mix(vec3(.244,.209,.381),vec3(.07,.127,.263),smoothstep(.0,.37,-v.y));
+   mist+=vec3(.041,.084,.144)*towardSun;
    fog=1.-(1.-fog)*exp(-max(0.,d-6.)*.0049);
+   #ifdef TOWN
+   if(abs(surface-45.)<.48||abs(surface-3.)<.48)fog*=.47;
+   #endif
  }
  #ifdef COAST
  // Preserve depth between the first and last row of hotel windows.

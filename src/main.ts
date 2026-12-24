@@ -5,6 +5,7 @@ import { paintBeach } from './loadBeach'
 import './power.css'
 import './touch.css'
 import './menu.css'
+import './pause.css'
 import { heroes, characterName, nextHero, savedHero, type Hero } from './heroes'
 import { TouchControls, coarse } from './touch'
 import initJolt from 'jolt-physics'
@@ -93,7 +94,7 @@ async function boot() {
   sound.preload()
   const title = $('title') as HTMLCanvasElement
   paintTitle(title, winter)
-  finishSigns($('menu'))
+  finishSigns(document.body)
   const logo = $('loadLogo') as HTMLCanvasElement
   logo.width = title.width
   logo.height = title.height
@@ -169,6 +170,11 @@ async function boot() {
     }
     if (s === 'menu') wardrobe.notify()
     if (s === 'pause') {
+      const banner = $('pauseBeach') as HTMLCanvasElement
+      if (banner.dataset.winter !== String(winter)) {
+        paintBeach(banner, winter, true)
+        banner.dataset.winter = String(winter)
+      }
       relicMenu(game)
       $('photo').hidden = game.roll.active
       $('endFree').hidden = game.mode !== 'free'

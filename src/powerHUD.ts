@@ -1,4 +1,4 @@
-import type { Game } from './game'
+import { fmt, type Game } from './game'
 import { milestones, relics } from './reign'
 import { clamp } from './geo'
 import { powers, specials } from './heroes'
@@ -42,28 +42,39 @@ export function helpStatus(g: Game, live: boolean) {
 export function relicMenu(g: Game) {
   const choices = byId('relicChoices'),
     r = g.reign
+  const locked = !r.tier
+  byId('relics').classList.toggle('sealed', locked)
   label(
     'relicTitle',
-    r.tier
-      ? 'Aktives Relikt · ' + relics[r.relic - 1][0]
-      : 'Relikte ab Stufe II · ' + r.souls + ' / ' + milestones[1] + ' besiegt',
+    locked
+      ? 'Ab Stufe II · ' + r.souls + ' / ' + milestones[1] + ' besiegt'
+      : g.smoke
+        ? 'Wechsel nach der Animation'
+        : 'Aktiv · ' + relics[r.relic - 1][0],
   )
-  label(
-    'runInfo',
-    'Stufe ' +
-      keys[r.tier] +
-      ' · ' +
-      r.title +
-      ' · ' +
-      r.souls +
-      ' besiegt · ' +
-      g.points.toLocaleString('de-DE') +
-      ' Pkt.',
-  )
+  label('pauseLevel', 'Stufe ' + keys[r.tier])
+  label('pauseRank', r.title)
+  label('pauseSouls', String(r.souls))
+  label('pauseScore', g.points.toLocaleString('de-DE'))
+  label('pauseTimerLabel', g.mode === 'rush' ? 'Restzeit' : 'Spielzeit')
+  label('pauseTime', fmt(g.mode === 'rush' ? Math.ceil(g.remaining) : g.time))
   if (!choices.childElementCount)
     relics.forEach(([title, desc], i) => {
       const b = document.createElement('button')
-      b.innerHTML = '<kbd>' + (i + 1) + '</kbd><span><b>' + title + '</b> ' + desc + '</span>'
+      const icon = ['flame', 'anvil', 'bolt'][i]
+      b.className = icon
+      b.innerHTML =
+        '<span class="seal"><svg><use href="#i-' +
+        icon +
+        '"/></svg></span>' +
+        '<span class="relicText"><b>' +
+        title +
+        '</b><span>' +
+        desc +
+        '</span></span>' +
+        '<kbd>' +
+        (i + 1) +
+        '</kbd><svg class="equipped" aria-label="Aktiv"><use href="#i-check"/></svg>'
       b.onclick = () => {
         r.choose(i + 1)
         relicMenu(g)

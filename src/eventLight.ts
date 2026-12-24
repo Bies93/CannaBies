@@ -15,14 +15,14 @@ export const eclipseSky = `
  if (omen.x>.002) {
    float phase=omen.x;
    float t=omen.z;
-   vec3 axis=normalize(vec3(-.257,.244,1.));
+   vec3 axis=night?moon:normalize(vec3(-.257,.244,1.));
    vec3 dx=normalize(cross(vec3(0.,1.,0.),axis));
    vec3 dy=cross(axis,dx);
    vec3 look=r;
    if(r.y<0.) look=normalize(vec3(r.x+sin(t*1.24+worldPos.z*.93)*.031,-r.y*.91,r.z));
    vec2 local=vec2(dot(dx,look),dot(dy,look));
    float sunward=smoothstep(.35,.91,dot(look,axis));
-   float radius=.109+.018*phase;
+   float radius=night?mix(.038,.127,phase):.109+.018*phase;
    float dist=length(local)/radius;
    float az=atan(local.y,local.x);
    float rim=abs(dist-1.);

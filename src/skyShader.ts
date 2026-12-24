@@ -1,4 +1,5 @@
 import { airGLSL } from './surfaces'
+import { moonDirection } from './lighting'
 import { eclipseSky } from './eventLight'
 
 // The same sky is used for distant reflection on the ocean and the curved glass.
@@ -26,12 +27,55 @@ vec2 current(vec2 p,float t,float fade){
  }
  return slope;
 }
+// Shared bearing for the moon, its halo and the broken reflection at sea.
+const vec3 moonDir=${moonDirection};
+vec3 winterSky(vec3 ray,vec3 moon) {
+ float elevation=max(0.,ray.y);
+ float arc=length(ray-moon);
+ float az=atan(ray.x,ray.z)*.15915494;
+ vec3 cloud=texture2D(dusk,vec2(az+.807,1.-pow(asin(min(.9999,elevation))*.63661977,.538))).rgb;
+ float wisps=smoothstep(-.21,.062,cloud.r-cloud.b);
+ float veil=wisps*smoothstep(.02,.13,elevation);
+ float haze=exp(-elevation*8.);
+ vec3 sky=mix(vec3(.019,.032,.105),vec3(.067,.141,.32),exp(-elevation*2.7));
+ sky+=vec3(.28,.101,.17)*haze+vec3(.115,.062,.021)*haze*haze;
+ sky+=veil*vec3(.119,.118,.185)*cloud;
+ vec2 grid=ray.xz/(1.+elevation)*131.;
+ vec2 cell=floor(grid);
+ float star=hash(cell);
+ float radius=length(fract(grid)-.5);
+ float pulse=.79+.21*sin(clock*1.14+star*780.);
+ float spark=step(.987,star)*(1.-smoothstep(.0,.159,radius));
+ spark+=step(.998,star)*.28*(1.-smoothstep(.04,.44,radius));
+ sky+=mix(vec3(.65,.83,1.),vec3(1.,.912,.734),hash(cell+7.))*pulse*spark*
+   smoothstep(.042,.23,elevation)*(1.-.86*veil);
+ float halo=exp(-arc*9.4);
+ sky+=vec3(.175,.338,.49)*halo+vec3(.26,.26,.29)*exp(-abs(arc-.037)*83.);
+ // The lunar surface stays fixed in world space while the sky is sampled
+ // by the main view, the water mirror and the central glass probe.
+ if(arc<.045){
+   vec3 tangent=normalize(cross(vec3(0.,1.,0.),moon));
+   vec2 q=vec2(dot(ray,tangent),dot(ray,cross(moon,tangent)))/.038;
+   float z=sqrt(max(0.,1.-dot(q,q)));
+   vec2 p=q/(.64+.36*z)+3.78;
+   float rock=noise(p*3.1)*.52+noise(p*8.2)*.28+noise(p*23.)*.2;
+   float maria=smoothstep(.415,.718,rock);
+   vec3 disk=mix(vec3(1.,.978,.846),vec3(.61,.71,.769),maria*.74);
+   disk*=.845+.148*z-.092*q.x+.062*q.y;
+   sky=mix(sky,disk+vec3(.047,.046,.054),1.-smoothstep(.036,.039,arc));
+ }
+ return sky;
+}
 void main(){
  vec3 r=normalize(worldPos-eye);
+ bool night=omen.w>.5;
+ vec3 moon=normalize(moonDir);
  vec3 sun=normalize(vec3(-.847,.11,.526));
  float clockAngle=.0053*sin(clock*.036);
  vec3 c;
- if(r.y>=0.){
+ if(r.y>=0. && night){
+   c=winterSky(r,moon);
+ }else if(r.y>=0.){
    vec3 look=normalize(r+vec3(clockAngle,0.,.006*cos(clock*.032)));
    c=atmosphere(look);
    float d=distance(sun,look);
@@ -46,17 +90,22 @@ void main(){
   vec3 n=normalize(vec3(slope.x,1.,slope.y));
   vec3 refl=reflect(r,n);
   refl.y=abs(refl.y)*.71;
-  vec3 light=atmosphere(normalize(refl));
+  vec3 light=night?mix(vec3(.221,.237,.41),vec3(.037,.099,.206),smoothstep(.01,.34,refl.y)):atmosphere(normalize(refl));
   vec3 deep=vec3(.074,.262,.384);
   float foam=noise(q*vec2(.21,1.33)+slope*1.37-clock*.184);
   float f=.048+.765*pow(1.-clamp(dot(n,-r),.0,1.),3.);
   vec3 crest=vec3(.059,.631,.568);
   vec3 water=mix(deep,crest,fade*foam*foam*.59);
+  if(night)water*=vec3(.327,.29,.444);
   c=mix(water,light*vec3(.666,.838,.971),f);
   float path=max(0.,dot(refl,sun));
   float sunGlitter=pow(path,214.)*(.46+.76*smoothstep(.39,.79,foam));
-  c+=vec3(1.,.64,.321)*(sunGlitter+.149*pow(path,43.));
-  c+=vec3(.782,.828,.74)*smoothstep(.788,.948,foam+dot(slope,slope))*fade*.48;
+  if(night){
+    float glitter=max(0.,dot(normalize(refl),moon));
+    float streak=pow(glitter,294.)*smoothstep(.27,.71,foam);
+    c+=vec3(.729,.894,1.)*(streak+.129*pow(glitter,48.));
+  }else c+=vec3(1.,.64,.321)*(sunGlitter+.149*pow(path,43.));
+  c+=vec3(.782,.828,.74)*smoothstep(.788,.948,foam+dot(slope,slope))*fade*(night?.131:.48);
   // Evaluate the reflector at the undisturbed sea plane. Horizontal motion
   // is small. Vertical ripples scatter the wheel lights along the swell.
   if(lighting.z>2.5 && depth<159. && length(eye-vec3(0.,2.38,3.))>.27){
@@ -73,7 +122,7 @@ void main(){
     vec3 tint=vec3(.647,.795,.871);
     c=c*(1.-reflected.a*strength)+strength*tint*reflected.rgb;
   }
-  vec3 edge=vec3(.471,.519,.599);
+  vec3 edge=night?vec3(.142,.162,.286):vec3(.471,.519,.599);
   c=mix(c,edge,exp(30.*r.y)*.754);
  }
  // Marine stratus just above the horizon. Sample azimuth on the sphere
@@ -85,25 +134,12 @@ void main(){
    vec2 bank=coast*3.47+vec2(0.,r.y*95.);
    float cloud=noise(bank)*.69+noise(bank*3.16)*.31;
    float edge=deck+.015*(cloud-.5);
-   vec3 tint=vec3(.661,.533,.588);
+   vec3 tint=night?vec3(.245,.173,.314):vec3(.661,.533,.588);
    float mass=1.-smoothstep(edge-.012,edge+.01,r.y);
    c=mix(c,tint,mass*(.332+.172*shelf)*smoothstep(-.001,.008,r.y));
    float nearLine=exp(-92.*abs(r.y));
    c=mix(c,tint,nearLine*.438);
    c+=vec3(.026,.017,.007)*exp(-202.*abs(edge-r.y))*cloud;
- }
- if(omen.w>.5){
-   float blue=smoothstep(.02,.58,abs(r.y));
-   float luma=dot(c,vec3(.3,.56,.14));
-   c=c*mix(vec3(.82,.77,.876),vec3(.28,.365,.552),blue)+vec3(.04,.032,.082)*luma;
-   c+=vec3(.137,.042,.019)*exp(-abs(r.y-.11)*12.)*luma;
-   if(r.y>.135){
-     vec2 sky=r.xz*145./(1.+r.y);
-     vec2 cell=floor(sky);
-     float star=hash(cell);
-     float pulse=.69+.31*sin(clock*1.49+star*780.);
-     c+=vec3(.9,.91,1.)*pulse*step(.987,star)*smoothstep(.135,.43,r.y)*(1.-smoothstep(.045,.15,length(fract(sky)-.5)));
-   }
  }
 ${eclipseSky}
  c+=(hash(gl_FragCoord.xy)-.5)*.0053;
