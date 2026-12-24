@@ -426,6 +426,16 @@ export class LooseObjects {
       b.vy = Math.max(closing * 0.135, b.vy)
     }
   }
+  private redirect(b: LooseBody) {
+    const exit = this.g.pier.throwAt(b, b.y)
+    if (!exit) return false
+    ;[b.x, b.y, b.z] = exit.from
+    ;[b.vx, b.vy, b.vz] = exit.speed
+    b.spin = 9
+    b.kicked = 3
+    b.hit = 0.11
+    return true
+  }
   private move(b: LooseBody, dt: number) {
     const g = this.g,
       t = g.town
@@ -451,6 +461,7 @@ export class LooseObjects {
       b.vx *= friction
       b.vz *= friction
       if (b.thrown) {
+        if (impact > 1.5 && this.redirect(b)) return
         if (this.breakOnImpact(b, impact)) return
         b.thrown = false
         b.lean = Math.atan2(sin(b.lean), cos(b.lean))
@@ -465,7 +476,8 @@ export class LooseObjects {
       b.vy = -Math.abs(b.vy) * b.spec.bounce
     }
     const wall = t.resolve(b, b.r, Math.max(0, b.y - half + 0.004), b, b.spec.bounce)
-    if (b.kicked > 0 && wall > 8.3 && b.spec.mass >= 1.2 && b.hit <= 0)
+    if (wall > 1.8 && b.thrown && this.redirect(b)) return
+    if (b.kicked > 0 && wall > 8.3 && (b.thrown || b.spec.mass >= 1.2) && b.hit <= 0)
       g.demolition.hit(b, b.r + 0.145, Math.min(2.16, b.spec.mass * wall * 0.059))
     const speed = Math.max(impact, wall)
     if (speed > 3.6 && b.kicked > 0) {

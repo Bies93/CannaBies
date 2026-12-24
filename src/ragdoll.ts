@@ -442,6 +442,23 @@ export class Ragdolls {
     const g = this.g,
       [x, y, z] = h.point,
       [vx, vy, vz] = h.velocity
+    if (a.flight) {
+      const rebound = g.pier.throwAt({ x, z }, y)
+      if (rebound) {
+        this.world.redirect(a.rig, rebound)
+        a.impact = undefined
+        a.age = 0
+        a.hits.clear()
+        a.ground = false
+        a.flight.arrival = undefined
+        if (rebound.catchable) {
+          a.n.mode = 'ragdoll'
+          a.flight = undefined
+          a.launched = true
+        }
+        return
+      }
+    }
     const incident = Math.max(0, -dot(h.velocity, h.normal))
     const speed = Math.hypot(vx, vy, vz)
     const power = Math.min(32, 0.42 * speed + 0.58 * incident)

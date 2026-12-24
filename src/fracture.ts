@@ -4,7 +4,8 @@ import type { Mesh, P } from './geo'
 import { marketStall } from './cityMarket'
 import type { Obstacle } from './physics'
 
-export type Material = 'palm' | 'lamp' | 'stall' | 'bench' | 'van' | 'shade' | 'crate' | 'glass' | 'pot'
+export type Material =
+  'house' | 'freight' | 'palm' | 'lamp' | 'stall' | 'bench' | 'van' | 'shade' | 'crate' | 'glass' | 'pot'
 export type Break = (kind: Material, draw: (k: Kit) => void) => void
 export type Section = { pivot: P; half: P; first: number; count: number }
 export type Structure = {
@@ -14,6 +15,7 @@ export type Structure = {
   meshes: Mesh[]
   damage: number
   broken: boolean
+  collapsing?: boolean
   last?: object
 }
 

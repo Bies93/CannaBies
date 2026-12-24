@@ -1,5 +1,7 @@
 import { $, type Game } from './game'
 import { read, save } from './preferences'
+import { arena, beacon, pump } from './layout'
+import { dist } from './physics'
 import { sleighAt } from './santaFlight'
 
 // Never queue instructions. A tip is useful only while the matching action is available.
@@ -111,6 +113,14 @@ export class Discovery {
         return
     }
     if (g.holding) {
+      const key = touch ? 'Werfen' : 'Linksklick'
+      if (
+        dist(g.player, pump) < 8 &&
+        this.offer('pump', key, 'Triff den Tank am Pumpwerk und schau nach oben.')
+      )
+        return
+      if (dist(g.player, beacon) < 8 && this.offer('beacon', key, 'Triff den Leuchtturm für eine Hafendisco.'))
+        return
       if (!g.near || !g.carried)
         this.offer(
           'throw',
@@ -119,6 +129,15 @@ export class Discovery {
         )
       return
     }
+    if (
+      dist(g.player, arena) < 2.65 &&
+      this.offer(
+        'spring',
+        touch ? 'Sprung · Stampf' : '2× Leertaste',
+        'Stampfe im Ring und fang Gäste aus der Luft.',
+      )
+    )
+      return
     if (
       g.reign.tier &&
       g.minimal &&

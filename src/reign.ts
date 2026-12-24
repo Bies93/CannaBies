@@ -162,7 +162,7 @@ export class Reign {
             : 'Am Rand des Schlunds bricht Feuer aus',
         'Zweite Blutmondwelle · Alle 12 Siege laden Blutmond und Magie',
       ][this.tier],
-      2,
+      5,
       3,
     )
     g.sound.cue('rise')
@@ -174,20 +174,30 @@ export class Reign {
   // Smoke only modifies the next actions chosen by the player. There is
   // no timer that can pick a target or perform an attack on its own.
   ritual(joint: boolean) {
-    const g = this.g
+    const g = this.g,
+      before = this.tier
     this.promote()
-    this.g.special.recharge()
+    g.special.recharge()
     this.wait = g.cooldown = 0
-    if (joint) {
-      this.joint = Math.min(24, this.joint + 12)
-      this.announce('Rauchgriff', 'Weiter greifen und schneller laufen', 3)
-    } else {
+    if (joint) this.joint = Math.min(24, this.joint + 12)
+    else {
       this.bong = Math.min(32, this.bong + 16)
       g.havoc.refill()
-      this.announce('Königszug', 'Mehr Reichweite für deine Angriffe · Blutmond bereit', 3)
     }
-    if (this.bong && this.joint) {
-      this.announce('Doppelrausch', 'Der erste Kombotreffer löst einen Kettenblitz aus', 4)
+    const combined = this.bong && this.joint
+    const perk = combined ? 'Doppelrausch' : joint ? 'Rauchgriff' : 'Königszug'
+    const effect = combined
+      ? 'Der erste Kombotreffer löst einen Kettenblitz aus'
+      : joint
+        ? 'Weiter greifen und schneller laufen'
+        : 'Mehr Reichweite für deine Angriffe · Blutmond bereit'
+    // Keep the new form and its unlock. The active buff also has its own timer.
+    if (this.tier !== before) {
+      this.sub = perk + ' · ' + this.sub
+      if (g.minimal) g.say(this.message + ' · ' + perk, 3, true)
+    } else {
+      this.announce(perk, effect, combined ? 4 : 3)
+      if (g.minimal) g.say(perk + ' · ' + effect, 2.35, true)
     }
     g.sound.cue(joint ? 'spirit' : 'rise')
   }

@@ -348,6 +348,20 @@ export class RagWorld {
     if (this.playerAdded) this.api.RemoveBody(this.player.GetID())
     this.playerAdded = false
   }
+  // Shift every joint by exactly the same offset between simulation steps.
+  redirect(rig: Skeleton, { from, speed }: import('./pierTricks').Rebound) {
+    const centre = rig.bodies[0].GetPosition()
+    const dx = from[0] - centre.GetX(),
+      dy = from[1] - centre.GetY(),
+      dz = from[2] - centre.GetZ()
+    for (const body of rig.bodies) {
+      const p = body.GetPosition()
+      this.at.Set(p.GetX() + dx, p.GetY() + dy, p.GetZ() + dz)
+      this.api.SetPositionAndRotation(body.GetID(), this.at, body.GetRotation(), this.J.EActivation_Activate)
+      this.launch(body, ...speed)
+      this.spin(body, 3.8, 1.3, 1.6)
+    }
+  }
   launch(body: Jolt.Body, x: number, y: number, z: number) {
     this.vec.Set(x, y, z)
     this.api.SetLinearVelocity(body.GetID(), this.vec)

@@ -1,4 +1,3 @@
-import type { Scene } from './geo'
 import { type P, cos, sin, pi, tone, rng } from './geo'
 import { type Kit, local, pair, timber, glow, enamel, reflect, fabric, stucco } from './cityModel'
 import {
@@ -21,12 +20,12 @@ import {
   ebony,
 } from './cityCraft'
 import { bounds } from './layout'
-import { quaySigns, type QuaySigns } from './quaySigns'
+import { type QuaySigns } from './quaySigns'
 import { tribunal, pumpingStation, lighthouse, cargo } from './quayLandmarks'
 
 // Reverse fronts face the new pedestrian routes, on both architectural sets.
 // Use the actual wall depth rather than the old out-of-bounds hit boxes.
-function waterfront(kit: Kit, s: number, labels: QuaySigns) {
+export function waterfront(kit: Kit, s: number, labels: QuaySigns) {
   const { g, mid, hi, town, shade } = kit
   const west = s < 0
   const H = west ? 6.14 : 3.34
@@ -97,6 +96,9 @@ function warehouse(kit: Kit, x: number, z: number, style: number, labels: QuaySi
   const w = 7.968,
     h = style === 1 ? 4.16 : style === 3 ? 4.55 : 3.468
   const paint = ['405657', '7e5442', '665449', '63534f'][style]
+  // The rear sheds sit beyond the invisible harbour boundary. Give their fronts
+  // a real impact surface at the edge, including for thrown guests.
+  kit.town.rect(x, z - 2.45, w, 6.16, h, 'building')
   local(kit, x, 0, z, pi, () => {
     g.paint(brick, () => g.box(paint, 0, h * 0.5, 3.1, w, h, 6.2))
     g.paint(roughStone, () => g.box('534e4b', 0, 0.274, 0.006, w, 0.548, 0.469))
@@ -300,17 +302,15 @@ function breakwater(kit: Kit, s: number) {
 }
 
 type Add = (name: string, draw: (kit: Kit) => void) => void
-export function quays(scene: Scene, add: Add, make: import('./fracture').Break) {
-  const signs = quaySigns(scene)
+export function quays(signs: QuaySigns, add: Add, make: import('./fracture').Break) {
   add('Aschenring', (k) => tribunal(k, signs))
   add('Leuchtfeuer', (k) => lighthouse(k, signs))
   add('Pumpwerk', (k) => pumpingStation(k, signs))
   for (const s of pair) {
     const name = s < 0 ? 'Westkai' : 'Osthafen'
-    add(name + ' • Terrassen', (k) => waterfront(k, s, signs))
+    make('house', (kit) => warehouse(kit, s * 19.98, bounds.z0 - 0.52, s < 0 ? 0 : 2, signs))
+    make('house', (kit) => warehouse(kit, s * 28, bounds.z0 - 0.52, s < 0 ? 1 : 3, signs))
     add(name + ' • Speicher', (kit) => {
-      warehouse(kit, s * 19.98, bounds.z0 - 0.52, s < 0 ? 0 : 2, signs)
-      warehouse(kit, s * 28, bounds.z0 - 0.52, s < 0 ? 1 : 3, signs)
       awnings(kit, s)
       make('lamp', (k) => dockLight(k, s * 14.37, -29.68))
       make('lamp', (k) => dockLight(k, s * 14.37, -19.674))
@@ -318,17 +318,15 @@ export function quays(scene: Scene, add: Add, make: import('./fracture').Break) 
       make('lamp', (k) => dockLight(k, s * 30.83, 11.77))
       make('lamp', (k) => dockLight(k, s * 24.84, 18.4))
     })
-    add(name + ' • Kai', (kit) => {
-      make('crate', (k) => cargo(k, s * 23.92, 3.35, 1))
-      make('crate', (k) => cargo(k, s * 24.172, -12.58, 2))
-      make('crate', (k) => cargo(k, s * 22.649, -12.49, 1))
-      make('crate', (k) => cargo(k, s * 29.31, -22.87, 1))
-      make('crate', (k) => cargo(k, s * 17.67, -32.84, 2))
-      make('crate', (k) => cargo(k, s * 19.21, -32.83, 1))
-      make('crate', (k) => cargo(k, s * 14.62, -20.88, 1))
-      container(kit, s * 29.81, -29.42, s < 0 ? '335c59' : '814131', 1, true)
-      container(kit, s * 16.93, -10.471, s < 0 ? '7b5036' : '3a585d', 1, true)
-    })
+    make('crate', (k) => cargo(k, s * 23.92, 3.35, 1))
+    make('crate', (k) => cargo(k, s * 24.172, -12.58, 2))
+    make('crate', (k) => cargo(k, s * 22.649, -12.49, 1))
+    make('crate', (k) => cargo(k, s * 29.31, -22.87, 1))
+    make('crate', (k) => cargo(k, s * 17.67, -32.84, 2))
+    make('crate', (k) => cargo(k, s * 19.21, -32.83, 1))
+    make('crate', (k) => cargo(k, s * 14.62, -20.88, 1))
+    make('freight', (k) => container(k, s * 29.81, -29.42, s < 0 ? '335c59' : '814131', 1, true))
+    make('freight', (k) => container(k, s * 16.93, -10.471, s < 0 ? '7b5036' : '3a585d', 1, true))
     add(name + ' • Werft', (kit) => {
       breakwater(kit, s)
       crane(kit, s * 38.39, -22.11, s < 0 ? 0.36 : pi - 0.44)

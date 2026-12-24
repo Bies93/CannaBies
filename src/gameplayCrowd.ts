@@ -801,6 +801,8 @@ export class Crowd {
         : n.fear > 0
           ? n.pace * (0.77 + 0.23 * g.difficulty) * (n.dodge > 0.91 ? 1.18 : 1)
           : n.cruise
+    const rave = g.pier.dance(n)
+    speed *= 1 - 0.91 * rave
     if (n.life.trip > 0) speed *= 1 - 0.69 * Math.abs(n.life.acting.y)
     if (n.fear > 0) speed *= 1 - 0.17 * clamp(Math.abs(wrap(n.stride - n.angle)) / 1.8)
     let fx = sin(n.angle) * speed,
@@ -890,6 +892,15 @@ export class Crowd {
     n.lift = hop + 0.048 * sin((pi * n.bump) / 0.266) + n.magnet * (0.546 + 0.165 * sin(g.clock * 9 + n.id))
     n.pose.set(n.step, clamp(n.gait * 1.62), panic, n.gait)
     n.motion.set(hop / 0.043, n.bank, n.glance, g.clock)
+    if (rave && !n.magnet && !n.stun) {
+      const phase = g.clock * 7.16 + (n.id % 3) * 0.32
+      n.lift += 0.19 * rave * Math.abs(sin(phase))
+      n.pose.x = phase
+      n.pose.y = 0.84 * rave
+      n.motion.x = rave * (0.6 + 0.4 * cos(phase * 2))
+      n.motion.y = rave * sin(phase)
+      n.mesh.rotation.y += 0.49 * rave * sin(phase) * dt * 7
+    }
   }
   private separate(menu: boolean) {
     const g = this.guests

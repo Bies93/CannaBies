@@ -7,6 +7,7 @@ import { heroGeometry, actor } from './actors'
 import { FX } from './fx'
 import { Combat } from './combat'
 import { Grip } from './grip'
+import { PierTricks } from './pierTricks'
 import { Demolition } from './demolition'
 import type Jolt from 'jolt-physics'
 import { Special } from './special'
@@ -51,6 +52,7 @@ export class Game {
   cam: CameraRig
   tags: Tags
   readonly demolition = new Demolition(this)
+  readonly pier = new PierTricks(this)
   ragdolls: Ragdolls
   props: LooseObjects
   guests: Guest[]
@@ -225,6 +227,7 @@ export class Game {
     this.bowl.empty()
     this.ragdolls.reset()
     this.demolition.reset()
+    this.pier.reset()
     this.grip.clear()
     this.throws.reset()
     this.havoc.reset()
@@ -264,6 +267,8 @@ export class Game {
     this.mapTick = 0
   }
   say(text: string, t = 1.48, essential = false) {
+    // Keep an important unlock or harbour event readable over incidental hits.
+    if (!essential && this.feedback > 0 && $('feedback').classList.contains('essential')) return
     $('feedback').classList.toggle('essential', essential)
     $('feedback').textContent = text
     this.feedback = t
@@ -549,15 +554,6 @@ export class Game {
     this.smoke = 0
     if (!joint && this.carried) this.grip.begin(this.carried)
     this.cancelSmoke = false
-    if (this.minimal) {
-      const perk =
-        this.reign.bong && this.reign.joint
-          ? 'Doppelrausch · Der erste Kombotreffer löst einen Kettenblitz aus'
-          : joint
-            ? 'Rauchgriff · Weiter greifen und schneller laufen'
-            : 'Königszug · Kombo, Magie und Blutmond verstärkt'
-      this.say(perk, 2.35, true)
-    }
     if (joint && this.bowl.full) {
       this.beginSmoke(false)
       return
@@ -606,6 +602,7 @@ export class Game {
       this.havoc.update(dt, hand)
     }
     this.demolition.draw(menu ? 0 : dt)
+    if (!menu) this.pier.draw(dt)
     this.reign.draw(dt, menu)
     if (!menu && !this.smoke) this.special.draw()
     let focus: Guest | undefined
@@ -761,8 +758,9 @@ export class Game {
     $('hud').classList.toggle('carrying', !!n && !this.smoke)
     this.havoc.ui()
     this.reign.ui()
-    $('actions').hidden = !n || !!this.smoke || this.havoc.crushing || (this.minimal && !this.throws.aiming)
-    $('throwHelp').hidden = this.throws.aiming
+    const showGuestControls = !!n && !this.minimal && !this.throws.aiming
+    $('actions').hidden = !!this.smoke || this.havoc.crushing || (!showGuestControls && !this.throws.aiming)
+    $('throwHelp').hidden = !showGuestControls
     $('power').hidden = !this.throws.aiming
     if (this.throws.aiming) {
       $('powerFill').style.transform = 'scaleX(' + this.throws.power + ')'

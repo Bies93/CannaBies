@@ -131,16 +131,27 @@ export class Christmas {
         }
       }
     }
-    add([], (g, s) => {
-      for (const sign of [-1, 1]) {
-        for (const [x, z1, z2, y, n] of [
-          [14.84, -2.16, 16.91, 2.97, 5],
-          [30.76, -17.84, -3.3, 2.69, 4],
-          [22.89, -2.89, 17.61, 3.1, 6],
-        ]) {
-          garland(g, s, [x * sign, y, z1], [x * sign, y, z2], 0.384, n)
-        }
-        // Soft amber fairy lights along the pier railing.
+    // Give each span its own supports so a collapse can't leave floating bulbs.
+    const houses = objects.filter((o) => o.kind === 'house')
+    for (const sign of [-1, 1]) {
+      const row = houses.filter((h) => Math.sign(h.walls[0].x) === sign)
+      for (const [x, z1, z2, y, n] of [
+        [14.84, -2.16, 16.91, 2.97, 5],
+        [30.76, -17.84, -10.65, 2.69, 2],
+        [30.76, -10.65, -3.3, 2.69, 2],
+        [22.89, -2.89, 17.61, 3.1, 6],
+      ]) {
+        const owners = row.filter((h) =>
+          h.walls.some(
+            (o) =>
+              o.kind === 'building' &&
+              Math.abs(o.z - (z1 + z2) / 2) <= o.d &&
+              Math.abs(o.x - x * sign) < o.w + 1.6,
+          ),
+        )
+        add(owners, (g, s) => garland(g, s, [x * sign, y, z1], [x * sign, y, z2], 0.384, n))
+      }
+      add([], (g, s) =>
         garland(
           g,
           s,
@@ -148,13 +159,14 @@ export class Christmas {
           [bounds.x * sign, 1.064, pierEdge - 0.104],
           0.119,
           bounds.x / 2,
-        )
-      }
-      for (const x of [-24, -12, -4, 4, 12, 24]) {
-        const w = Math.abs(x) === 24 ? 7.95 : 3.895
-        garland(g, s, [x - w, 2.65, -34.79], [x + w, 2.65, -34.79], 0.33, Math.round(w * 0.5))
-      }
-    })
+        ),
+      )
+    }
+    for (const house of houses) {
+      const { x, z, w } = house.walls[0]
+      if (z > bounds.z0) continue
+      add([house], (g, s) => garland(g, s, [x - w, 2.65, -34.79], [x + w, 2.65, -34.79], 0.33, 2))
+    }
     this.mesh = group.mesh(scene, 'Lichterketten und Adventskränze', streets)
     this.buffer = new Uint32Array(group.idx)
     this.mesh.setIndices(this.buffer, null, true)

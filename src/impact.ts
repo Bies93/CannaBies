@@ -477,6 +477,7 @@ export class Impacts {
       g.havoc.charge(hits)
       g.say(hits > 1 ? hits + ' auf einen Streich!' : 'Plattgemacht!', 1)
     }
+    if (p.y < 0.08) g.pier.trampoline(p)
   }
   private jet(d: Drop) {
     if (d.age > 0.46) return

@@ -2,7 +2,8 @@ import { Christmas } from './christmas'
 import { Glazing } from './glazing'
 import { Runoff } from './runoff'
 import { markets, partition, type Structure, type Break } from './fracture'
-import { quays } from './quays'
+import { quays, waterfront } from './quays'
+import { quaySigns } from './quaySigns'
 import { bounds, pierEdge, districtUV } from './layout'
 import { Geo, Scene, pi, tau, shader, type P, add } from './geo'
 import { sky, horizon, shadows, floorTex, waterReflection } from './coast'
@@ -121,50 +122,48 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
       if (tier > 1) trim.push({ mesh, tier, mask: mesh.layerMask, range: tier === 3 ? 19.5 : 31 })
     }
   }
+  const dockSigns = quaySigns(scene)
   const make: Break = (kind, draw) => {
     const kit = construct(),
       label = new Geo()
     const begin = town.objects.length,
       roofs = town.roofs.length
+    const building = kind === 'house' || kind === 'freight'
+    if (building) kit.extraSigns = []
+    const paneStart = panes.count
     kit.sign = writer(label)
     const noCast = () => {}
     kit.shade = { base: noCast, disk: noCast, pole: noCast, polygon: noCast }
     draw(kit)
     const walls = [...town.objects.slice(begin), ...town.roofs.slice(roofs)]
-    const sections = partition(kit.g, kind, walls[0])
+    const sections = building ? [] : partition(kit.g, kind, walls[0])
     const structure: Structure = { kind, walls, sections, meshes: [], damage: 0, broken: false }
+    if (building) panes.bind(paneStart, structure)
     for (const o of walls) o.fragile = true
     structures.push(structure)
     bake(kit, 'Bruch · ' + kind, structure)
+    if (kit.extraSigns) structure.meshes.push(...kit.extraSigns)
     if (label.idx.length) structure.meshes.push(label.mesh(scene, 'Aufdruck · ' + kind, signs))
   }
   for (const s of pair) {
-    for (let j = 0; j < 4; j += 2) {
-      const kit = construct()
-      for (let k = j; k < j + 2; k++)
-        storefront(
-          kit,
-          (j === 0 ? bounds.x + 3.1 : 19.1) * s,
-          -14.45 + k * 7.55,
-          (s * pi) / 2,
-          7.43,
-          6.2,
-          k + (s > 0 ? 4 : 0),
-        )
-      if (j === 2) storefront(kit, 19.6 * s, 14.9, (s * pi) / 2, 5.93, 4.7, s > 0 ? 11 : 8)
-      bake(kit, (s > 0 ? 'Pumpenstraße' : 'Sonnenallee') + j)
-    }
+    for (let k = 0; k < 2; k++)
+      make('house', (kit) =>
+        storefront(kit, (bounds.x + 3.1) * s, -14.45 + k * 7.55, (s * pi) / 2, 7.43, 6.2, k + (s > 0 ? 4 : 0)),
+      )
+    // The promenade, the service road and the roof are one structural unit.
+    make('house', (kit) => {
+      for (let k = 2; k < 4; k++)
+        storefront(kit, 19.1 * s, -14.45 + k * 7.55, (s * pi) / 2, 7.43, 6.2, k + (s > 0 ? 4 : 0))
+      storefront(kit, 19.6 * s, 14.9, (s * pi) / 2, 5.93, 4.7, s > 0 ? 11 : 8)
+      waterfront(kit, s, dockSigns)
+    })
     if (s < 0) {
       streets.isReady(scene.meshes.find((m) => m.material === streets))
       await step('Motel und Strandläden ausstatten …', 31)
     }
   }
-  {
-    const kit = construct()
-    for (let j = 0; j < 4; j++)
-      storefront(kit, j * 7.98 - 12, bounds.z0 - 2.8, pi, 7.92, 5.6, [9, 10, 13, 12][j])
-    bake(kit, 'Marktplatz')
-  }
+  for (let j = 0; j < 4; j++)
+    make('house', (kit) => storefront(kit, j * 7.98 - 12, bounds.z0 - 2.8, pi, 7.92, 5.6, [9, 10, 13, 12][j]))
 
   await step('Palmen und Blumen pflanzen …', 38)
   // Keep small groups so a first-person view skips foliage behind the camera.
@@ -178,7 +177,7 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
   pedestal(bronze)
   bake(bronze, 'Glaskunst • Bronze')
   quays(
-    scene,
+    dockSigns,
     (name, draw) => {
       const kit = construct()
       draw(kit)
@@ -221,7 +220,7 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
   const runoff = new Runoff(scene, town)
   road.setTexture('filmMap', runoff.texture)
   floor.mesh(scene, 'Promenade', road).freezeWorldMatrix()
-  letters.mesh(scene, 'Schilder', signs).freezeWorldMatrix()
+  if (letters.idx.length) letters.mesh(scene, 'Schilder', signs).freezeWorldMatrix()
   road.isReady(scene.meshes.find((m) => m.material === road))
   signs.isReady(scene.meshes.find((m) => m.material === signs))
   const tags = streetArt(scene)

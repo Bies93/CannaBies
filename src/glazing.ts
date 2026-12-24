@@ -1,3 +1,4 @@
+import type { Structure } from './fracture'
 import type { Game } from './game'
 import type { Point, Town } from './physics'
 import { type Mesh, type P, type Scene, type ShaderMaterial, cos, sin, rng } from './geo'
@@ -11,6 +12,7 @@ type Pane = Point & {
   h: number
   whole: number[]
   shards: number[]
+  owner?: Structure
   broken: boolean
 }
 const tint: P = [0.68, 0.895, 1]
@@ -22,6 +24,15 @@ export class Glazing {
   private mesh?: Mesh
   private dirty = false
   private panes: Pane[] = []
+  get count() {
+    return this.panes.length
+  }
+  bind(start: number, owner: Structure) {
+    for (let i = start; i < this.count; i++) this.panes[i].owner = owner
+  }
+  invalidate() {
+    this.dirty = true
+  }
   add(g: Model, c: string, lit: boolean, x: number, y: number, z: number, w: number, h: number) {
     const p = g.point([x, y, z])
     if (p[1] > 2.64) {
@@ -114,14 +125,16 @@ export class Glazing {
   }
   flush() {
     if (!this.dirty || !this.mesh) return
-    this.mesh.setIndices(this.panes.flatMap((s) => (s.broken ? s.shards : s.whole)))
+    this.mesh.setIndices(
+      this.panes.flatMap((s) => (s.owner?.collapsing || s.owner?.broken ? [] : s.broken ? s.shards : s.whole)),
+    )
     this.dirty = false
   }
   hit(g: Game, p: Point, r: number, yaw: number, arc: number) {
     let loudest = 0,
       pan = 0
     for (const s of this.panes) {
-      if (s.broken) continue
+      if (s.broken || s.owner?.broken || s.owner?.collapsing) continue
       const x = s.x - p.x,
         z = s.z - p.z,
         front = -(x * s.nx + z * s.nz)

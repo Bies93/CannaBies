@@ -216,7 +216,7 @@ export class Special {
     this.sweep(s, start, end, s.width)
     if (s.pulse <= 0) {
       s.pulse = 0.087
-      g.demolition.hit(end, 0.67, 2.1, s)
+      g.demolition.hit(end, 0.67, 2.1, s, 0, Math.PI, false, true)
       if (end.y < 0.85 && (!s.lastBurn || dist(s.lastBurn, end) > 0.65)) {
         s.lastBurn = end
         g.throws.impacts.scorch(end.x, end.z, s.yaw)

@@ -5,10 +5,13 @@ import type Jolt from 'jolt-physics'
 import { Quaternion } from '@babylonjs/core/Maths/math.vector'
 import { V, clamp, cos, sin, type Mesh, type P } from './geo'
 import { fireLight } from './eventLight'
+import { Site, type Chunk } from './ruins'
 import { Model } from './cityModel'
 
 type Broken = { mesh: Mesh; origin: V; panel?: P; body: Jolt.Body; age: number; heavy: boolean; prev: number }
 const hardness: Record<Material, number> = {
+  house: Infinity,
+  freight: Infinity,
   crate: 0.77,
   palm: 1.55,
   van: 2.33,
@@ -20,6 +23,8 @@ const hardness: Record<Material, number> = {
   glass: 0.52,
 }
 const impact: Record<Material, string> = {
+  house: 'timber',
+  freight: 'steel',
   crate: 'timber',
   palm: 'fell',
   van: 'steel',
@@ -41,12 +46,34 @@ export class Demolition {
   private scratch = new V()
   private inverse = Quaternion.Identity()
   private scars = new Map<Structure, Mesh>()
+  private sites: Site[] = []
+  private byStructure = new Map<Structure, Site>()
   constructor(private g: Game) {}
+  private removeSite = (s: Structure) => this.toggle(s, false)
+  private toss: Chunk = (mesh, pos, half, v, spin) => {
+    this.reserve()
+    const body = this.g.ragdolls.world.shard(pos, half, v, spin, 9)
+    mesh.position.set(...pos)
+    mesh.rotationQuaternion = Quaternion.Identity()
+    this.pieces.push({ mesh, body, origin: new V(), panel: half, age: 0, heavy: true, prev: 0 })
+  }
+  private reserve() {
+    const limit = [0, 12, 22, 32][this.g.world.detail]
+    while (this.pieces.length >= limit) this.clear(this.pieces.shift()!)
+  }
   reset() {
     for (const piece of this.pieces) this.clear(piece)
     this.pieces.length = 0
     this.ash.clear()
-    this.g.world.panes.reset()
+    if (!this.sites.length) {
+      for (const s of this.g.world.structures)
+        if (s.kind === 'house' || s.kind === 'freight') {
+          const site = new Site(s)
+          this.sites.push(site)
+          this.byStructure.set(s, site)
+        }
+    }
+    for (const site of this.sites) site.reset()
     fireLight.w = 0
     this.soundWait = 0
     for (const s of this.g.world.structures) {
@@ -55,6 +82,9 @@ export class Demolition {
       s.damage = 0
       this.scars.get(s)?.setEnabled(false)
     }
+    // Restore the owners before rebuilding the shared index buffer.
+    this.g.world.panes.invalidate()
+    this.g.world.panes.reset()
   }
   private clear(piece: Broken) {
     this.g.ragdolls.world.retire(piece.body)
@@ -73,7 +103,7 @@ export class Demolition {
     }
   }
   // Sample the *near face* so a wave never has to pass through its target.
-  hit(p: Point, r: number, power: number, token?: object, yaw = 0, arc = 3.15, rush = false) {
+  hit(p: Point, r: number, power: number, token?: object, yaw = 0, arc = 3.15, rush = false, burn = false) {
     const g = this.g
     if (!rush) {
       const { gain, pan } = g.world.panes.hit(g, p, r, yaw, arc)
@@ -84,6 +114,11 @@ export class Demolition {
     }
     for (const s of g.world.structures) {
       if (s.broken || (token && s.last === token)) continue
+      const site = this.byStructure.get(s)
+      if (site) {
+        if (!rush) site.hit(g, p, r, power, token, yaw, arc, burn)
+        continue
+      }
       const o = s.walls[0],
         dx = o.x - p.x,
         dz = o.z - p.z
@@ -160,7 +195,7 @@ export class Demolition {
       heavy = s.kind === 'palm' || s.kind === 'van'
     for (const section of s.sections) {
       const { pivot, half, first, count } = section
-      if (this.pieces.length >= [0, 12, 22, 32][g.world.detail]) this.clear(this.pieces.shift()!)
+      this.reserve()
       // Clone shares the geometry. Only the index range and world transform move.
       const m = s.meshes[0].clone('Trümmer', null, true)
       m.unfreezeWorldMatrix()
@@ -230,8 +265,8 @@ export class Demolition {
   draw(dt: number) {
     const g = this.g
     this.soundWait -= dt
-    g.world.panes.flush()
     for (const s of g.world.structures) {
+      if (this.byStructure.has(s)) continue
       const o = s.walls[0]
       if (Math.abs(o.x - g.player.x) + Math.abs(o.z - g.player.z) > 28) continue
       const w = o.w + o.r,
@@ -290,6 +325,9 @@ export class Demolition {
       )
       if (fire) g.fx.spawn(6, x, 0.22, z, 0.23, 1.73, 0.14, 0.67 * clamp(6.6 - t), warm, 0.52)
     }
+    nearest = Math.sqrt(nearest)
+    for (const site of this.sites) nearest = site.draw(g, dt, this.sites, nearest, this.toss, this.removeSite)
+    g.world.panes.flush()
     for (let i = this.pieces.length - 1; i >= 0; i--) {
       const part = this.pieces[i],
         b = part.body,

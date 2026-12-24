@@ -8,14 +8,14 @@ const aqua = '#1a7785',
   cream = '#fff0c7',
   yellow = '#ffbd25',
   green = '#b5ff3e'
-// The scenery layer is built once, then rotated and panned beneath the live
+// Reuse the scenery layer until a collision change, then redraw under the live
 // symbols. Muted city blocks and water past the dashed edge are out of play.
-const backdrops = new WeakMap<Town, HTMLCanvasElement>()
+const backdrops = new WeakMap<Town, { version: number; image: HTMLCanvasElement }>()
 const extent = Math.ceil(Math.max(bounds.x, -bounds.z0, bounds.z1)) + 22
 function chart(town: Town) {
   const existing = backdrops.get(town)
-  if (existing) return existing
-  const image = document.createElement('canvas'),
+  if (existing?.version === town.version) return existing.image
+  const image = existing?.image ?? document.createElement('canvas'),
     resolution = 10
   image.width = image.height = extent * 2 * resolution
   const c = image.getContext('2d')!
@@ -85,7 +85,7 @@ function chart(town: Town) {
   c.lineWidth = 0.27
   c.setLineDash([1.37, 0.96])
   c.strokeRect(-x, z0, 2 * x, z1 - z0)
-  backdrops.set(town, image)
+  backdrops.set(town, { image, version: town.version })
   return image
 }
 export function radar(game: Game, canvas: HTMLCanvasElement) {
@@ -211,9 +211,9 @@ export function harbourGuide(g: Game) {
       radius: 3.92,
       info: 'Kopf zu ' + 25 * g.bowl.count + ' % gefüllt. Jeder Gast füllt ein Viertel.',
     },
-    { ...arena, radius: 8, info: 'Südmarkt · ' + nearby(arena) },
-    { ...beacon, radius: 8, info: 'Westkai · ' + nearby(beacon) },
-    { ...pump, radius: 8, info: 'Osthafen · ' + nearby(pump) },
+    { ...arena, radius: 8, info: 'Stampfe in der Mitte für das Gästetrampolin. ' + nearby(arena) },
+    { ...beacon, radius: 8, info: 'Wirf etwas gegen den Turm, um die Disco zu starten. ' + nearby(beacon) },
+    { ...pump, radius: 8, info: 'Wirf einen Gast gegen den Tank. Oben kommt er wieder raus. ' + nearby(pump) },
   ]
   const range = (x: number, z: number) => Math.hypot(x - player.x, z - player.z)
   const distances = spots.map((s) => range(s.x, s.z))

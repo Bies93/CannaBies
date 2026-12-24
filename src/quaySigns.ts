@@ -56,6 +56,7 @@ export function quaySigns(scene: Scene) {
     }
   })
   texture.anisotropicFilteringLevel = 8
+  const paint = shader(scene, 'Bemalte Hafenplanken', 'PRINT', texture)
   function sign(kit: Kit, i: number, x: number, y: number, z: number, w: number, h: number) {
     const { g, mid } = kit
     g.paint(timber, () => g.box(ebony, x, y, z + 0.055, w + 0.168, h + 0.127, 0.103))
@@ -65,19 +66,23 @@ export function quaySigns(scene: Scene) {
       r = x + w * 0.5,
       b = y - h * 0.5,
       t = y + h * 0.5
-    letters.face(
+    const target = kit.extraSigns ? new Geo() : letters
+    target.face(
       'ffffff',
       [g.point([l, b, z]), g.point([r, b, z]), g.point([r, t, z]), g.point([l, t, z])],
       g.dir([0, 0, -1]),
       [u + 0.002, v + 0.247, u + 0.498, v + 0.247, u + 0.498, v + 0.003, u + 0.002, v + 0.003],
     )
+    if (kit.extraSigns) {
+      const mesh = target.mesh(scene, 'Hafen • Schild', paint)
+      mesh.freezeWorldMatrix()
+      kit.extraSigns.push(mesh)
+    }
     for (const a of [l + 0.073, r - 0.073])
       for (const q of [b + 0.077, t - 0.077]) mid.plumb(brass, a, q, z - 0.014, 0.019, 0.042, 0.019, 6)
   }
   function finish() {
-    letters
-      .mesh(scene, 'Hafen • Emaille', shader(scene, 'Bemalte Hafenplanken', 'PRINT', texture))
-      .freezeWorldMatrix()
+    letters.mesh(scene, 'Hafen • Emaille', paint).freezeWorldMatrix()
   }
   return { sign, finish }
 }
