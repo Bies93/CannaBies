@@ -399,6 +399,12 @@
 #hud.minimal #power.locked {
   color: var(--lime);
 }
+#hud #power.santa.locked b {
+  color: #88f7ff;
+}
+#hud #power.santa.locked #powerFill {
+  background: linear-gradient(90deg, #27ccf9, #9dffef);
+}
 /* In-game reference */
 [data-state='options'] .panel:has([data-tab='controls']) {
   width: min(95vw, 55em);

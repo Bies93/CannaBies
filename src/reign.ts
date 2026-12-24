@@ -11,7 +11,7 @@ export const milestones = [0, 3, 7, 13, 22]
 const titles = [
   ['Funke', 'Glutträger', 'Höllenzigarre', 'Aschefürst', 'Die letzte Glut'],
   ['Keimling', 'Dornenträger', 'Henkerskraut', 'Wurzelkönig', 'Die letzte Ernte'],
-  ['Frottee', 'Wellenreiter', 'Schleudergang', 'Flutkönig', 'Die letzte Wäsche'],
+  ['Frottee', 'Wellenreiter', 'Fleckenteufel', 'Flutkönig', 'Die letzte Wäsche'],
 ]
 export const relics = [
   ['Zunder', 'Bis zu 28 % kürzere Schlagpausen'],
@@ -85,6 +85,7 @@ export class Reign {
   get castPose() {
     if (this.g.holding || this.g.smoke) return 0
     return Math.max(
+      this.g.special.intensity,
       this.gust ? sin(pi * clamp(this.gust.age / 0.31)) : 0,
       this.strike ? sin(pi * clamp(this.strike.age / (this.strike.beat === 3 ? 0.64 : 0.46))) : 0,
       this.field ? sin(pi * clamp(this.field.age / 0.65)) : 0,
@@ -180,6 +181,7 @@ export class Reign {
   ritual(joint: boolean) {
     const g = this.g
     this.promote()
+    this.g.special.recharge()
     this.wait = g.cooldown = 0
     if (joint) {
       this.joint = Math.min(24, this.joint + 12)
@@ -490,14 +492,14 @@ export class Reign {
       this.strike = undefined
     }
   }
-  private destroy(n: Guest, color: P, from: Point = this.g.player) {
+  destroy(n: Guest, color: P, from: Point = this.g.player, points = 110) {
     if (!vulnerable(n)) return
     const g = this.g,
       a = point(n)
     const d = Math.max(0.2, dist(n, from))
     this.art.flare(a, color, 0.46)
     g.splat(n, n.x, n.z, ((n.x - from.x) * 8) / d, ((n.z - from.z) * 8) / d, 13, a[1], [0, 1, 0], color)
-    g.points += 110
+    g.points += points
     g.havoc.record('spell')
     this.spellKills++
   }

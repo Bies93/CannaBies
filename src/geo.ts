@@ -247,7 +247,7 @@ uniform vec4 pickup;
 varying float propCover,propFocus;
 varying vec3 propLocal;
 #endif
-#ifdef HERO
+#if defined(HERO) || defined(HAND)
 uniform vec4 gripTarget,strokePose;
 #endif
 #if defined(ACTOR) && !defined(HERO)
@@ -268,6 +268,13 @@ void main(){
  bindPoint=position;
  #endif
  vec3 p=position,n=normal;C=color.rgb;U=uv;surface=color.a;
+ #ifdef HAND
+ // Keep the end of the sleeve behind the camera when turning the palm up.
+ if(p.z<-.043&&gripTarget.w>.0){
+    float u=clamp((-p.z-.043)*gripTarget.w,0.,1.);
+    p+=gripTarget.xyz*u*smoothstep(0.,.32,u);
+ }
+ #endif
  #ifdef RUBBLE
  {
    // All vertices of a shard have one seed. Advance the collision front,
@@ -353,8 +360,8 @@ ${actorMotion}
  // Test the centre, so each panel, valve and seam fades as one unit.
  vec3 offset=world[3].xyz-eye;
  propFocus=distance(world[3].xyz,pickup.xyz)<.005 ? pickup.w : 0.;
- propCover=propFocus<0.?smoothstep(.18,.54,length(offset)):smoothstep(.412,.94,length(offset));
- if(pose.w>.5){
+ propCover=propFocus<0.?1.:smoothstep(.412,.94,length(offset));
+ if(pose.w>.5&&propFocus>=0.){
    vec3 axis=pose.xyz-eye;
    float reach=max(.01,length(axis));
    vec3 ray=axis/reach;

@@ -1,4 +1,5 @@
 import { Scene, Geo, ShaderMaterial, type P, sin, cos, tau, clamp, Mesh } from './geo'
+import { specialSurfaces } from './specialArt'
 import { ribbons, wetSurface } from './fxMaterial'
 import { light } from './lighting'
 type Particle = {
@@ -40,7 +41,14 @@ void main(){
  vec2 p=abs(U);
  float a=1.-smoothstep(.01,1.,d);
  vec3 c=C.rgb;
- if(fx.x>32.5){
+ if(fx.x>37.5){
+   // Fold five facets around the vertical axis of the Christmas star.
+   float sector=abs(mod(atan(U.x,U.y+.00001)+.6283185,1.256637)-.6283185);
+   float edge=length(U)*(cos(sector)+2.52*sin(sector));
+   float enamel=1.-smoothstep(.76,1.,edge);
+   a=max(enamel,.43*exp(-3.2*d));
+   c+=vec3(.39,.34,.31)*(.4+.6*U.y+.71*enamel)*(1.-smoothstep(.21,.89,edge));
+ }else ${specialSurfaces} if(fx.x>32.5){
    // Continuous coordinates across the entire breaking lip, even on low detail.
    vec2 st=vec2(19.*fx.z,U.y*2.7-fx.y*4.8);
    float roll=vapor(st)*.58+vapor(st*2.7+fx.y*3.)*.28+vapor(st*6.2)*.14;

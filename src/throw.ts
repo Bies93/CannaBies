@@ -4,6 +4,7 @@ import type { Guest } from './gameplayCrowd'
 import { clamp, cos, sin, type P } from './geo'
 import { gravity } from './gameplayMotion'
 import { bowlAxis, bowlLip } from './cityBong'
+import { intercept, frost, marker } from './santaFlight'
 import { Impacts } from './impact'
 
 const radius = 0.202
@@ -18,6 +19,7 @@ export class Throws {
   splats = 0
   baskets = 0
   locked = false
+  santaLocked = false
   private travel = 0
   private held?: Guest | LooseBody
   private age = 0
@@ -55,7 +57,7 @@ export class Throws {
     this.held = undefined
     this.trigger = ''
     this.age = this.charge = this.releaseTime = 0
-    this.locked = false
+    this.locked = this.santaLocked = false
   }
   begin(key: string) {
     const g = this.g
@@ -75,8 +77,7 @@ export class Throws {
   release(key: string) {
     if (key === this.trigger) this.trigger = ''
   }
-  // Use the same drag and gravity as the 120 Hz Jolt integration. Only a
-  // shot aimed at the open side of the bowl receives assistance at launch.
+  // The prediction and the released guest share the same 120 Hz Jolt model.
   private launch(): Body {
     const g = this.g,
       p = g.player
@@ -91,7 +92,16 @@ export class Throws {
       vy: p.vy + speed * sin(pitch),
       vz: p.vz + cos(g.yaw) * speed * cos(pitch),
     }
-    this.locked = false
+    const committed = !this.trigger && this.santaLocked
+    this.locked = this.santaLocked = false
+    if (g.world.christmas.enabled) {
+      const lock = intercept(g, this.power, x, y, z, committed)
+      if (lock) {
+        this.santaLocked = true
+        this.travel = lock.time
+        return lock.shot
+      }
+    }
     const dx = bowlLip[0] - x,
       dy = bowlLip[1] - y,
       dz = bowlLip[2] - z
@@ -132,7 +142,7 @@ export class Throws {
       g = this.g,
       yaw = g.camera.rotation.y
     const dt = 1 / 120,
-      color: P = this.locked ? [0.48, 1, 0.115] : pathColor
+      color: P = this.santaLocked ? frost : this.locked ? [0.48, 1, 0.115] : pathColor
     for (let i = 1; i <= 360; i++) {
       b.vy -= gravity * dt
       b.vy *= 1 - 0.07 * dt
@@ -141,6 +151,7 @@ export class Throws {
       b.x += b.vx * dt
       b.y += b.vy * dt
       b.z += b.vz * dt
+      if (this.santaLocked && i * dt >= this.travel) return marker(g, b.x, b.y, b.z)
       if (this.locked && i * dt >= this.travel) {
         const [u, v, w] = bowlAxis,
           h = Math.hypot(u, w)
@@ -165,7 +176,7 @@ export class Throws {
         (!inBase && !g.town.clear(b.x, b.z, radius, b.y - radius)) ||
         (!this.locked && inBase && b.y < 4.8 && Math.hypot(b.x, b.z - 3) < (b.y < 2.6 ? 1.39 : 0.69))
       ) {
-        this.locked = false
+        this.locked = this.santaLocked = false
         g.fx.quad(
           b.x,
           floor ? 0.035 : b.y,
@@ -200,7 +211,8 @@ export class Throws {
           const guest = this.held
           const shot = this.launch()
           const flight = {
-            aimed: this.locked,
+            aimed: this.locked || this.santaLocked,
+            santa: this.santaLocked,
             charge: this.charge,
             value: g.bongValue,
             bounty: g.bountyCarried,

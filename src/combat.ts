@@ -122,6 +122,29 @@ export class Combat {
       twist = 0.24 * (wind - pulseOut)
       weight = 0.97 * wind
     }
+    const special = g.special.active
+    if (special && special.kind === g.character && !s && moon >= 0.68) {
+      const t = special.age,
+        power = g.special.intensity
+      if (special.kind === 'joint') {
+        const pull = pulse(t, 0.143, 0.29)
+        left = right = 0.48 * power - 0.98 * pull
+        weight = 0.43 * power + 0.31 * pull
+        twist = 0.052 * power * sin(t * 19)
+      } else if (special.kind === 'leaf') {
+        const cock = pulse(t, 0.136, 0.274),
+          cut = pulse(t - 0.127, 0.141, 0.49)
+        const catchBack = pulse(t - 1.19, 0.18, 0.41)
+        left = right = 0.85 * cut - cock + 0.53 * catchBack
+        weight = 0.65 * cock + 0.41 * cut + 0.35 * catchBack
+        twist = 0.36 * cut - 0.28 * cock
+      } else {
+        const release = pulse(t - 1.406, 0.113, 0.342)
+        left = right = -0.59 * power + release
+        twist = -0.42 * pulse(t, 0.109, 0.33) + 0.24 * release
+        weight = 0.39 * power + 0.54 * release
+      }
+    }
     if (g.movement.diving) {
       left = right = -0.92
       weight = -1

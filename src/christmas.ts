@@ -15,7 +15,7 @@ type Variant = Pick<Structure, 'meshes' | 'sections'>
 export class Christmas {
   enabled = false
   private flakes: ReturnType<typeof snowfall>
-  private flight: ReturnType<typeof sleigh>
+  readonly flight: ReturnType<typeof sleigh>
   private versions: { object: Structure; summer: Variant; winter: Variant }[] = []
   private decor: Decoration[] = []
   private lights: Spark[] = []
@@ -125,7 +125,7 @@ export class Christmas {
     omen.w = Number(on)
     this.mesh.setEnabled(on)
     this.flakes.mesh.setEnabled(on)
-    if (!on) this.flight.mesh.setEnabled(false)
+    if (!on) this.flight.reset()
     for (const { object, summer, winter } of this.versions) {
       for (const m of object.meshes) {
         m.setEnabled(false)

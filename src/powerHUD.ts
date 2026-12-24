@@ -1,7 +1,7 @@
 import type { Game } from './game'
 import { milestones, relics } from './reign'
 import { clamp } from './geo'
-import { powers } from './heroes'
+import { powers, specials } from './heroes'
 
 const byId = (id: string) => document.getElementById(id)!
 const label = (id: string, value: string) => {
@@ -12,6 +12,8 @@ const keys = ['I', 'II', 'III', 'IV', 'V']
 export function helpStatus(g: Game, live: boolean) {
   const r = g.reign
   label('helpAttack', r.attackName + ' · halten für Kombo, mit Gast Blutfaust')
+  const spec = specials[g.character]
+  label('helpSpecial', spec.name + ' · ' + spec.hint)
   const follow = live ? g.followUp : undefined
   label(
     'helpSkill',
@@ -29,6 +31,7 @@ export function helpStatus(g: Game, live: boolean) {
     follow
       ? powers[follow.hero].name + ' aktiv'
       : g.abilityName + (g.skillWait ? ' in ' + Math.ceil(g.skillWait) + ' s' : ' bereit'),
+    spec.name + (g.special.wait ? ' · ' + Math.ceil(g.special.wait) + ' s' : ' bereit'),
     'Blutmond ' + (g.havoc.rage >= 4 ? 'bereit' : g.havoc.rage + '/4'),
     'Bong ' + g.bowl.count * 25 + ' %',
     r.joint ? 'Rauchgriff · +2,25 m · ' + Math.ceil(r.joint) + ' s' : '',
@@ -113,6 +116,7 @@ export function powerHUD(g: Game) {
       'spellWait',
       r.wait > 0 ? (Math.ceil(r.wait * 10) / 10).toFixed(1).replace('.', ',') + ' s' : 'Halten',
     )
+    label('specialStatus', g.special.name + (g.special.wait ? ' · ' + Math.ceil(g.special.wait) + ' s' : ''))
     cast.lastElementChild!.setAttribute('style', 'transform:scaleX(' + clamp(1 - r.wait / r.interval) + ')')
     buff('smokeGrip', r.joint)
     buff('royalDraw', r.bong)

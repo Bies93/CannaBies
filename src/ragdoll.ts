@@ -8,7 +8,15 @@ import { palette } from './ragRig'
 import { RagWorld, type Skeleton } from './ragWorld'
 
 type Speed = { vx: number; vy: number; vz: number }
-export type Flight = { charge?: number; aimed: boolean; value: number; bounty: boolean; distance: number }
+export type Flight = {
+  santa?: boolean
+  spin?: boolean
+  charge?: number
+  aimed: boolean
+  value: number
+  bounty: boolean
+  distance: number
+}
 type Hit = { point: P; normal: P; velocity: P; delay: number; surface: boolean; rim?: boolean }
 type Active = {
   n: Guest
@@ -208,6 +216,56 @@ export class Ragdolls {
     const mass = a.rig.parts[i].mass
     this.world.push(a.rig.bodies[i], vx * mass * 1.82, vy * mass * 1.4, vz * mass * 1.82)
   }
+  // Pull the centre of mass toward an orbit using short impulses. The
+  // joints remain free to bend against other guests, railings and scenery.
+  swirl(n: Guest, rate: number, dt: number) {
+    const a = this.active.get(n.id)
+    if (!a || a === this.pin || a.flight || a.impact) return
+    const p = this.g.player,
+      b = a.rig.bodies[0],
+      root = b.GetPosition(),
+      v = b.GetLinearVelocity()
+    const dx = root.GetX() - p.x,
+      dz = root.GetZ() - p.z,
+      r = Math.max(0.15, Math.hypot(dx, dz))
+    const pull = clamp((1.44 + 0.13 * (n.id % 4) - r) * 5.6, -10, 5)
+    const tangent = rate * 7.9
+    const k = 1 - Math.exp(-dt * 13)
+    const vx = (0.91 * p.vx + (pull * dx + tangent * dz) / r - v.GetX()) * k
+    const vz = (0.91 * p.vz + (pull * dz - tangent * dx) / r - v.GetZ()) * k
+    const target = p.y + 0.79 + 0.21 * (n.id % 4) + 0.19 * sin(6.4 * this.g.clock + n.id)
+    const vy = (clamp((target - root.GetY()) * 6.4, -5, 6) - v.GetY()) * k + gravity * dt
+    a.age = a.stand = 0
+    a.ground = false
+    for (const [i, body] of a.rig.bodies.entries()) {
+      const m = a.rig.parts[i].mass
+      this.world.push(body, m * vx, m * vy, m * vz)
+    }
+  }
+  // Release the existing skeleton into the regular projectile contact
+  // path. A wall, the ground or the open bowl decides the outcome.
+  fling(n: Guest, yaw: number, speed: number) {
+    const a = this.active.get(n.id)
+    if (!a || a === this.pin || a.flight || n.mode !== 'ragdoll') return
+    const p = this.g.player
+    a.age = a.stand = 0
+    a.ground = false
+    a.hits.clear()
+    a.flight = {
+      spin: true,
+      aimed: false,
+      value: n.personality === 'vip' ? 300 : 150,
+      bounty: false,
+      distance: Math.hypot(n.x - p.x, n.z - p.z),
+    }
+    n.mode = 'thrown'
+    const x = sin(yaw),
+      z = cos(yaw)
+    for (const body of a.rig.bodies) {
+      this.world.launch(body, x * speed + 0.3 * p.vx, 2.1 + 0.27 * (n.id % 4), z * speed + 0.3 * p.vz)
+      this.world.spin(body, 5 * z, 3.8, -5 * x)
+    }
+  }
   // A point constraint alone leaves all three axes free. On a fast pull
   // the pelvis can orbit the glove for seconds. Damp motion relative to
   // the collar, applying bounded impulses instead of setting joint poses.
@@ -379,7 +437,9 @@ export class Ragdolls {
       [x, y, z] = h.point,
       [vx, vy, vz] = h.velocity
     g.splat(a.n, x, z, vx, vz, Math.hypot(vx, vy, vz), y, h.normal)
-    g.throws.splats++
+    const spin = a.flight?.spin
+    if (spin) g.reign.spellKills++
+    else g.throws.splats++
     const charged = (a.flight?.charge ?? 0) >= 1
     g.demolition.hit({ x, z }, charged ? 2.36 : 0.39, charged ? 2.65 : 1.75)
     if (charged) g.throws.impacts.blast(x, y, z)
@@ -387,8 +447,9 @@ export class Ragdolls {
     g.reign.impact(x, z)
     const points = (h.surface ? 150 : 100) + (charged ? 75 : 0)
     g.points += points
-    g.say((charged ? 'Kraftwurf!' : h.surface ? 'Volltreffer!' : 'Bodenklatscher!') + '  +' + points, 0.89)
-    g.havoc.record('splat')
+    if (!spin)
+      g.say((charged ? 'Kraftwurf!' : h.surface ? 'Volltreffer!' : 'Bodenklatscher!') + '  +' + points, 0.89)
+    g.havoc.record(spin ? 'spell' : 'splat')
   }
   private pose(a: Active, dt: number) {
     const { n, rig } = a,
@@ -431,7 +492,14 @@ export class Ragdolls {
     }
     if (a.flight && !a.impact && speed > 5.5) {
       const energy = a.flight.charge ?? 0
-      const hue: P = a.flight.aimed ? [0.56, 1, 0.26] : g.leaf ? [0.32, 0.93, 0.53] : [1, 0.46, 0.095]
+      const hue: P =
+        a.flight.spin || a.flight.santa
+          ? [0.22, 0.91, 1]
+          : a.flight.aimed
+            ? [0.56, 1, 0.26]
+            : g.leaf
+              ? [0.32, 0.93, 0.53]
+              : [1, 0.46, 0.095]
       const v: P = [vel.GetX(), vel.GetY(), vel.GetZ()]
       const right: P = [cos(g.yaw) * 0.082, 0, -sin(g.yaw) * 0.082]
       for (const side of [-1, 1]) {
@@ -496,6 +564,27 @@ export class Ragdolls {
       for (const a of this.active.values()) {
         a.age += step
         a.blend += step
+        // The chest moves less than the catch volume per substep even
+        // at full charge. Ordinary unassisted throws count too.
+        if (a.flight && !a.flight.spin && !a.impact && !a.basket && g.world.christmas.enabled) {
+          const chest = a.rig.bodies[2].GetPosition()
+          if (chest.GetY() > 6 && chest.GetZ() > 13) {
+            const dir = g.world.christmas.flight.hit(
+              g,
+              g.clock - this.debt,
+              chest.GetX(),
+              chest.GetY(),
+              chest.GetZ(),
+            )
+            if (dir) {
+              a.flight.santa = false
+              for (const body of a.rig.bodies) {
+                this.world.launch(body, dir * 3.1, 3.98, -7.76)
+                this.world.spin(body, -6.8, dir * 3.7, dir * 1.1)
+              }
+            }
+          }
+        }
         if (a.basket) {
           const p = a.rig.bodies[0].GetPosition()
           a.n.mesh.position.set(p.GetX(), p.GetY() - 0.596 * a.n.size, p.GetZ())

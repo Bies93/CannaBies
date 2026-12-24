@@ -1,3 +1,5 @@
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector'
+import { propGrip } from './propGrip'
 import type { Game } from './game'
 import { Vector4, type P, type Scene, shader, clamp, pi, tau, sin, cos, tone } from './geo'
 import { bracer } from './ascension'
@@ -85,6 +87,8 @@ function makeHand(scene: Scene, s: number, hero: Hero) {
   const mat = shader(scene, 'Handschuh', 'HAND')
   const pose = new Vector4(0, 0, 1, 0),
     motion = new Vector4(0, 0, 0, 0)
+  const sleeveGoal = new Vector4()
+  mat.setVector4('gripTarget', sleeveGoal)
   mat.setVector4('pose', pose)
   mat.setVector4('motion', motion)
   mat.setTexture('heroMap', heroTexture(scene))
@@ -96,10 +100,12 @@ function makeHand(scene: Scene, s: number, hero: Hero) {
     m.alwaysSelectAsActiveMesh = true
     m.renderingGroupId = 1
   }
-  return { base, knuckles, s, hero, mat, pose, motion, tiers }
+  return { base, knuckles, s, hero, mat, pose, motion, tiers, sleeveGoal }
 }
 
 export class FirstPersonHands {
+  private twist = new Quaternion()
+  private end = new Vector3()
   hands: ReturnType<typeof makeHand>[] = []
   constructor(private g: Game) {
     for (const hero of heroes)
@@ -119,7 +125,7 @@ export class FirstPersonHands {
     const lead = g.grip.weight > 0 ? Math.sign(g.grip.target.w) : 1
     const pull = g.leaf ? g.reign.castPose : 0,
       rush = g.leaf ? 0 : g.reign.castPose
-    for (const { base, knuckles, s, hero, pose, motion, tiers } of this.hands) {
+    for (const { base, knuckles, s, hero, pose, motion, tiers, sleeveGoal } of this.hands) {
       const on = visible && hero === g.character
       base.setEnabled(on)
       if (!on) continue
@@ -170,6 +176,26 @@ export class FirstPersonHands {
         base.rotation.x -= wind * 0.41 + swing * 0.24
         base.rotation.z -= g.havoc.squeeze * 0.64
       }
+      const cast = g.special.active
+      if (cast && !g.holding && cast.kind === g.character) {
+        const power = g.special.intensity
+        if (cast.kind === 'joint') {
+          base.position.x -= s * 0.072 * power
+          base.position.y += 0.087 * power
+          base.rotation.z += s * 0.91 * power
+          base.rotation.y += s * 0.22 * power
+        } else if (cast.kind === 'leaf') {
+          const unfurl = clamp((cast.age - 0.13) * 5)
+          base.position.x += s * power * (0.31 * unfurl - 0.12)
+          base.position.z += 0.13 * power
+          base.rotation.z -= s * 1.2 * power
+        } else {
+          const rhythm = sin(cast.age * 12) * power
+          base.position.x += 0.134 * rhythm
+          base.position.y += 0.097 * s * rhythm
+          base.rotation.z += 0.63 * rhythm
+        }
+      }
       // The fingers anticipate contact and close as the hand is withdrawn.
       const close = clamp((catchPhase - 0.529) * 4.84) * grab
       knuckles.rotation.x = -0.089 + 0.077 * breathe - 0.879 * reach + 1.197 * close
@@ -178,6 +204,39 @@ export class FirstPersonHands {
       knuckles.rotation.x += (g.reign.field ? -0.61 : 0.49) * slash - 0.39 * draw
       if (s > 0) knuckles.rotation.x += 0.86 * g.havoc.squeeze + 0.14 * g.throws.winding - 0.51 * g.throws.swing
       knuckles.rotation.y = s * 0.107 * reach
+      const item = s > 0 && g.props.held
+      const grip = item ? g.grip.weight : 0
+      if (item) {
+        const { wrist, rotation, curl } = propGrip[item.kind]
+        const pull = g.throws.winding
+        const at = base.position,
+          turn = base.rotation
+        at.x += (wrist[0] + pull * 0.039 - at.x) * grip
+        at.y += (wrist[1] + 0.048 * pull + 0.011 * arm * sway + 0.006 * breathe - at.y) * grip
+        at.z += (wrist[2] - 0.064 * pull + 0.013 * front * sway - at.z) * grip
+        turn.x += (rotation[0] - 0.086 * pull - turn.x) * grip
+        turn.y += (rotation[1] + 0.102 * pull - turn.y) * grip
+        turn.z += (rotation[2] + 0.086 * pull - turn.z) * grip
+        knuckles.rotation.x += (curl - knuckles.rotation.x) * grip
+        knuckles.rotation.y *= 1 - grip
+      }
+      const bend = Math.max(grip, cast?.kind === hero && !g.holding ? g.special.intensity : 0)
+      sleeveGoal.w = 0
+      if (bend > 0) {
+        const { x, y, z } = base.rotation
+        Quaternion.RotationYawPitchRollToRef(y, x, z, this.twist)
+        this.twist.conjugateInPlace()
+        const wrist = base.position
+        const dst = this.end.set(s * 0.48 - wrist.x, -0.465 - wrist.y, -0.034 - wrist.z)
+        dst.rotateByQuaternionToRef(this.twist, dst)
+        const towel = hero === 'towel'
+        sleeveGoal.set(
+          (dst.x - (towel ? 0 : s * 0.113)) * bend,
+          (dst.y + (towel ? 0 : 0.205)) * bend,
+          (dst.z + (towel ? 0.578 : 0.308)) * bend,
+          towel ? 1.868 : 3.774,
+        )
+      }
     }
   }
 }

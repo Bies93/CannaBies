@@ -350,13 +350,27 @@
   padding: 0.56em 0.7em 0.68em;
   text-shadow: 0 0.11em 0.11em #0008;
 }
+#menu .skillPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0.12em 0.22em 0;
+}
+#menu .skillPair article {
+  padding: 0 0.32em;
+}
+#menu .skillPair article + article {
+  border-left: 1px solid #d5ac6277;
+}
+#menu .skillPair article + article div {
+  color: #85ecde;
+}
 #menu .skillIntro div {
-  font-size: 1.64em;
-  letter-spacing: 0.059em;
+  font-size: 1.27em;
+  letter-spacing: 0.018em;
 }
 #menu .skillIntro span {
   min-height: 0;
-  font: 700 1em/1.18 var(--face);
+  font: 700 0.867em/1.16 var(--face);
 }
 #menu .skillKey,
 #menu .attackStrip kbd {
@@ -373,15 +387,15 @@
   color: #11212a;
 }
 #menu .skillKey {
-  font-size: 0.589em;
+  font-size: 0.699em;
   margin-right: 0.23em;
 }
 #menu .attackStrip {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.52em 1.15em;
-  margin: 0.72em 0.79em 0;
-  padding: 0.69em 0.05em 0.24em;
+  margin: 0.45em 0.79em 0;
+  padding: 0.48em 0.05em 0.17em;
   border-top: 1px solid #d5ac6277;
   list-style: none;
   font: 700 0.926em/1.14 var(--face);
@@ -401,7 +415,7 @@
 }
 @media (orientation: landscape) {
   body:not(.touch) #menu .skillIntro {
-    width: min(28em, 42vw);
+    width: min(30em, 42vw);
     bottom: 2.6vh;
     padding-inline: 1.04em;
   }

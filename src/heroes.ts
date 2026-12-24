@@ -21,6 +21,29 @@ export const powers = {
     color: '#5ceaf1',
   },
 } as const
+export const specials = {
+  joint: {
+    name: 'Glutstrahl',
+    short: 'Strahl',
+    brief: 'Schwenke das Feuer durch die Menge.',
+    hint: 'Beim Feuern mit der Maus durch die Menge schwenken.',
+    seconds: 8,
+  },
+  leaf: {
+    name: 'Sägeblätter',
+    short: 'Sägen',
+    brief: 'Lenke den Rückflug durch Seitwärtsschritte.',
+    hint: 'Zwei Klingen kehren zu dir zurück. Seitlich ausweichen lenkt den Rückflug.',
+    seconds: 7,
+  },
+  towel: {
+    name: 'Schleudergang',
+    short: 'Wirbel',
+    brief: 'Erneut drücken, um Gäste wegzuschleudern.',
+    hint: 'Wirbelt Gäste um dich. Erneut drücken zum Wegschleudern.',
+    seconds: 9,
+  },
+} as const
 export const nextHero = (current: Hero) => heroes[(heroes.indexOf(current) + 1) % heroes.length]
 export function savedHero(value: string, oldLeaf: boolean): Hero {
   return heroes.find((hero) => hero === value) ?? (oldLeaf ? 'leaf' : 'joint')

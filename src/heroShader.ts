@@ -205,6 +205,24 @@ export const heroMotion = `
          }
          target=handle+vec3(turnHand*local.xy,local.z);
          rotated=vec3(turnHand*normal.xy,normal.z);
+       }else if(id>=9.&&leading&&gripTarget.w>3.5){
+         vec3 local=position-wrist;
+         bool pinchNeck=gripTarget.w<4.5;
+         float bend=smoothstep(.143,.315,-local.y);
+         if(id>=10.&&id<14.){
+           float curl=pinchNeck?.89*bend:.14*bend;
+           local.yz=vec2(-.15,.0)+spin(-curl)*(local.yz-vec2(-.15,.0));
+           local.x*=1.+.128*bend;
+         }
+         if(pinchNeck){
+           target=handle+vec3(-local.z,local.x,-local.y);
+           rotated=vec3(-normal.z,normal.x,-normal.y);
+           target.xz=handle.xz+spin(.33)*(target.xz-handle.xz);
+           rotated.xz=spin(.33)*rotated.xz;
+         }else{
+           target=handle+vec3(local.x,local.z,-local.y);
+           rotated=vec3(normal.x,normal.z,-normal.y);
+         }
        }else if(id>=9.&&!leading){
          vec3 local=position-wrist;
          target=handle+vec3(-side*local.z,side*local.x,-local.y);

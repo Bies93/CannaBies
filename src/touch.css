@@ -156,6 +156,13 @@
 #pad #tapDrop {
   right: calc(var(--size) * 2.61);
 }
+#pad #tapSpecial {
+  right: calc(var(--size) * 1.12);
+  bottom: calc(var(--size) * 2.34);
+  color: #90f4ff;
+  border-color: #81e7f3;
+  background: linear-gradient(140deg, #16465a, #111d39);
+}
 #pad #tapMoon {
   right: calc(var(--size) * 2.36);
   bottom: calc(var(--size) * 1.11);

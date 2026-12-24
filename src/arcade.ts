@@ -1,4 +1,4 @@
-import { powers, type Hero } from './heroes'
+import { powers, specials, type Hero } from './heroes'
 import { $, fmt, Game, type RunMode, target, rushSeconds } from './game'
 
 let persistent = true
@@ -116,6 +116,8 @@ export class Arcade {
     const power = powers[g.character]
     value('moveName', power.name)
     value('menuAttack', g.reign.attackName)
+    value('specialName', g.special.name)
+    value('specialHint', specials[g.character].brief)
     value('moveHint', power.hint)
     $('menuSkillIcon').setAttribute('href', power.icon)
     $('ability').style.setProperty('--skill', power.color)

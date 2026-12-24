@@ -4,6 +4,7 @@ import type { Game } from './game'
 import type { Guest } from './gameplayCrowd'
 import { dist } from './physics'
 import { chip } from './fx'
+import { propGrip } from './propGrip'
 import { propSets, type PropKind } from './propModels'
 import { fly, preview, shot, launchSpin, extent } from './propFlight'
 
@@ -31,6 +32,7 @@ export type LooseBody = {
   idle: number
   waveSeen: number
   respawn: number
+  gift?: boolean
   thrown: boolean
 }
 export class LooseObjects {
@@ -50,7 +52,8 @@ export class LooseObjects {
       const p = g.player
       focus.set(p.x, p.y + 1.21, p.z, g.at.mesh.layerMask && !g.smoke ? 1 : 0)
       const b = this.held ?? this.focused
-      if (b) this.pickup.set(b.x, b.y, b.z, this.held ? -1 : 1 + g.clock)
+      if (b)
+        this.pickup.set(b.mesh.position.x, b.mesh.position.y, b.mesh.position.z, this.held ? -1 : 1 + g.clock)
       else this.pickup.w = 0
     })
     for (const kind of Object.keys(propSets) as PropKind[]) {
@@ -96,9 +99,47 @@ export class LooseObjects {
   reset() {
     this.scored.clear()
     this.held = this.focused = undefined
-    this.bodies.forEach((b, i) => this.place(b, i))
+    for (let i = this.bodies.length - 1; i >= 0; i--) {
+      const b = this.bodies[i]
+      if (b.gift) {
+        b.mesh.dispose()
+        this.bodies.splice(i, 1)
+      } else this.place(b, i)
+    }
+  }
+  // Share the ordinary parcels' geometry and material. Keep at most two
+  // showers in play and never take a present out of the player's hand.
+  shower(x: number, y: number, z: number, dir: number) {
+    const parcels = this.bodies.filter((b) => b.kind === 'parcel' && !b.gift)
+    if (!parcels.length) return
+    const gifts = this.bodies.filter((b) => b.gift)
+    const reuse = gifts.filter(
+      (b) => b !== this.held && !b.thrown && (b.respawn > 0 || (dist(b, this.g.player) > 4 && b.y < 0.8)),
+    )
+    for (let i = 0; i < 3; i++) {
+      let b = reuse.shift()
+      if (!b) {
+        if (gifts.length >= 6) break
+        const base = parcels[i % parcels.length]
+        b = { ...base, gift: true, mesh: base.mesh.clone('Schlittenpost') }
+        this.bodies.push(b)
+        gifts.push(b)
+      }
+      this.place(b, i)
+      b.x = x + (i - 1) * 0.83
+      b.y = y + 0.51 + i * 0.21
+      b.z = z - 0.68
+      b.vx = (i - 1) * 3.95 + dir * 1.14
+      b.vy = 2.1 + (i % 2) * 2.6
+      b.vz = -2.92 - 1.42 * i
+      b.lean = (i - 1) * 1.45
+      b.spin = dir * (6 + i)
+      b.mesh.position.set(b.x, b.y, b.z)
+    }
   }
   private place(b: LooseBody, i: number) {
+    b.mesh.renderingGroupId = 0
+    b.mesh.scaling.setAll(1)
     b.x = b.homeX
     b.z = b.homeZ
     b.y = b.spec.h
@@ -160,29 +201,38 @@ export class LooseObjects {
     b.thrown = false
     g.sound.play('latch', 0.42, 1.31 - 0.23 * b.spec.mass)
   }
-  carry(hand: P, dt: number) {
+  carry(hand: P, dt: number, photo = false) {
     const b = this.held
     if (!b) return
     const g = this.g
     ;[b.x, b.y, b.z] = hand
-    b.mesh.position.set(...hand)
+    const shape = propGrip[b.kind]
+    const fp = !g.at.mesh.layerMask
+    const inGlove = fp && !g.grip.inTransit
+    if (inGlove) b.mesh.position.copyFrom(g.grip.viewContact)
+    else b.mesh.position.set(...hand)
+    // Share depth with the visible fingers so they can wrap behind the prop.
+    b.mesh.renderingGroupId = inGlove ? 1 : 0
+    b.mesh.scaling.setAll(fp ? 1 + (shape.scale - 1) * g.grip.weight : 1)
     if (!b.round) {
       Quaternion.RotationYawPitchRollToRef(
-        g.yaw + 0.42,
-        -0.19 - 0.24 * g.throws.winding,
-        0.26 + 0.046 * sin(g.step) * g.run,
+        fp ? g.camera.rotation.y + (shape.neck ? 0 : 0.26) : g.yaw + 0.19,
+        fp ? g.camera.rotation.x + (shape.neck ? 0 : -0.12) : -0.036 - 0.13 * g.throws.winding,
+        shape.twist + (fp ? g.camera.rotation.z : 0.046 * sin(g.step) * g.run),
         this.rotation,
       )
       const q = b.mesh.rotationQuaternion!
-      Quaternion.SlerpToRef(q, this.rotation, 1 - Math.exp(-dt * 17), q)
+      Quaternion.SlerpToRef(q, this.rotation, inGlove ? 1 : 1 - Math.exp(-dt * 17), q)
     }
-    if (g.throws.showPath) preview(g, b, g.throws.power)
+    if (!photo && g.throws.showPath) preview(g, b, g.throws.power)
   }
   release(power?: number) {
     const b = this.held
     if (!b) return
     const g = this.g,
       p = g.player
+    b.mesh.renderingGroupId = 0
+    b.mesh.scaling.setAll(1)
     this.held = undefined
     g.grip.clear()
     b.quiet = 0.55
@@ -465,6 +515,7 @@ export class LooseObjects {
     if (!menu) {
       for (const [index, b] of this.bodies.entries()) {
         if (b.respawn > 0) {
+          if (b.gift) continue
           b.respawn -= dt
           if (b.respawn <= 0) {
             const home = { x: b.homeX, z: b.homeZ }
@@ -479,6 +530,22 @@ export class LooseObjects {
           continue
         }
         if (!this.loose(b)) continue
+        if (b.gift && b.y > 1.1 && !b.thrown) {
+          for (let i = 0; i < 5; i++) {
+            const t = i * 0.025,
+              r = 0.245 - i * 0.039
+            g.fx.quad(
+              b.x - b.vx * t,
+              b.y - b.vy * t,
+              b.z - b.vz * t,
+              [r, 0, 0],
+              [0, r, 0],
+              [1, 0.68, 0.19],
+              0.83 - i * 0.127,
+              5,
+            )
+          }
+        }
         b.quiet -= dt
         b.kicked -= dt
         b.hit -= dt

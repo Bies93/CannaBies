@@ -1,4 +1,4 @@
-import { nextHero, characterName } from './heroes'
+import { nextHero, characterName, specials } from './heroes'
 import { $, type Game } from './game'
 import { clamp } from './geo'
 
@@ -62,6 +62,7 @@ export class TouchControls {
     $('tapJump').onclick = () => g.jump()
     $('tapPower').onclick = () => (g.carried ? g.rollJoint() : g.attack(2))
     $('tapDrop').onclick = () => (g.holding ? g.action() : g.reign.push())
+    $('tapSpecial').onclick = () => g.attack(3)
     $('tapMoon').onclick = () => g.attack(4)
     window.addEventListener('pointermove', (e) => this.move(e))
     window.addEventListener('pointerup', (e) => this.end(e.pointerId, true))
@@ -148,6 +149,12 @@ export class TouchControls {
     label('tapJump', g.movement.canDive ? 'Stampf' : 'Sprung')
     label('tapDrop', !g.holding ? 'Stoß' : g.near && g.carried ? 'Füllen' : 'Ablegen')
     show('tapHit', !g.props.held)
+    show('tapSpecial', !g.holding)
+    const spinning = g.special.active?.kind === 'towel' && !g.special.active.released && g.towel
+    label(
+      'tapSpecial',
+      spinning ? 'Los!' : g.special.wait ? Math.ceil(g.special.wait) + ' s' : specials[g.character].short,
+    )
     show('tapMoon', g.havoc.rage >= 4)
     this.pad.classList.toggle('item', !!g.props.held)
     this.pad.classList.toggle('aiming', g.throws.aiming)

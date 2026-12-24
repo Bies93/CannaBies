@@ -9,6 +9,7 @@ import { Combat } from './combat'
 import { Grip } from './grip'
 import { Demolition } from './demolition'
 import type Jolt from 'jolt-physics'
+import { Special } from './special'
 import { Havoc } from './havoc'
 import { Reign } from './reign'
 import { Ragdolls, type Flight } from './ragdoll'
@@ -46,6 +47,7 @@ export class Game {
   bowl: Bowl
   throws: Throws
   havoc = new Havoc(this)
+  readonly special = new Special(this)
   reign: Reign
   roll: Rolling
   waveOrigin = center
@@ -216,12 +218,33 @@ export class Game {
       enabled: m.isEnabled(),
       layer: m.layerMask,
     }))
-    this.restorePhoto = () =>
+    const b = this.props.held
+    const savedProp = b && {
+      position: b.mesh.position.clone(),
+      rotation: b.mesh.rotationQuaternion!.clone(),
+      scale: b.mesh.scaling.x,
+      group: b.mesh.renderingGroupId,
+      x: b.x,
+      y: b.y,
+      z: b.z,
+    }
+    this.restorePhoto = () => {
+      if (b && savedProp) {
+        b.mesh.position.copyFrom(savedProp.position)
+        b.mesh.rotationQuaternion!.copyFrom(savedProp.rotation)
+        b.mesh.scaling.setAll(savedProp.scale)
+        b.mesh.renderingGroupId = savedProp.group
+        b.x = savedProp.x
+        b.y = savedProp.y
+        b.z = savedProp.z
+      }
       saved.forEach(({ mesh, enabled, layer }) => {
         mesh.layerMask = layer
         mesh.setEnabled(enabled)
       })
+    }
     this.at.mesh.layerMask = this.camera.layerMask
+    if (b) this.props.carry(this.grip.anchor(this), 1, true)
     for (const m of hide) m.setEnabled(false)
     for (const m of show) m.setEnabled(true)
   }
@@ -256,9 +279,11 @@ export class Game {
     this.boom = 1
     this.player = { x: 0, y: 0, z: -7.8, vy: 0, vx: 0, vz: 0 }
     this.reign.reset()
+    this.special.reset()
     this.sound.evolve(0, false)
     this.movement.reset()
     this.cam.reset()
+    this.world.christmas.flight.reset()
     this.props.reset()
     this.crowd.reset()
     this.newBounty()
@@ -298,6 +323,9 @@ export class Game {
         return this.carried ? this.havoc.crush() : this.reign.attack()
       case 2:
         return this.ability()
+      case 3:
+        this.bufferedGrab = 0
+        return this.special.start()
       case 4:
         return this.havoc.cast()
     }
@@ -528,6 +556,7 @@ export class Game {
     this.props.release()
     if (this.carried) this.crowd.sound.hush(this.carried)
     this.bufferedGrab = 0
+    this.special.cancel()
     this.reign.interruptStrike()
     this.smoke = 0.001
     this.cancelSmoke = false
@@ -675,6 +704,7 @@ export class Game {
       this.combo = 0
       this.comboMax = comboWindow
     }
+    this.special.tick(dt)
     this.reign.tick(dt)
     this.move(dt)
     if (this.bufferedGrab > 0) {
@@ -693,6 +723,8 @@ export class Game {
     for (const n of this.guests) if (n.mode === 'free') this.crowd.draw(n, menu)
     this.grip.prepare(this, dt)
     this.throws.pose()
+    if (this.props.held)
+      this.grip.target.w = this.props.held.kind === 'bottle' || this.props.held.kind === 'cone' ? 4 : 5
     if (!menu) this.combat.animate(this, this.reign.strike)
     this.drawHero(dt, menu)
     this.cameraView(menu, dt)
@@ -704,6 +736,7 @@ export class Game {
     }
     this.demolition.draw(menu || this.finished ? 0 : dt)
     this.reign.draw(dt, menu)
+    if (!menu && !this.finished && !this.smoke) this.special.draw()
     let focus: Guest | undefined
     if (!menu && !this.finished) {
       focus = this.ui()
@@ -746,7 +779,7 @@ export class Game {
       hero.motion.set(0, 0, 0, this.clock)
     } else {
       h.position.set(p.x, p.y + 0.001, p.z)
-      h.rotation.set(0, this.yaw, 0)
+      h.rotation.set(0, this.yaw + this.special.rotation, 0)
       hero.pose.set(
         this.step,
         this.run,
@@ -856,7 +889,7 @@ export class Game {
         : undefined
     this.props.focused = target && !('mode' in target) ? target : undefined
     const focused = preview && target && 'mode' in target ? target : undefined
-    $('cross').classList.toggle('aim', !!focused || this.throws.locked)
+    $('cross').classList.toggle('aim', !!focused || this.throws.locked || this.throws.santaLocked)
     $('hud').classList.toggle('carrying', !!n && !this.smoke)
     this.havoc.ui()
     this.reign.ui()
@@ -865,12 +898,15 @@ export class Game {
     $('power').hidden = !this.throws.aiming
     if (this.throws.aiming) {
       $('powerFill').style.transform = 'scaleX(' + this.throws.power + ')'
-      $('power').classList.toggle('locked', this.throws.locked)
-      $('aimText').textContent = this.throws.locked
-        ? 'Kopf im Visier · Loslassen!'
-        : this.throws.power >= 1
-          ? 'Kraftwurf · Loslassen!'
-          : 'Halten zum Aufladen'
+      $('power').classList.toggle('santa', this.throws.santaLocked)
+      $('power').classList.toggle('locked', this.throws.locked || this.throws.santaLocked)
+      $('aimText').textContent = this.throws.santaLocked
+        ? 'Schlitten im Visier · Loslassen!'
+        : this.throws.locked
+          ? 'Kopf im Visier · Loslassen!'
+          : this.throws.power >= 1
+            ? 'Kraftwurf · Loslassen!'
+            : 'Halten zum Aufladen'
     }
     const prompt = this.actionPrompt(focused, arrow)
     const text = (id: string, s: string) => {

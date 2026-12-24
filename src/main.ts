@@ -178,10 +178,12 @@ async function boot() {
     if (s !== 'play' && s !== 'photo') document.querySelector('.panel')?.scrollTo(0, 0)
   }
   let noticeTimer: number | undefined
-  function skillNotice(visible: boolean) {
+  function skillNotice(visible: boolean, slot = 2) {
     window.clearTimeout(noticeTimer)
-    $('skillNotice').hidden = !visible
-    $('moveHint').hidden = visible
+    $('skillNotice').hidden = !visible || slot !== 2
+    $('moveHint').hidden = visible && slot === 2
+    $('specialNotice').hidden = !visible || slot !== 3
+    $('specialHint').hidden = visible && slot === 3
     if (visible) noticeTimer = window.setTimeout(() => skillNotice(false), 3000)
   }
   function select(hero: Hero) {
@@ -494,7 +496,7 @@ async function boot() {
     }
     const canSwitch = state === 'menu' || (state === 'play' && !game.smoke)
     if (k === 'KeyV' && canSwitch) setCamera(!game.first)
-    if (k === 'Digit2' && state === 'menu') skillNotice(true)
+    if ((k === 'Digit2' || k === 'Digit3') && state === 'menu') skillNotice(true, Number(k.slice(-1)))
     if (k === 'KeyQ' && canSwitch) {
       cycleHero()
     }
@@ -511,7 +513,7 @@ async function boot() {
     if (state !== 'play') return
     if (k === 'Space') game.smoke ? game.skip() : game.jump()
     if (k === 'KeyE') game.action()
-    if (/^Digit[124]$/.test(k)) game.attack(Number(k.slice(-1)))
+    if (/^Digit[1-4]$/.test(k)) game.attack(Number(k.slice(-1)))
     if (k === 'KeyR') game.reign.choose((game.reign.relic % 3) + 1)
     if (k === 'KeyG') game.throws.begin(k)
   })

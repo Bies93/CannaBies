@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#201531" />
-    <title>CannaBies · Bong Beach — Prototyp 04.6</title>
+    <title>CannaBies · Bong Beach — Prototyp 04.7</title>
     <link rel="icon" href="./leaf.svg" />
   </head>
   <body data-state="boot">
@@ -242,12 +242,21 @@
         <button class="quiet" id="cancelWear">Zurück</button>
       </div>
       <div class="skillIntro" aria-live="polite" aria-atomic="true">
-        <div>
-          <kbd class="skillKey">2</kbd><svg aria-hidden="true"><use id="menuSkillIcon" href="#i-flame" /></svg
-          ><b id="moveName"></b>
-        </div>
-        <span id="moveHint"></span>
-        <span id="skillNotice" hidden>Im Spiel mit 2 auslösen.</span>
+        <section class="skillPair" aria-label="Angriffe der Figur">
+          <article>
+            <div>
+              <kbd class="skillKey">2</kbd
+              ><svg aria-hidden="true"><use id="menuSkillIcon" href="#i-flame" /></svg><b id="moveName"></b>
+            </div>
+            <span id="moveHint"></span>
+            <span id="skillNotice" hidden>Im Spiel mit 2 auslösen.</span>
+          </article>
+          <article>
+            <div><kbd class="skillKey">3</kbd><b id="specialName"></b></div>
+            <span id="specialHint"></span>
+            <span id="specialNotice" hidden>Im Spiel mit 3 auslösen. Hände frei halten.</span>
+          </article>
+        </section>
         <ul class="attackStrip" aria-label="Weitere Angriffe im Spiel">
           <li><kbd>1</kbd> <b id="menuAttack">Glutsichel</b></li>
           <li><kbd>4</kbd> Blutmond</li>
@@ -255,7 +264,7 @@
           <li><kbd>2× Leertaste</kbd> Stampfen</li>
         </ul>
       </div>
-      <div class="version">PROTOTYP &nbsp;04.6</div>
+      <div class="version">PROTOTYP &nbsp;04.7</div>
     </div>
     <div id="pad" aria-label="Touch-Steuerung">
       <div id="padNav">
@@ -277,6 +286,7 @@
         <button id="tapPower">Magie</button>
         <button id="tapJump">Sprung</button>
         <button id="tapDrop">Stoß</button>
+        <button id="tapSpecial">Spezial</button>
         <button id="tapMoon" hidden>Blutmond</button>
       </div>
     </div>
@@ -358,7 +368,10 @@
         <div id="smokeGrip" hidden>Rauchgriff <b></b></div>
         <div id="royalDraw" hidden>Königszug <b></b></div>
       </div>
-      <div id="cast"><kbd>1</kbd> <b id="spellName"></b> <span id="spellWait"></span><i></i></div>
+      <div id="cast">
+        <kbd>1</kbd> <b id="spellName"></b> <span id="spellWait"></span><kbd>3</kbd><b id="specialStatus"></b
+        ><i></i>
+      </div>
       <div id="speech" hidden></div>
       <canvas id="map" width="288" height="288"></canvas>
       <div id="prompt"></div>
@@ -452,7 +465,8 @@
                 <h3>Angriffe</h3>
                 <div class="keys">
                   <kbd>1</kbd><span id="helpAttack">Halten für Dreierkombo</span> <kbd>2</kbd
-                  ><span id="helpSkill">Figurenfähigkeit</span> <kbd>2× Leertaste</kbd
+                  ><span id="helpSkill">Figurenfähigkeit</span> <kbd>3</kbd
+                  ><span id="helpSpecial">Spezialangriff</span><kbd>2× Leertaste</kbd
                   ><span>Sprung und Stampfattacke</span> <kbd>4</kbd><span>Blutmond · ab vier Treffern</span>
                   <kbd>R</kbd><span>Passiven Bonus wechseln · ab 3 Siegen</span>
                 </div>
@@ -481,7 +495,8 @@
               <h3>Angreifen</h3>
               <p>
                 Mit <b>Stoß</b> wirfst du Gäste um. Halte <b>Kombo</b> oder tippe mit einem Gast auf
-                <b>Faust</b>. Tippe auf <b>Magie</b> und erneut auf <b>Zünden</b> für einen frühen Ausbruch.
+                <b>Faust</b>. Tippe auf <b>Magie</b> und erneut auf <b>Zünden</b> für einen frühen Ausbruch. Mit
+                <b>Strahl</b>, <b>Sägen</b> oder <b>Wirbel</b> löst du den Spezialangriff deiner Figur aus.
                 Drück im Sprung auf <b>Stampf</b>. Nach vier Treffern erscheint <b>Blutmond</b>.
               </p>
             </div>
@@ -579,9 +594,29 @@
                     An Hindernissen bricht sie von selbst. Ab Stufe IV folgt eine zweite Welle.
                   </p>
                   <p>
+                    <b data-touch="Spezialangriff">3</b> braucht freie Hände. Lenke den <b>Glutstrahl</b> beim
+                    Umsehen. Die <b>Sägeblätter</b> fliegen zu dir zurück. Treffer auf dem Rückweg geben 165
+                    statt 110 Punkte. Im <b>Schleudergang</b> kannst du Gäste mitnehmen und durch erneutes
+                    Drücken früher wegschleudern. Jede Figur lädt ihren Angriff separat auf. Rauchen lädt alle
+                    drei sofort wieder auf.
+                  </p>
+                  <p>
                     Vier Treffer laden den <b>Blutmond</b>. Drück <b data-touch="Blutmond">4</b>, um alle in
                     Reichweite zu treffen. Die roten Steine am Handschuh oder am Frotteeband zeigen die Ladung.
                     Das Siegel leuchtet, wenn <b data-touch="Magie">2</b> bereit ist.
+                  </p>
+                </details>
+                <details name="guideTopic">
+                  <summary>Weihnachtsbonus · Schlitten treffen</summary>
+                  <p>
+                    Im Weihnachtsmodus fliegt der Weihnachtsmann über den Pier. Greif einen Gast, halte
+                    <b data-touch="Werfen">Linksklick</b> und ziele auf den Weihnachtsmann im roten Schlitten.
+                    Lass los, sobald der türkise Ring erscheint. Der Wurf hält automatisch vor.
+                  </p>
+                  <p>
+                    Ein Treffer gibt <b>1.000 Bonuspunkte</b> und lädt die Spezialangriffe aller drei Figuren
+                    auf. Fang die Geschenke auf dem Platz ein und wirf sie weiter. Pro Überflug zählt ein
+                    Treffer.
                   </p>
                 </details>
                 <details name="guideTopic">

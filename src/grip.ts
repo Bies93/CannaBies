@@ -1,3 +1,4 @@
+import { propGrip } from './propGrip'
 import type { Game } from './game'
 import type { Guest } from './gameplayCrowd'
 import { clamp, cos, sin, V, Vector4, type P } from './geo'
@@ -17,6 +18,7 @@ export class Grip {
     return this.elapsed < this.duration * 0.88 && this.pull
   }
   private palm = new V()
+  readonly viewContact = new V()
   clear() {
     this.weight = this.target.w = this.elapsed = 0
     this.pull = this.airCatch = false
@@ -74,6 +76,19 @@ export class Grip {
     let hx = x + ux * palmDepth,
       hy = y + uy * palmDepth - 0.016,
       hz = z + uz * palmDepth
+    if (item) {
+      const shape = propGrip[item.kind]
+      // Same bind-frame palm used by the world model and its shadow.
+      if (shape.neck) {
+        hx = x - (item.kind === 'cone' ? 0.161 : 0.13)
+        hy = y - shape.neck
+        hz = z + 0.136
+      } else {
+        hx = x
+        hy = y + (item.round ? item.r : item.spec.h) + 0.035
+        hz = z + 0.159
+      }
+    }
     // Match the forward lean, counter-rotation and bank of the animated torso.
     const cycle = sin(g.step),
       twist = g.run * 0.084 * cycle
@@ -95,22 +110,27 @@ export class Grip {
     if (!g.at.mesh.layerMask) {
       // In tight spaces and first person use the visible glove in eye space.
       const glove = g.cam.handRig.hands[g.heroIndex * 2 + 1].base
-      V.TransformCoordinatesFromFloatsToRef(0.026, 0.013, 0.149, glove.computeWorldMatrix(true), palm)
+      const world = glove.computeWorldMatrix(true)
       if (item) {
-        // Keep the near edge in the palm and the centre below the crosshair.
-        const { x: look, y: yaw } = g.camera.rotation
-        const reach = item.r * 0.91 + 0.055
-        const side = item.r * 0.69
-        const down = item.r * 0.42
-        const ahead = reach * cos(look) - down * sin(look)
-        palm.x += sin(yaw) * ahead + side * cos(yaw)
-        palm.z += cos(yaw) * ahead - side * sin(yaw)
-        palm.y -= sin(look) * reach + down * cos(look)
+        const shape = propGrip[item.kind]
+        V.TransformCoordinatesFromFloatsToRef(
+          0,
+          -shape.depth,
+          item.kind === 'parcel' ? 0.179 : 0.092,
+          world,
+          palm,
+        )
+        if (shape.neck) {
+          const { x: look, y: yaw } = g.camera.rotation
+          const length = shape.neck * shape.scale
+          palm.x -= length * (cos(yaw) * -sin(shape.twist) + sin(yaw) * sin(look) * cos(shape.twist))
+          palm.y -= length * cos(look) * cos(shape.twist)
+          palm.z -= length * (sin(yaw) * sin(shape.twist) + cos(yaw) * sin(look) * cos(shape.twist))
+        }
+      } else {
+        V.TransformCoordinatesFromFloatsToRef(0.026, 0.013, 0.149, world, palm)
+        palm.y = Math.max(p.y + 0.57, palm.y)
       }
-      palm.y = Math.max(p.y + 0.57, palm.y)
-    } else if (item) {
-      palm.x += sin(g.yaw) * item.r * 0.71
-      palm.z += cos(g.yaw) * item.r * 0.71
     }
     const t = smooth(this.elapsed / this.duration)
     const arc = sin(t * Math.PI) * (item ? 0.19 : this.pull ? 0.46 : 0.12)
@@ -119,6 +139,9 @@ export class Grip {
     palm.x = this.start[0] + (palm.x - this.start[0]) * t
     palm.y = this.start[1] + (palm.y - this.start[1]) * t + arc
     palm.z = this.start[2] + (palm.z - this.start[2]) * t
+    // The view model always stays in the glove. Retract the actual
+    // launch point at a wall, so throws cannot start inside scenery.
+    if (item) this.viewContact.copyFrom(palm)
     // Retract on the player's side of the obstruction. A moving anchor must
     // not drag a shoulder through a wall, even during a very fast turn.
     const dx = palm.x - p.x,

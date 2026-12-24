@@ -201,6 +201,9 @@ export class Impacts {
     this.prints.push({ x, z, side, age: 0, angle: n.mesh.rotation.y + 0.117 * side, wet: l.shoe })
     l.shoe *= 0.718
   }
+  scorch(x: number, z: number, yaw: number) {
+    this.mark(x, z, 0.56, 0.81, yaw, 0.012, undefined, [1, 0.254, 0.028])
+  }
   private mark(
     x: number,
     z: number,
