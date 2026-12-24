@@ -210,7 +210,7 @@ export class SpellArt {
     source.set(p.x, p.y + 1.73, p.z, g.towel ? 2 + intensity : g.leaf ? -intensity : intensity)
     nova.w = Math.max(0, nova.w - dt * 4.25)
     this.regalia.draw(power, menu)
-    if (menu || g.finished) return
+    if (menu) return
     this.trails(dt)
     this.harbour(t)
     if (g.smoke && !g.roll.active) {

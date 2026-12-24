@@ -184,7 +184,6 @@ function paper() {
 
 export class Rolling {
   active = false
-  joints = 0
   readonly sheet: Mesh
   private phase = new Vector4()
   private puff = 0

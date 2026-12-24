@@ -298,19 +298,8 @@
   .touch .menuLabel {
     margin-bottom: 0.22em;
   }
-  .touch #modeLabel {
-    margin-top: 0.64em;
-  }
   .touch #menu .heroes button {
     height: 2.42em;
-  }
-  .touch #menu .intro {
-    margin: 0.31em 0;
-    min-height: 2.45em;
-  }
-  .touch #menu .modes button {
-    padding: 0.37em 0.05em;
-    gap: 0.1em;
   }
   .touch #menu .roundSettings {
     margin-bottom: 0.5em;
@@ -336,8 +325,7 @@
   }
 }
 @media (max-width: 365px) {
-  .touch header .question,
-  .touch header #records svg {
+  .touch header .question {
     display: none;
   }
   .touch #menu .roundSettings {

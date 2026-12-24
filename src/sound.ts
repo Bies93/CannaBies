@@ -1,6 +1,6 @@
 import { clamp } from './geo'
 
-const songs = ['beach', 'night', 'rush', 'crown', 'surge', 'snow']
+const lossless = ['beach', 'night', 'rush']
 const samples = [
   'pop',
   'latch',
@@ -10,9 +10,7 @@ const samples = [
   'impact',
   'combo',
   'jump',
-  'cheer',
   'sea',
-  'tick',
   'wave',
   'ball',
   'gulls',
@@ -40,7 +38,6 @@ const samples = [
   'steel',
   'fell',
   'awaken',
-  ...songs,
 ]
 
 export class Sound {
@@ -49,7 +46,9 @@ export class Sound {
   music?: GainNode
   effects?: GainNode
   sea?: GainNode
-  tracks = new Map<string, GainNode>()
+  private track?: { name: string; source: AudioBufferSourceNode; gain: GainNode }
+  private requested?: string
+  private loading?: AbortController
   muted = false
   playing = false
   vol = 0.34
@@ -58,11 +57,14 @@ export class Sound {
   adaptive = true
   private finale = false
   private encoded = new Map<string, Promise<ArrayBuffer>>()
-  private sample(name: string) {
+  private sample(name: string, signal?: AbortSignal) {
     const data = (window as Window & { CB_CLIPS?: Record<string, string> }).CB_CLIPS
     const src =
-      data?.[name] || './audio/' + name + (['crown', 'surge', 'snow'].includes(name) ? '.mp3' : '.wav')
-    return fetch(src).then((r) => {
+      data?.[name] ||
+      './audio/' +
+        name +
+        (['crown', 'surge', 'snow'].includes(name) ? '.mp3' : lossless.includes(name) ? '.flac' : '.wav')
+    return fetch(src, { signal }).then((r) => {
       if (!r.ok) throw Error('Ton fehlt ' + name)
       return r.arrayBuffer()
     })
@@ -70,6 +72,7 @@ export class Sound {
   // Prefetch without starting playback. Browsers unlock the actual mixer
   // with the first user gesture. Keep optional audio out of the boot barrier.
   preload() {
+    if (this.muted || !this.fx || this.ctx || this.encoded.size) return
     for (const n of samples) {
       const request = this.sample(n)
       this.encoded.set(n, request)
@@ -88,6 +91,7 @@ export class Sound {
   private quiet = 0
   private gullAt = 0
   async init() {
+    if (this.muted) return
     if (this.ctx) {
       if (this.ctx.state === 'suspended') void this.ctx.resume()
       return
@@ -121,19 +125,11 @@ export class Sound {
           this.encoded.delete(n)
           const b = await ctx.decodeAudioData(bytes)
           this.bank.set(n, b)
-          if (n === 'sea' || songs.includes(n)) {
+          if (n === 'sea') {
             const track = ctx.createBufferSource()
             track.buffer = b
             track.loop = true
-            if (n === 'sea') track.connect(this.sea!)
-            else {
-              const channel = ctx.createGain()
-              this.tracks.set(n, channel)
-              channel.gain.value = 0
-              channel.connect(this.music!)
-              track.connect(channel)
-              this.mix()
-            }
+            track.connect(this.sea!)
             track.start()
           }
         } catch (error) {
@@ -151,15 +147,65 @@ export class Sound {
       this.gullAt = t + 14 + Math.random() * 11
     }
   }
+  // Only decode the selected track. Keep the current loop audible until the
+  // replacement is ready, then release the old PCM buffer after a short fade.
   private mix() {
-    if (!this.ctx) return
-    const active = this.adaptive && this.finale && this.tracks.has('surge') ? 'surge' : this.song
-    for (const [name, node] of this.tracks)
-      node.gain.setTargetAtTime(
-        name === active ? (name === 'snow' ? 0.85 : name === 'surge' ? 0.65 : name === 'crown' ? 0.86 : 1) : 0,
-        this.ctx.currentTime,
-        0.37,
-      )
+    const ctx = this.ctx
+    if (!ctx) return
+    const name = this.muted || !this.vol ? undefined : this.adaptive && this.finale ? 'surge' : this.song
+    if (name === this.requested || (name && !this.playing)) return
+    this.requested = name
+    this.loading?.abort()
+    if (!name) {
+      this.fadeOut()
+      return
+    }
+    if (this.track?.name === name) return
+    const { signal } = (this.loading = new AbortController())
+    void this.sample(name, signal)
+      .then((bytes) => ctx.decodeAudioData(bytes))
+      .then((buffer) => {
+        if (signal.aborted) return
+        const gain = ctx.createGain(),
+          source = ctx.createBufferSource()
+        source.buffer = buffer
+        source.loop = true
+        source.connect(gain).connect(this.music!)
+        gain.gain.value = 0
+        gain.gain.linearRampToValueAtTime(
+          name === 'snow' ? 0.85 : name === 'surge' ? 0.65 : name === 'crown' ? 0.86 : 1,
+          ctx.currentTime + 0.68,
+        )
+        this.fadeOut()
+        this.track = { name, source, gain }
+        source.start()
+      })
+      .catch((error) => {
+        if (!signal.aborted) {
+          this.requested = undefined
+          console.warn(name, error)
+        }
+      })
+  }
+  stopMusic() {
+    this.requested = undefined
+    this.loading?.abort()
+    this.fadeOut()
+  }
+  private fadeOut() {
+    if (!this.track || !this.ctx) return
+    const { gain, source } = this.track,
+      now = this.ctx.currentTime
+    this.track = undefined
+    const level = gain.gain.value
+    gain.gain.cancelScheduledValues(now)
+    gain.gain.setValueAtTime(level, now)
+    gain.gain.linearRampToValueAtTime(0, now + 0.68)
+    source.onended = () => {
+      source.disconnect()
+      gain.disconnect()
+    }
+    source.stop(now + 0.7)
   }
   cue(kind: 'rise' | 'spirit' | 'eclipse' | 'cut' | 'briar') {
     // Reuse the game's Foley and impact layers on the player's effects bus.
@@ -291,7 +337,7 @@ export class Sound {
     p.pan.value = clamp(pan, -1, 1)
     src.connect(gain).connect(p).connect(this.effects!)
     const t = ctx.currentTime
-    if ((n === 'bubble' || n === 'cheer' || n === 'vortex') && this.quiet < t) {
+    if ((n === 'bubble' || n === 'vortex') && this.quiet < t) {
       this.quiet = t + (n === 'bubble' ? 1.8 : 1)
       const m = this.music!.gain
       m.cancelScheduledValues(t)

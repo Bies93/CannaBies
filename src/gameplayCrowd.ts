@@ -32,7 +32,6 @@ export type Guest = ReturnType<typeof actor> &
     speed: number
     mode: 'free' | 'caught' | 'packed' | 'gone' | 'thrown' | 'splashed' | 'ragdoll'
     skin: number[]
-    worth: number
     vx: number
     vz: number
     stun: number
@@ -331,7 +330,6 @@ export class Crowd {
         step: 0,
         speed: 0,
         mode: 'gone',
-        worth: 0,
         vx: 0,
         vz: 0,
         stun: 0,
@@ -490,7 +488,7 @@ export class Crowd {
   private flinch(n: Guest, strength: number, dir: number, fall = false, pushX = 0, pushZ = 0) {
     const l = n.life,
       g = this.game
-    if (l.footing > 0 || n.mode !== 'free' || n.magnet > 0.03 || g.smoke || g.finished) return
+    if (l.footing > 0 || n.mode !== 'free' || n.magnet > 0.03 || g.smoke) return
     n.sidestep = dir < 0 ? -1 : 1
     n.fear = Math.max(1.46, n.fear)
     n.delay = 0
@@ -973,12 +971,7 @@ export class Crowd {
         flow.refresh(districts[i], 0)
       })
     for (const n of this.guests) {
-      if (
-        !menu &&
-        (n.mode === 'splashed' || (n.mode === 'gone' && this.game.mode !== 'classic')) &&
-        (n.respawn -= dt) <= 0
-      )
-        this.spawn(n)
+      if (!menu && (n.mode === 'splashed' || n.mode === 'gone') && (n.respawn -= dt) <= 0) this.spawn(n)
       if (n.mode === 'splashed' && n.dissolve.w && n.mesh.isEnabled()) {
         // Freeze the last animation pose while its material flakes off.
         const recoil = dt * (1 - n.dissolve.w)

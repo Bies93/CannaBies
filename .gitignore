@@ -24,6 +24,9 @@
 !/public/licenses.txt
 !/public/audio/
 !/public/audio/*.wav
+!/public/audio/beach.flac
+!/public/audio/night.flac
+!/public/audio/rush.flac
 !/public/audio/crown.mp3
 !/public/audio/surge.mp3
 !/public/audio/snow.mp3

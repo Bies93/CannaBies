@@ -205,12 +205,11 @@ export function sleigh(scene: Scene) {
       burst.x = x
       burst.y = y
       burst.z = z
-      game.points += 1000
       game.special.recharge()
       game.props.shower(a.x, a.y, a.z, a.dir)
       game.sound.play('impact', 0.75, 0.91)
       game.sound.play('combo', 1, 1.23)
-      game.say('Schlitten getroffen!  +1.000 · Spezialangriffe bereit', 2.45, true)
+      game.say('Schlitten getroffen! · Spezialangriffe bereit', 2.45, true)
       return a.dir
     },
     draw(game: Game) {

@@ -6,6 +6,8 @@ import './power.css'
 import './touch.css'
 import './menu.css'
 import './pause.css'
+import './manual.css'
+import { Discovery } from './discovery'
 import { heroes, characterName, nextHero, savedHero, type Hero } from './heroes'
 import { TouchControls, coarse } from './touch'
 import initJolt from 'jolt-physics'
@@ -13,11 +15,11 @@ import { paintTitle } from './title'
 import { finishSigns } from './menuFinish'
 import { Engine } from '@babylonjs/core/Engines/engine'
 import { Scene, clamp } from './geo'
-import { Game, $, type RunMode } from './game'
+import { Game, $ } from './game'
 import { Cinema } from './render'
-import { Arcade, records, read, save, modes, difficulties, nameOf } from './arcade'
+import { read, save, difficulties } from './preferences'
+import { SandboxHUD } from './sandboxHUD'
 import { Display } from './display'
-import { Victory } from './victory'
 import { relicMenu, helpStatus } from './powerHUD'
 import { Banter } from './banter'
 import { Wardrobe } from './wardrobe'
@@ -27,7 +29,7 @@ import { harbourGuide } from './gameplayMap'
 import { makeWorld } from './world'
 import { loadVisitors } from './guestLevels'
 import { prepareSurfaces } from './surfaces'
-type State = 'boot' | 'menu' | 'play' | 'pause' | 'options' | 'book' | 'win' | 'photo'
+type State = 'boot' | 'menu' | 'play' | 'pause' | 'options' | 'photo'
 const canvas = $('game') as HTMLCanvasElement
 const field = (s: string) => $(s) as HTMLInputElement
 function press(id: string, fn: () => void) {
@@ -91,7 +93,6 @@ async function boot() {
     document.fonts.load('400 50px Yellowtail'),
   ])
   const sound = new Sound()
-  sound.preload()
   const title = $('title') as HTMLCanvasElement
   paintTitle(title, winter)
   finishSigns(document.body)
@@ -123,10 +124,10 @@ async function boot() {
   const cinema = new Cinema(game)
   const display = new Display(engine, cinema)
   const photo = new PhotoMode(game, canvas)
-  const arcade = new Arcade(game)
+  const hud = new SandboxHUD(game)
+  const hints = new Discovery()
   const wardrobe = new Wardrobe(game)
   const banter = new Banter(game)
-  const victory = new Victory(game)
   let state: State = 'boot',
     previous: State = 'menu',
     fromPhoto: State = 'play'
@@ -145,12 +146,19 @@ async function boot() {
   function change(s: State) {
     touch.clear()
     if (state === 'photo') photo.exit()
-    if (s !== 'play') game.throws.cancel()
+    if (s !== 'play') {
+      game.throws.cancel()
+      hints.clear()
+    }
+    // Wall time only while actively playing. The capped simulation step also
+    // drives slow motion, and must never be used for the displayed duration.
+    if (state === 'play') game.played += Math.max(0, performance.now() - then) / 1000
     state = s
     document.body.dataset.state = s
     game.keys.clear()
     game.drag = false
-    sound.playing = s === 'play' || s === 'win'
+    sound.playing = s === 'play'
+    if (s === 'menu') sound.stopMusic()
     sound.update()
     then = performance.now()
     if (s === 'play') {
@@ -168,19 +176,21 @@ async function boot() {
       photo.enter()
       canvas.focus()
     }
-    if (s === 'menu') wardrobe.notify()
-    if (s === 'pause') {
-      const banner = $('pauseBeach') as HTMLCanvasElement
+    if (s === 'pause' || s === 'options') {
+      const banner = $(s === 'pause' ? 'pauseBeach' : 'manualBeach') as HTMLCanvasElement
       if (banner.dataset.winter !== String(winter)) {
         paintBeach(banner, winter, true)
         banner.dataset.winter = String(winter)
       }
+    }
+    if (s === 'pause') {
       relicMenu(game)
       $('photo').hidden = game.roll.active
-      $('endFree').hidden = game.mode !== 'free'
-      $('exit').hidden = game.mode === 'free'
-      $('pausedMode').textContent = nameOf(game)
+      $('pausedMode').textContent = characterName[game.character] + ' · ' + difficulties[game.difficulty]
     }
+    if (s === 'pause') $('resume').focus({ preventScroll: true })
+    if (s === 'options')
+      $('options').querySelector<HTMLElement>('.manualTabs .chosen')?.focus({ preventScroll: true })
     if (s !== 'play' && s !== 'photo') document.querySelector('.panel')?.scrollTo(0, 0)
   }
   let noticeTimer: number | undefined
@@ -197,20 +207,11 @@ async function boot() {
     game.character = hero
     for (const id of heroes) chosen(id, id === hero)
     save('hero', hero)
-    arcade.skill()
+    hud.skill()
   }
   function cycleHero() {
     select(nextHero(game.character))
     if (state === 'play') game.say(characterName[game.character], 0.72)
-  }
-  function chooseMode(mode: RunMode) {
-    game.mode = mode
-    for (const key of Object.keys(modes)) chosen(key, key === mode)
-    $('intro').innerHTML =
-      touch.enabled && mode === 'free'
-        ? 'Du bist der Endboss. Greif Gäste oder Gegenstände und wirf sie durch die Bucht.'
-        : modes[mode].goal
-    music()
   }
   function difficulty(tier: number) {
     const level = [0, 1, 2].includes(tier) ? tier : 1
@@ -226,11 +227,12 @@ async function boot() {
   function music() {
     const song = field('song').value
     sound.adaptive = song === 'auto'
-    sound.song = song === 'auto' ? (winter ? 'snow' : game.mode === 'rush' ? 'rush' : 'beach') : song
+    sound.song = song === 'auto' ? (winter ? 'snow' : 'beach') : song
     sound.update()
   }
   function mute(muted: boolean) {
     sound.muted = muted
+    if (!muted && state === 'play') void sound.init().catch((e) => console.warn('Ton konnte nicht starten', e))
     field('soundOff').checked = muted
     $('sound').classList.toggle('muted', muted)
     $('sound').setAttribute('aria-pressed', String(muted))
@@ -240,6 +242,17 @@ async function boot() {
     if (state === 'play') game.say(muted ? 'Ton aus' : 'Ton an', 0.79, true)
   }
   function configure() {
+    hints.enabled = field('hints').checked
+    for (const id of ['music', 'effects', 'sensitivity', 'motion']) {
+      const slider = field(id)
+      const value = +slider.value
+      slider.style.setProperty(
+        '--level',
+        ((value - Number(slider.min)) / (Number(slider.max) - Number(slider.min))) * 100 + '%',
+      )
+      slider.nextElementSibling!.textContent = value + ' %'
+      slider.setAttribute('aria-valuetext', value + ' Prozent')
+    }
     game.minimal = field('interfaceMode').value === 'minimal'
     $('hud').classList.toggle('minimal', game.minimal)
     display.showFps = field('showfps').checked
@@ -257,12 +270,12 @@ async function boot() {
     skillNotice(false)
     sound.reset()
     game.reset()
-    arcade.reset()
+    hud.reset()
     banter.reset()
     // Request pointer lock before fullscreen consumes the start gesture.
     change('play')
     $('cameraDest').textContent = game.first ? 'Zur 3. Person' : 'Zur 1. Person'
-    $('cameraTip').hidden = false
+    $('cameraTip').hidden = !hints.enabled
     fullscreen(true)
   }
   function home() {
@@ -271,12 +284,30 @@ async function boot() {
     game.reset()
     change('menu')
   }
+  const pages = $('pages')
+  const syncScroll = () => {
+    $('scrollHelp').hidden = pages.scrollHeight - pages.clientHeight - pages.scrollTop < 5
+  }
+  const resizeHelp = new ResizeObserver(syncScroll)
+  resizeHelp.observe(pages)
+  for (const section of pages.children) resizeHelp.observe(section)
+  pages.addEventListener('scroll', syncScroll)
+  press('scrollHelp', () => pages.scrollBy({ top: pages.clientHeight * 0.8 }))
+  for (const topic of document.querySelectorAll<HTMLDetailsElement>('#guideTopics details')) {
+    topic.ontoggle = () => {
+      if (topic.open && state === 'options') topic.scrollIntoView({ block: 'nearest' })
+    }
+  }
   function optionsTab(tab: 'controls' | 'guide' | 'option') {
     for (const key of ['controls', 'guide', 'option']) chosen(key + 'Tab', key === tab)
     $('helpContent').hidden = tab !== 'controls'
     $('guideContent').hidden = tab !== 'guide'
     $('optionContent').hidden = tab !== 'option'
-    $('options').dataset.tab = tab
+    $('manualTitle').textContent =
+      tab === 'controls' ? 'Spielhilfe' : tab === 'guide' ? 'Spielwelt' : 'Optionen'
+    $('manualHero').textContent = 'Bong Beach · ' + characterName[game.character]
+    $('sleighGuide').hidden = !winter
+    pages.scrollTop = 0
     document.querySelector('.panel')?.scrollTo(0, 0)
     if (tab === 'controls') helpStatus(game, previous === 'pause' || previous === 'play')
     if (tab === 'guide') {
@@ -286,7 +317,7 @@ async function boot() {
       }
       harbourGuide(game)
     }
-    $('back').textContent =
+    $('backLabel').textContent =
       previous === 'play' ? (touch.enabled ? 'Weiterspielen' : 'Weiterspielen · H') : 'Zurück'
   }
   function options(help: boolean) {
@@ -320,9 +351,7 @@ async function boot() {
   }
   press('start', start)
   press('again', start)
-  press('replay', start)
   press('exit', home)
-  press('finish', home)
   for (const hero of heroes) press(hero, () => select(hero))
   press('resume', () => change('play'))
   press('help', () => options(true))
@@ -353,22 +382,11 @@ async function boot() {
   press('tapSwap', () => {
     if (!game.smoke) cycleHero()
   })
-  press('records', () => {
-    records()
-    change('book')
-  })
-  press('closeBook', () => change('menu'))
-  press('endFree', () => game.endFree())
   press('photo', takePhoto)
   press('leavePhoto', () => change(fromPhoto))
   press('difficulty', () => shift(1))
   press('easier', () => shift(-1))
   press('harder', () => shift(1))
-  for (const m of Object.keys(modes) as RunMode[]) {
-    const { name, rule } = modes[m]
-    $(m).innerHTML = `<span>${name}</span><small>${rule}</small>`
-    press(m, () => chooseMode(m))
-  }
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) field('motion').value = '0'
   for (const id of [
     'quality',
@@ -381,6 +399,7 @@ async function boot() {
     'motion',
     'soundOff',
     'banter',
+    'hints',
   ]) {
     const el = field(id),
       v = read(id)
@@ -398,17 +417,11 @@ async function boot() {
   select(savedHero(read('hero'), read('leaf') === '1'))
   game.cam.thirdStep = clamp(Math.round(Number(read('zoom')) || 0), widestStep, eyeStep - 1)
   setCamera(true)
-  chooseMode('free')
   difficulty(+read('difficulty', '1'))
   configure()
   display.apply()
   mute(field('soundOff').checked)
-  game.onWin = () => {
-    arcade.finish()
-    victory.begin()
-    change('win')
-    sound.play('cheer', 0.8)
-  }
+  sound.preload()
   window.addEventListener('resize', () => (display.pending = true))
   document.addEventListener('pointerlockchange', () => {
     const wasLocked = locked
@@ -483,10 +496,8 @@ async function boot() {
       }
       if (state === 'play') change('pause')
       else if (state === 'options') change(previous)
-      else if (state === 'book') change('menu')
       else if (state === 'pause') change('play')
       else if (state === 'photo') change(fromPhoto)
-      else if (state === 'win') home()
       return
     }
     if (k === 'KeyF') {
@@ -613,26 +624,26 @@ async function boot() {
     const now = performance.now(),
       elapsed = now - then
     const playing = state === 'play',
-      menu = state === 'menu',
-      won = state === 'win'
+      menu = state === 'menu'
     if (
       document.hidden ||
       (!display.pending &&
-        (((menu || won) && elapsed < 30) || (!menu && !won && !playing && state !== 'photo' && elapsed < 193)))
+        ((menu && elapsed < 30) || (!menu && !playing && state !== 'photo' && elapsed < 193)))
     )
       return
     const dt = clamp(elapsed / 1000, 0, 0.077)
     then = now
     display.apply()
     if (playing) {
+      game.played += elapsed / 1000
       display.frame(now)
       game.fx.impactWave(game.waveRadius, !!game.carried && !game.smoke, game.waveOrigin)
     }
-    if (won) victory.frame(dt)
     if (menu) wardrobe.update(dt)
     if (playing || menu) game.update(dt, menu)
     if (playing) {
-      arcade.refresh()
+      hud.refresh()
+      hints.update(game, touch.enabled, elapsed / 1000)
       touch.draw()
     }
     if (photo.active) photo.update(dt)

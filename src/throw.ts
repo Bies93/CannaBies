@@ -15,10 +15,6 @@ const pathColor: P = [1, 0.8, 0.38]
 
 export class Throws {
   readonly impacts: Impacts
-  thrown = 0
-  strikes = 0
-  splats = 0
-  baskets = 0
   locked = false
   santaLocked = false
   private travel = 0
@@ -55,7 +51,7 @@ export class Throws {
   }
   reset() {
     this.cancel()
-    this.baskets = this.follow = this.thrown = this.strikes = this.splats = 0
+    this.follow = 0
     this.impacts.reset()
   }
   cancel() {
@@ -66,7 +62,7 @@ export class Throws {
   }
   begin(key: string) {
     const g = this.g
-    if (g.finished || g.smoke || this.held || g.havoc.crushing || g.movement.diving) return
+    if (g.smoke || this.held || g.havoc.crushing || g.movement.diving) return
     const n = g.carried ?? g.props.held
     if (!n) {
       g.say('Greif zuerst etwas mit E!', 0.83)
@@ -234,13 +230,10 @@ export class Throws {
             aimed: this.locked || this.santaLocked,
             arrival: this.santaLocked ? this.arrival : undefined,
             charge: this.charge,
-            value: g.bongValue,
-            bounty: g.bountyCarried,
             distance: Math.hypot(g.player.x - bowlLip[0], g.player.z - bowlLip[2]),
           }
           g.releaseGuest(guest)
           g.ragdolls.release(guest, shot, flight)
-          this.thrown++
           g.sound.play('dash', 0.45, 1.23)
           g.crowd.sound.call(guest, 'throw')
         } else g.props.release(this.charge)

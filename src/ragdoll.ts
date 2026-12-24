@@ -15,8 +15,6 @@ export type Flight = {
   spin?: boolean
   charge?: number
   aimed: boolean
-  value: number
-  bounty: boolean
   distance: number
 }
 type Hit = { point: P; normal: P; velocity: P; delay: number; surface: boolean; rim?: boolean }
@@ -203,7 +201,6 @@ export class Ragdolls {
     }
   }
   knock(n: Guest, vx: number, vy: number, vz: number, height = 0.73) {
-    if (this.g.finished) return
     if (n.mode === 'ragdoll') {
       const a = this.active.get(n.id)
       if (!a) return
@@ -269,8 +266,6 @@ export class Ragdolls {
     a.flight = {
       spin: true,
       aimed: false,
-      value: n.personality === 'vip' ? 300 : 150,
-      bounty: false,
       distance: Math.hypot(n.x - p.x, n.z - p.z),
     }
     n.mode = 'thrown'
@@ -407,11 +402,7 @@ export class Ragdolls {
         this.knock(n, dx * impulse, Math.max(0.63, dy * impulse), dz * impulse, (py - n.lift) / n.size)
         this.world.push(b, -dx * impulse * 2, -dy * impulse * 2, -dz * impulse * 2)
         if (a.n.mode === 'thrown') {
-          const pts = 125 * a.hits.size
-          g.throws.strikes++
-          g.havoc.record('strike')
-          g.points += pts
-          g.say((a.hits.size > 1 ? 'Mehrfachtreffer!' : 'Menschenkegeln!') + '  +' + pts, 1.05)
+          g.say(a.hits.size > 1 ? 'Mehrfachtreffer!' : 'Menschenkegeln!', 1.05)
         }
         g.sound.play('impact', 0.63, 1.13)
       }
@@ -457,8 +448,6 @@ export class Ragdolls {
     g.splat(a.n, x, z, vx, vz, power, y, h.normal)
     const spin = a.flight?.spin
     if (spin) g.throws.impacts.contacts.add('spray', h.point, Math.atan2(vx, vz))
-    if (spin) g.reign.spellKills++
-    else g.throws.splats++
     const charged = (a.flight?.charge ?? 0) >= 1
     g.demolition.hit({ x, z }, charged ? 2.36 : 0.39, charged ? 2.65 : 1.75)
     if (charged) g.throws.impacts.blast(x, y, z)
@@ -467,11 +456,8 @@ export class Ragdolls {
       g.combat.impact((charged ? 0.86 : 0.58) * (0.54 + 0.46 * clamp(power / 16)), side)
     }
     g.reign.impact(x, z)
-    const points = (h.surface ? 150 : 100) + (charged ? 75 : 0)
-    g.points += points
-    if (!spin)
-      g.say((charged ? 'Kraftwurf!' : h.surface ? 'Volltreffer!' : 'Bodenklatscher!') + '  +' + points, 0.89)
-    g.havoc.record(spin ? 'spell' : 'splat')
+    if (!spin) g.say(charged ? 'Kraftwurf!' : h.surface ? 'Volltreffer!' : 'Bodenklatscher!', 0.89)
+    g.havoc.charge()
   }
   private pose(a: Active, dt: number) {
     const { n, rig } = a,

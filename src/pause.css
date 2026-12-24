@@ -1,9 +1,9 @@
 /* Enamel sign, with the same paint tiles as the title screen. */
-[data-state='pause'] #overlay {
+:is([data-state='pause'], [data-state='options']) #overlay {
   background: radial-gradient(ellipse at 50% 40%, #09142424, #040b19ba);
   backdrop-filter: blur(4px);
 }
-[data-state='pause'] .panel {
+:is([data-state='pause'], [data-state='options']) .panel {
   font-size: clamp(14px, min(1.95vw, 2.52vh), 26px);
   width: min(94vw, 48em);
   max-height: 96dvh;
@@ -15,7 +15,9 @@
   filter: drop-shadow(0 0.8em 1.4em #010611b8);
   scrollbar-color: #f3be66 #122330;
 }
-#pause {
+#pause,
+#options,
+#menu #fitting {
   --cut: 1.28em;
   --brass: #ffd27b;
   --paper: #fff1cf;
@@ -49,7 +51,7 @@
   clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%, 0 var(--cut));
   border-bottom: 1px solid #e6b15b;
 }
-#pauseBeach,
+:is(#pauseBeach, #manualBeach),
 .pauseArt::after {
   position: absolute;
   inset: 0;
@@ -57,7 +59,7 @@
   height: 100%;
   z-index: -1;
 }
-#pauseBeach {
+:is(#pauseBeach, #manualBeach) {
   width: auto;
   left: auto;
   mask-image: linear-gradient(90deg, transparent, black 44%);
@@ -68,7 +70,7 @@
     var(--enamel), linear-gradient(90deg, #041622f5 0%, #071f2bdf 25%, #07192b66 44%, transparent 66%),
     linear-gradient(transparent 72%, #0b142d45);
 }
-#pausedMode,
+:is(#pausedMode, #manualHero),
 .relicHeading h3 {
   color: var(--brass);
   text-transform: uppercase;
@@ -76,11 +78,11 @@
   letter-spacing: 0.13em;
   margin: 0;
 }
-#pausedMode {
+:is(#pausedMode, #manualHero) {
   font-size: 0.87em;
   text-shadow: 0 2px 3px #010f1b;
 }
-#pauseTitle {
+:is(#pauseTitle, #manualTitle) {
   font: italic 900 5.26em/0.98 var(--poster);
   color: var(--paper);
   letter-spacing: -0.01em;
@@ -103,7 +105,8 @@
     0 0.085em #120e1c,
     0 0 0.11em #100a15;
 }
-.pauseBody {
+.pauseBody,
+.manualBody {
   padding: 0 1.56em 1.38em;
   clip-path: polygon(
     0 0,
@@ -152,7 +155,9 @@
   font: italic 900 1.5em/1 var(--poster);
   text-transform: uppercase;
 }
-#resume {
+#resume,
+#back,
+#menu #wear {
   position: relative;
   border: max(2px, 0.069em) solid #ffdc84;
   border-radius: 0.355em;
@@ -173,7 +178,8 @@
     0 0.16em 0.28em #050d16a8;
   gap: 0.31em;
 }
-#resume svg {
+#resume svg,
+#back svg {
   height: 1.02em;
   width: 1.02em;
   color: #ffdd7d;
@@ -191,7 +197,9 @@
 #resume::after {
   transform: rotate(180deg);
 }
-#resume:hover {
+#resume:hover,
+#back:hover,
+#menu #wear:hover {
   filter: brightness(1.17);
 }
 .relicHeading {
@@ -357,11 +365,11 @@
   height: 1.25em;
   width: 1.25em;
 }
-.pauseTools :is(#exit, #endFree) {
+.pauseTools #exit {
   color: #ffc4ac;
   border-color: #e8997f82;
 }
-.pauseTools :is(#exit, #endFree) svg {
+.pauseTools #exit svg {
   color: inherit;
 }
 .pauseTools button:hover {
@@ -420,7 +428,7 @@
     font-size: clamp(13px, min(3.75vw, 2.1vh), 20px);
     width: min(94vw, 33em);
   }
-  #pauseBeach {
+  :is(#pauseBeach, #manualBeach) {
     width: 100%;
     object-fit: cover;
     object-position: 66% 50%;
@@ -432,7 +440,7 @@
   #pauseTitle {
     font-size: 3.58em;
   }
-  #pausedMode {
+  :is(#pausedMode, #manualHero) {
     font-size: 0.77em;
     letter-spacing: 0.085em;
   }

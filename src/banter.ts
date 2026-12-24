@@ -16,7 +16,7 @@ const jokes: Record<Personality, string[]> = {
     'Das zählt als Cardio!',
     'Wer hat mein Rad?!',
     'Das ist kein Staffellauf!',
-    'Meine Bestzeit!',
+    'Ich bin dann mal weg!',
   ],
   nervous: [
     'Das Gras läuft!',
@@ -80,7 +80,7 @@ export class Banter {
   }
   draw() {
     const g = this.g
-    if (!this.enabled || g.smoke || g.finished || (g.time < this.next && !this.speaker)) {
+    if (!this.enabled || g.smoke || (g.time < this.next && !this.speaker)) {
       if (this.speaker) this.clear()
       return
     }

@@ -47,7 +47,13 @@ export class TouchControls {
     )
     this.pad.oncontextmenu = () => false
     this.stick.onpointerdown = (e) => this.take(e, 'move')
-    canvas.addEventListener('pointerdown', (e) => this.take(e, 'look'))
+    canvas.addEventListener('pointerdown', (e) => {
+      if (this.playing() && this.enabled && e.pointerType === 'touch' && g.smoke) {
+        g.skip()
+        return
+      }
+      this.take(e, 'look')
+    })
     this.primary.onpointerdown = (e) => {
       if (!this.playing() || g.smoke || g.throws.aiming || this.has('throw')) return
       // Decide at press time. The same tap must never pick up AND throw.

@@ -87,7 +87,7 @@ export class Combat {
     this.freeze -= hold
     this.recovery -= dt
     this.reaction = Math.min(0.31, this.reaction + dt)
-    if (g.mode === 'free' && !g.smoke) dt -= hold * 0.77 * g.motionScale
+    if (!g.smoke) dt -= hold * 0.77 * g.motionScale
     this.side *= Math.exp(-dt * 13)
     this.blend = 1 - Math.exp(-dt * 48)
     this.kick *= Math.exp(-dt * 11)

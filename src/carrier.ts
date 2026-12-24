@@ -5,7 +5,7 @@ import { Quaternion } from '@babylonjs/core/Maths/math.vector'
 
 export const capacity = 4
 const ease = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t))
-type Portion = { n: Guest; from: V; age: number; value: number; bounty: boolean; angle: number }
+type Portion = { n: Guest; from: V; age: number; angle: number }
 
 // All four guests settle into one changing surface. No inventory or individual
 // sockets. The same geometry recedes down the bowl as the contents burn.
@@ -24,9 +24,6 @@ export class Bowl {
   }
   get full() {
     return this.count === capacity
-  }
-  get value() {
-    return this.pile.reduce((sum, p) => sum + p.value, 0)
   }
   constructor(scene: Scene) {
     const g = new Geo(),
@@ -53,7 +50,7 @@ export class Bowl {
     this.mound.rotationQuaternion = this.basis
     this.mound.setEnabled(false)
   }
-  put(n: Guest, value: number, bounty: boolean, direct = false) {
+  put(n: Guest, direct = false) {
     if (this.full) throw new Error('Bongkopf bereits voll')
     if (!this.count) this.seed = n.id * 1.713
     const from = n.mesh.position.clone()
@@ -63,7 +60,7 @@ export class Bowl {
     const angle = this.seed + 2.51 * this.count + 0.092 * sin(n.id)
     n.mode = 'packed'
     n.mesh.rotationQuaternion = Quaternion.Identity()
-    this.pile.push({ n, from, age: direct ? 0.328 : 0, value, bounty, angle })
+    this.pile.push({ n, from, age: direct ? 0.328 : 0, angle })
   }
   empty() {
     const items = this.pile

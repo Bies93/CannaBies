@@ -32,7 +32,6 @@ export class Display {
   configure(q: number) {
     if (q === this.quality) return
     this.quality = q
-    this.slow = this.fast = 0
     if (q === 0) this.auto = matchMedia('(pointer:coarse)').matches ? 3 : budgets.length - 1
     this.pending = true
     this.reset()
@@ -40,6 +39,7 @@ export class Display {
   reset() {
     this.since = performance.now()
     this.frames = 0
+    this.slow = this.fast = 0
     this.calm = 1
   }
   apply() {
@@ -65,7 +65,7 @@ export class Display {
   }
   frame(now: number) {
     this.frames++
-    if (now - this.since < 1333) return
+    if (now - this.since < 1000) return
     const fps = (this.frames * 1000) / (now - this.since)
     const engine = this.engine
     $('fps').textContent = this.showFps
@@ -87,9 +87,9 @@ export class Display {
     // Spend the remaining resolution budget before giving up material detail,
     // contact shadows and bloom on machines comfortable around 24 fps.
     const changesDetail = this.auto > 0 && budgets[this.auto - 1][0] < budgets[this.auto][0]
-    this.slow = fps < (changesDetail ? 21 : 26) ? this.slow + 1 : 0
+    this.slow = fps < (changesDetail ? 24 : 30) ? this.slow + 1 : 0
     this.fast = fps > 45 ? this.fast + 1 : 0
-    if (this.slow >= 2 && this.auto > 0) {
+    if (this.auto > 0 && (this.slow >= 2 || (!changesDetail && fps < 17))) {
       const before = engine.getRenderWidth()
       do {
         this.auto--
@@ -100,12 +100,10 @@ export class Display {
         budgets[this.auto][0] === budgets[this.auto + 1][0]
       )
       this.reset()
-      this.slow = 0
-    } else if (this.fast >= 6 && this.auto < budgets.length - 1) {
+    } else if (this.fast >= 8 && this.auto < budgets.length - 1) {
       this.auto++
       this.resize()
       this.reset()
-      this.fast = 0
     }
   }
 }

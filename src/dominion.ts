@@ -75,9 +75,7 @@ export class Dominion {
           )
           if (m.final) g.havoc.moonHit()
           else {
-            g.points += 110
-            g.reign.spellKills++
-            g.havoc.record('spell')
+            g.havoc.charge()
           }
         }
       }

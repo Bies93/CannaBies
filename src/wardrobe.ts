@@ -1,26 +1,23 @@
 import { $, type Game } from './game'
-import { read, save, medalCount } from './arcade'
+import { read, save } from './preferences'
 
 const looks = [
-  { name: 'Original', need: 0, colors: ['#40382a', '#b99a61', '#555f2e'] },
-  { name: 'Lagune', need: 0, colors: ['#2d7fdf', '#d3f8ff', '#19c5b4'] },
-  { name: 'Clubnacht', need: 3, colors: ['#481dc8', '#ff4989', '#47ecf8'] },
-  { name: '24 Karat', need: 6, colors: ['#dd8726', '#ffe381', '#862345'] },
+  { name: 'Original', colors: ['#40382a', '#b99a61', '#555f2e'] },
+  { name: 'Lagune', colors: ['#2d7fdf', '#d3f8ff', '#19c5b4'] },
+  { name: 'Clubnacht', colors: ['#481dc8', '#ff4989', '#47ecf8'] },
+  { name: '24 Karat', colors: ['#dd8726', '#ffe381', '#862345'] },
 ]
 export class Wardrobe {
   active = false
   private own = 0
   private preview = 0
-  private earned = 0
   private lastX = 0
   private drag = false
   private turn = 0
   constructor(private game: Game) {
-    this.earned = medalCount()
     const outfit = Number(read('outfit'))
-    this.own = looks[outfit]?.need <= this.earned ? outfit : 0
+    this.own = looks[outfit] ? outfit : 0
     this.dye(this.own)
-    this.notify()
     $('outfits').onclick = () => this.open()
     $('wear').onclick = () => this.close(true)
     $('cancelWear').onclick = () => this.close(false)
@@ -56,29 +53,13 @@ export class Wardrobe {
     for (const hero of this.game.hero) hero.mat.setFloat('outfit', index)
     for (const h of this.game.cam.handRig.hands) h.mat.setFloat('outfit', index)
   }
-  notify() {
-    const count = medalCount()
-    const seen = Number(read('seenLooks'))
-    $('outfits').classList.toggle(
-      'newLook',
-      looks.some((l) => l.need > seen && l.need <= count),
-    )
-  }
   open() {
     this.active = true
     $('menu').classList.add('isFitting')
     $('fitting').hidden = false
-    this.earned = medalCount()
-    save('seenLooks', String(this.earned))
-    this.notify()
     $('looks').innerHTML = looks
-      .map(({ colors, name, need }, i) => {
-        const right =
-          this.earned < need
-            ? this.earned + ' / ' + need + ' <svg><use href="#i-star"/></svg>'
-            : this.own === i
-              ? 'Angezogen'
-              : ''
+      .map(({ colors, name }, i) => {
+        const right = this.own === i ? 'Angezogen' : ''
         return (
           '<button style="--a:' +
           colors[0] +
@@ -106,18 +87,9 @@ export class Wardrobe {
       el.classList.toggle('chosen', index === i)
       el.setAttribute('aria-pressed', String(index === i))
     })
-    const diff = looks[index].need - this.earned
-    $('unlocks').textContent =
-      diff > 0
-        ? 'Vorschau · Noch ' + diff + ' Abzeichen bis zum Freischalten.'
-        : 'Das Outfit gilt für alle drei Figuren und bleibt für die nächste Runde gespeichert.'
-    const wear = $('wear') as HTMLButtonElement
-    wear.disabled = diff > 0
-    wear.textContent = diff > 0 ? 'Gesperrt' : 'Anziehen'
   }
   close(accept: boolean) {
     if (accept) {
-      if (this.earned < looks[this.preview].need) return
       this.own = this.preview
       save('outfit', String(this.own))
     }

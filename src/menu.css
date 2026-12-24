@@ -240,45 +240,36 @@
 #menu .settingsRow {
   margin-top: 0.92em;
 }
-#menu #modeLabel {
-  margin: 0;
+#menu .firstSteps,
+#menu .firstTouch {
+  font: 700 1.01em/1.3 var(--face);
+  padding: 0.67em 0.5em;
+  color: var(--cream);
+  background: linear-gradient(90deg, transparent, #04212e9e, transparent);
 }
-#menu .modes {
-  grid-template-columns: 1.45fr 1fr 1.08fr;
+#menu .firstSteps {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 0.35em;
 }
-#menu .modes button {
-  font-size: 1.045em;
-  gap: 0.24em;
-  min-height: 2.82em;
-  border-radius: 0.57em;
-}
-#menu .modes #free {
-  font-size: 1.285em;
-  min-height: 2.48em;
-}
-#menu .modes small {
-  font: 700 0.78em/1 var(--face);
-  letter-spacing: 0;
-  text-transform: none;
+.firstSteps i {
   color: var(--gold);
+  font: 700 1.4em/1 var(--face);
 }
-#menu .modes .chosen small {
-  color: #753606;
+.firstSteps kbd {
+  font: 700 0.88em/1 var(--face);
+  background: var(--lacquer), #ffe3a3;
+  box-shadow: 0 0.15em #b58643;
+  padding: 0.14em 0.45em;
+  margin-right: 0.16em;
 }
-#menu .modes button.chosen {
-  padding-right: 0.55em;
+body:not(.touch) #menu .firstTouch,
+.touch #menu .firstSteps {
+  display: none;
 }
-#menu .modes button:not(#free).chosen::after {
-  font-size: 0.77em;
-}
-#menu .intro {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  min-height: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  margin: 0;
+.firstTouch b {
+  color: var(--gold);
 }
 #menu .roundSettings {
   display: grid;
@@ -495,7 +486,7 @@
 #menu #start:hover {
   filter: brightness(1.13) saturate(1.08);
 }
-#menu :is(.heroes, .modes, .views) button:active,
+#menu :is(.heroes, .views) button:active,
 #menu #start:active {
   transform: translateY(0.066em);
 }
@@ -579,9 +570,6 @@
   #menu .views,
   #menu .difficulty {
     height: max(3.2em, 36px);
-  }
-  #menu .modes button {
-    min-height: 3.26em;
   }
   #menu :is(.quickQuality, #outfits) {
     height: 2.45em;

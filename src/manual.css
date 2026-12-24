@@ -1,0 +1,560 @@
+/* Shared enamel frame and beach illustration live in pause.css.
+   Only the reading area scrolls, so navigation and resume stay in reach. */
+[data-state='options'] .panel {
+  font-size: clamp(14px, min(2.07vh, 1.51vw), 26px);
+  width: min(94vw, 58em);
+  overflow: visible;
+}
+.manualFrame {
+  display: flex;
+  flex-direction: column;
+  height: min(44em, calc(94dvh - 2 * var(--edge)));
+}
+#options .pauseArt {
+  height: 8.1em;
+  flex: none;
+  padding-inline: 1.9em;
+}
+#manualTitle {
+  font-size: 4.08em;
+}
+.manualBody {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  text-align: left;
+  gap: 1em;
+  padding: 1.12em 1.55em 1.27em;
+}
+.manualTabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.67em;
+}
+.manualTabs button,
+#menu #looks button,
+#menu #cancelWear {
+  color: var(--paper);
+  border: 1px solid #e8c4809e;
+  border-radius: 0.5em;
+  background: var(--enamel), linear-gradient(165deg, #163442, #0b202e);
+  box-shadow:
+    inset 0 1px #ffefce21,
+    0 0.16em 0.31em #0109155c;
+}
+.manualTabs button {
+  font: italic 900 1.28em/1.05 var(--poster);
+  min-height: 2.33em;
+  text-transform: uppercase;
+  letter-spacing: 0.023em;
+}
+.manualTabs svg {
+  width: 1.14em;
+  height: 1.14em;
+  color: var(--brass);
+}
+.manualTabs button.chosen,
+#menu #looks button.chosen {
+  color: #141928;
+  border-color: #fff1b5;
+  background: var(--lacquer), linear-gradient(148deg, #fff1ce, #f3c779);
+  box-shadow:
+    inset 0 -2px #c18b48,
+    0 0 0.76em #ffcd551c;
+}
+.manualTabs .chosen svg {
+  color: #703823;
+}
+#pages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-color: #e6bb72 #102838;
+  scrollbar-width: thin;
+  margin-right: -0.73em;
+  padding-right: 0.73em;
+}
+#pages:focus-visible {
+  outline: 1px solid #ecc779;
+  outline-offset: 3px;
+}
+.manualFooter {
+  display: flex;
+  justify-content: center;
+  position: relative;
+  flex: none;
+}
+#scrollHelp {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  translate: 0 -50%;
+  width: 2.55em;
+  min-height: 2.55em;
+  padding: 0;
+  color: var(--brass);
+  border: 1px solid #ebbf7070;
+  background: var(--enamel), #163442;
+  border-radius: 50%;
+}
+#scrollHelp svg {
+  transform: rotate(90deg);
+  height: 1.55em;
+  width: 1.55em;
+}
+#resume:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 3px;
+}
+#back {
+  flex: none;
+  align-self: center;
+  max-width: min(16em, calc(100% - 4.4em));
+  font-size: 1.44em;
+}
+#options h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.56em;
+  margin: 0 0 0.6em;
+  color: var(--brass);
+  font: 700 0.94em/1.2 var(--face);
+  letter-spacing: 0.12em;
+}
+#options h3::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, #ebbf708c, #ebbf701f);
+}
+#options h3 svg {
+  height: 1.32em;
+  width: 1.32em;
+}
+#options p {
+  font-size: 1em;
+  line-height: 1.42;
+  text-wrap: pretty;
+  margin: 0.56em 0;
+  color: #d0dddd;
+}
+#options p b {
+  color: #ffdc95;
+}
+.keyGroups,
+.optionGrid,
+.fieldGuide {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1em 1.64em;
+}
+#helpContent .keys {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.56em 0.7em;
+  align-items: center;
+  font: 700 0.956em/1.23 var(--face);
+}
+.keys kbd {
+  background: var(--lacquer), #fbe7be;
+  text-align: center;
+  padding: 0.1em 0.45em;
+  font: 700 0.89em/1.3 var(--face);
+  box-shadow: 0 0.14em #bd8f53;
+}
+#helpContent :is(.keys, p) + h3 {
+  margin-top: 1.21em;
+}
+#helpContent:has(#livePower:not([hidden])) .keys {
+  row-gap: 0.29em;
+}
+#helpContent:has(#livePower:not([hidden])) .keys + h3 {
+  margin-top: 0.83em;
+}
+#livePower {
+  margin-bottom: 0.7em;
+  padding: 0.44em 0.92em;
+  background: #092d34c7;
+  border-radius: 0.56em;
+  border-left: 0.23em solid #7ddaca;
+  color: #ccf0eb;
+  font-size: 0.95em;
+  line-height: 1.44;
+}
+#options .fieldGuide {
+  grid-template-columns: minmax(0, 20em) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.35em;
+}
+#harbourMap {
+  position: sticky;
+  top: 0;
+}
+#guideTopics details {
+  scroll-margin-block: 0.25em;
+  background: linear-gradient(145deg, #132e39b3, #06131cd9);
+  border-radius: 0.68em;
+  border: 1px solid #dbb57347;
+  overflow: hidden;
+}
+#guideTopics details + details {
+  margin-top: 0.46em;
+}
+#guideTopics summary {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  gap: 0.77em;
+  padding: 0.76em 0.92em;
+  list-style: none;
+  font: 700 1.04em/1.18 var(--face);
+}
+#guideTopics summary::-webkit-details-marker {
+  display: none;
+}
+#guideTopics summary::after {
+  content: '';
+  width: 0.49em;
+  height: 0.49em;
+  transform: rotate(45deg);
+  border-bottom: 2px solid var(--brass);
+  border-right: 2px solid var(--brass);
+  margin-left: auto;
+  margin-right: 0.22em;
+}
+#guideTopics summary:hover,
+#guideTopics details[open] summary {
+  color: #ffe0a6;
+  background: var(--enamel), #173743;
+}
+#guideTopics details[open] summary::after {
+  transform: rotate(225deg);
+}
+#guideTopics details[open] {
+  border-color: #e5b469ad;
+}
+#guideTopics p {
+  padding: 0 1em;
+  font-size: 0.963em;
+  margin: 0.78em 0;
+}
+.optionGrid {
+  gap: 0.95em 1.58em;
+}
+.optionGrid > div {
+  min-width: 0;
+  background: linear-gradient(145deg, #13333e7d, #05111aab);
+  border: 1px solid #deb46754;
+  border-radius: 0.8em;
+  padding: 1em 1.17em 0.74em;
+}
+.optionGrid label {
+  display: flex;
+  align-items: center;
+  gap: 0.46em;
+  min-height: 2.63em;
+  cursor: pointer;
+  font-size: 1em;
+}
+.optionGrid label + label {
+  border-top: 1px solid #fff3da19;
+}
+.optionGrid label :is(input, select) {
+  margin: 0 0 0 auto;
+}
+.optionGrid select {
+  font: 700 0.96em/1.2 var(--face);
+  padding: 0.31em 0.43em;
+  color: #ffdfa3;
+  background: #071e2b;
+  border: 1px solid #dcac5c99;
+  border-radius: 0.45em;
+  max-width: 60%;
+}
+.optionGrid select option {
+  background: #0b2533;
+  color: #ffedc9;
+}
+.optionGrid input[type='checkbox'] {
+  appearance: none;
+  flex: none;
+  border-radius: 3em;
+  width: 2.55em;
+  height: 1.37em;
+  padding: 0.13em;
+  background: #304655;
+  box-shadow: inset 0 1px 3px #000b;
+  border: 1px solid #91a1ac85;
+}
+.optionGrid input[type='checkbox']::before {
+  content: '';
+  display: block;
+  aspect-ratio: 1;
+  height: 100%;
+  border-radius: 50%;
+  background: #dfebec;
+  box-shadow: 0 1px 2px #0009;
+}
+.optionGrid input:checked {
+  background: #63dfbd;
+  border-color: #afffe0;
+}
+.optionGrid input:checked::before {
+  margin-left: auto;
+  background: #06232a;
+}
+.optionGrid input[type='range'] {
+  appearance: none;
+  background: transparent;
+  width: 40%;
+  min-width: 3em;
+  height: 2em;
+  accent-color: var(--brass);
+}
+.optionGrid input[type='range']::-webkit-slider-runnable-track {
+  height: 0.38em;
+  border-radius: 0.4em;
+  background: linear-gradient(90deg, #ffcb70 var(--level), #33505a var(--level));
+}
+.optionGrid input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  height: 1em;
+  width: 1em;
+  margin-top: -0.31em;
+  border: 1px solid #ffe4a8;
+  border-radius: 50%;
+  background: #fff3d4;
+  box-shadow: 0 0 0.3em #10131d;
+}
+.optionGrid input[type='range']::-moz-range-track {
+  height: 0.38em;
+  border-radius: 0.4em;
+  background: linear-gradient(90deg, #ffcb70 var(--level), #33505a var(--level));
+}
+.optionGrid output {
+  color: #fbd88c;
+  min-width: 3.2em;
+  text-align: right;
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+#options .optionGrid p {
+  font-size: 0.9em;
+  color: #bed3d9;
+  margin: 0.2em 0 0;
+}
+.cameraSettings {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 4em;
+}
+.cameraSettings h3 {
+  grid-column: 1/-1;
+}
+.cameraSettings label + label {
+  border-top: 0;
+}
+#menu #fitting {
+  font: 700 clamp(12px, min(2.34vh, 1.56vw), 28px) var(--face);
+  width: 23em;
+  max-height: 92dvh;
+  overflow: auto;
+}
+.dressing {
+  padding: 1.35em 1.68em 1.55em;
+  background: var(--enamel), radial-gradient(ellipse at 38% -20%, #174049, transparent 65%), #081b25;
+  clip-path: var(--frame);
+}
+#menu #fitting h2 {
+  color: var(--paper);
+  text-shadow:
+    0.03em 0.05em #854227,
+    0.045em 0.08em #100c17;
+  -webkit-text-stroke: 0;
+  margin-bottom: 0.37em;
+}
+#menu #looks button {
+  padding: 0.68em 0.93em;
+  font-size: 1.13em;
+}
+#menu #unlocks {
+  min-height: 0;
+  color: #d9e3dc;
+}
+#menu #wear {
+  font-size: 1.56em;
+}
+#menu #cancelWear {
+  width: 100%;
+  margin-top: 0.84em;
+  padding: 0.54em;
+}
+#photoUi .controls .label {
+  background: var(--enamel), linear-gradient(150deg, #123441, #081622);
+  color: var(--cream);
+  border: 1px solid #efc47b;
+  font: 700 1.04em/1 var(--face);
+  height: 2.74em;
+}
+#photoUi .controls #snap {
+  background: var(--lacquer), linear-gradient(#e82c33, #a40722);
+  border-color: #ffdc84;
+}
+#photoUi #snap svg {
+  color: var(--gold);
+}
+body:not(.touch) .touchPhoto,
+.touch .desktopPhoto {
+  display: none;
+}
+#discovery {
+  position: absolute;
+  top: 13%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  padding: 0.55em 0.92em;
+  border: 1px solid #efc6809e;
+  border-radius: 0.7em;
+  color: #fff4d6;
+  background: var(--enamel), #051720e8;
+  box-shadow: 0 0.22em 0.73em #130b2038;
+  pointer-events: none;
+  max-width: min(86vw, 37em);
+  width: max-content;
+  font: 700 clamp(13px, 1.98vh, 19px)/1.26 var(--face);
+}
+#discovery kbd {
+  white-space: nowrap;
+  box-shadow: 0 2px #b67f45;
+  background: #ffdd92;
+  font: 700 1em/1.33 var(--face);
+}
+.touch #discovery {
+  top: max(15%, 60px);
+  max-width: 78vw;
+}
+#hud:not(.minimal) #discovery {
+  top: auto;
+  bottom: 15%;
+  max-width: 55vw;
+}
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  [data-state='options'] .panel {
+    font-size: clamp(14px, 2.52vw, 18px);
+  }
+  .manualFrame {
+    height: min(49em, 92dvh);
+  }
+  .manualBody {
+    padding: 0.85em 1em 1em;
+    gap: 0.9em;
+  }
+  #options .pauseArt {
+    height: 6.62em;
+    padding-left: 1.25em;
+  }
+  #manualTitle {
+    font-size: 3em;
+  }
+  #manualHero {
+    font-size: 0.8em;
+    letter-spacing: 0.08em;
+  }
+  .manualTabs {
+    gap: 0.34em;
+  }
+  .manualTabs button {
+    font-size: 1.05em;
+    min-height: 2.84em;
+    gap: 0.31em;
+  }
+  .manualTabs svg {
+    width: 1.03em;
+  }
+  #options .fieldGuide,
+  .keyGroups,
+  .optionGrid,
+  .cameraSettings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cameraSettings label + label {
+    border-top: 1px solid #fff3da19;
+  }
+  #harbourMap {
+    position: static;
+    max-width: 24em;
+    margin: auto;
+  }
+  #menu #fitting {
+    width: 47%;
+    font-size: clamp(10px, 2.93vw, 16px);
+  }
+  #menu .dressing {
+    padding: 1em;
+  }
+  #menu #looks button {
+    font-size: 1em;
+    padding: 0.69em 0.41em;
+    gap: 0.48em;
+  }
+  #menu #fitting h2 {
+    font-size: 2.33em;
+  }
+  #menu #fitting .eyebrow {
+    font-size: 1.75em;
+  }
+  #photoUi .controls .label {
+    padding-inline: 0.6em;
+    gap: 0.25em;
+    font-size: 0.94em;
+  }
+}
+@media (max-height: 640px) and (orientation: landscape) {
+  [data-state='options'] .panel {
+    font-size: clamp(12.5px, 2.72vh, 16px);
+  }
+  #options .pauseArt {
+    height: 4.48em;
+    padding-left: 1.4em;
+  }
+  #manualTitle {
+    font-size: 2.84em;
+  }
+  .manualBody {
+    padding: 0.62em 1em 0.76em;
+    gap: 0.63em;
+  }
+  #back {
+    font-size: 1.22em;
+  }
+  .manualTabs button {
+    font-size: 1.09em;
+  }
+  #harbourMap {
+    position: static;
+  }
+}
+@media (max-width: 390px) {
+  .manualTabs svg {
+    display: none;
+  }
+  .optionGrid > div {
+    padding: 0.9em 0.67em;
+  }
+  .optionGrid label {
+    font-size: 0.936em;
+  }
+  #manualTitle {
+    font-size: 2.52em;
+  }
+  #photoUi .controls .label svg {
+    display: none;
+  }
+}

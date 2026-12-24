@@ -30,14 +30,11 @@ export type Field = Point & {
   wave?: { dx: number; dz: number; speed: number }
 }
 // Every final outcome passes through eliminate() or ritual(), never both.
-// Inventory, ragdoll contacts, the bounty and timed objectives keep their own rules.
+// Inventory, ragdoll contacts, and world interactions keep their own rules.
 export class Reign {
   readonly art: SpellArt
   readonly dominion: Dominion
   slain = 0
-  spellKills = 0
-  clean = false
-  combined = false
   tier = 0
   relic = 1
   joint = 0
@@ -96,11 +93,10 @@ export class Reign {
     return this.relic === 2 && this.tier > 0
   }
   reset() {
-    this.slain = this.spellKills = this.tier = this.wait = this.lastReward = 0
+    this.slain = this.tier = this.wait = this.lastReward = 0
     this.rising = this.joint = this.bong = 0
     this.announcement = this.priority = 0
     this.message = this.sub = ''
-    this.combined = this.clean = false
     this.field = undefined
     this.gust = undefined
     this.gustWait = 0
@@ -119,7 +115,7 @@ export class Reign {
     this.priority = priority
   }
   choose(which: number) {
-    if (this.g.finished || this.g.smoke) return
+    if (this.g.smoke) return
     if (!this.tier)
       return this.g.say(
         'Passiver Bonus ab Stufe II · Besiege noch ' +
@@ -142,10 +138,9 @@ export class Reign {
       // After the crown, keep rewarding an endless run without unbounded stat growth.
       if (this.tier === 4 && this.souls >= this.lastReward + 12) {
         this.lastReward += 12
-        g.points += 1000
         g.havoc.refill()
         g.cooldown = this.wait = 0
-        this.announce('Serie · +1.000', 'Blutmond und Magie wieder bereit')
+        this.announce('Neue Kraft', 'Blutmond und Magie wieder bereit')
       }
       return
     }
@@ -174,7 +169,6 @@ export class Reign {
   }
   eliminate() {
     this.slain++
-    if (this.slain >= 12 && !this.g.count) this.clean = true
     this.promote()
   }
   // Smoke only modifies the next actions chosen by the player. There is
@@ -193,7 +187,6 @@ export class Reign {
       this.announce('Königszug', 'Mehr Reichweite für deine Angriffe · Blutmond bereit', 3)
     }
     if (this.bong && this.joint) {
-      this.combined = true
       this.announce('Doppelrausch', 'Der erste Kombotreffer löst einen Kettenblitz aus', 4)
     }
     g.sound.cue(joint ? 'spirit' : 'rise')
@@ -203,15 +196,7 @@ export class Reign {
   push() {
     const g = this.g,
       p = g.player
-    if (
-      this.gustWait > 0 ||
-      g.finished ||
-      g.smoke ||
-      g.carried ||
-      g.havoc.crushing ||
-      g.throws.aiming ||
-      g.movement.diving
-    )
+    if (this.gustWait > 0 || g.smoke || g.carried || g.havoc.crushing || g.throws.aiming || g.movement.diving)
       return
     const yaw = g.yaw,
       dx = sin(yaw),
@@ -357,11 +342,7 @@ export class Reign {
       if (hits) g.combat.impact(Math.min(1, 0.77 + 0.074 * hits))
       if (tide) g.sound.play('impact', 0.8, 0.82)
       else g.sound.cue(f.leaf ? 'briar' : 'eclipse')
-      if (hits)
-        g.say(
-          (tide ? 'Weggespült' : f.leaf ? 'Geerntet' : 'Gegrillt') + ' · ' + hits + ' Treffer  +' + hits * 110,
-          1,
-        )
+      if (hits) g.say((tide ? 'Weggespült' : f.leaf ? 'Geerntet' : 'Gegrillt') + ' · ' + hits + ' Treffer', 1)
     }
     if (tide && this.tier >= 3 && before < f.delay + 0.415 && f.age >= f.delay + 0.415) {
       const radius = f.radius * 1.52
@@ -379,7 +360,7 @@ export class Reign {
   attack(buffer = true) {
     const g = this.g,
       p = g.player
-    if (g.finished || g.smoke || g.holding || g.havoc.crushing || g.throws.aiming || g.movement.diving) return
+    if (g.smoke || g.holding || g.havoc.crushing || g.throws.aiming || g.movement.diving) return
     if (this.strike || this.wait > 0) {
       if (buffer && this.wait < 0.16) this.queued = 0.165
       return
@@ -460,7 +441,7 @@ export class Reign {
         if (!vulnerable(n)) continue
         const az = Math.atan2(n.x - s.x, n.z - s.z)
         const side = s.beat === 2 ? -1 : 1
-        this.destroy(n, s.towel ? surf : s.leaf ? jade : amber, s, 110, {
+        this.destroy(n, s.towel ? surf : s.leaf ? jade : amber, s, {
           kind: s.towel ? 'spray' : 'sweep',
           angle: az + side * (finish ? 0.47 : 0.79),
           tilt: side,
@@ -533,7 +514,6 @@ export class Reign {
     n: Guest,
     color: P,
     from: Point = this.g.player,
-    points = 110,
     hit?: { kind: ContactKind; angle: number; tilt: number; speed: number },
   ) {
     if (!vulnerable(n)) return
@@ -545,9 +525,7 @@ export class Reign {
     const vz = hit ? cos(hit.angle) * hit.speed * 0.66 : ((n.z - from.z) * 8) / d
     if (hit) g.throws.impacts.contacts.add(hit.kind, a, hit.angle, hit.tilt)
     g.splat(n, n.x, n.z, vx, vz, hit?.speed ?? 13, a[1], [0, 1, 0], color)
-    g.points += points
-    g.havoc.record('spell')
-    this.spellKills++
+    g.havoc.charge()
   }
   private nearest(from: Point, reach: number, height = 0.54) {
     let best: Guest | undefined
@@ -602,7 +580,7 @@ export class Reign {
   draw(dt: number, menu: boolean) {
     const g = this.g
     this.art.environment(dt, menu)
-    if (menu || g.finished) return
+    if (menu) return
     if (g.smoke) {
       this.art.rift(undefined)
       return

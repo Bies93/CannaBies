@@ -101,7 +101,7 @@ export class Special {
   start() {
     const g = this.g,
       h = g.character
-    if (g.finished || g.smoke || g.havoc.crushing || g.throws.aiming || g.movement.diving) return
+    if (g.smoke || g.havoc.crushing || g.throws.aiming || g.movement.diving) return
     if (g.holding) return g.say('Für ' + this.name + ' brauchst du freie Hände.', 0.95, true)
     if (this.active?.kind === 'towel' && !this.active.released && g.towel) {
       this.active.releaseAt = Math.min(this.active.releaseAt, Math.max(0.33, this.active.age + 0.046))
@@ -159,7 +159,7 @@ export class Special {
         continue
       if (!s.hits) g.combat.impact(fire ? 0.55 : returning ? 0.74 : 0.63, fire ? 0 : returning ? -0.62 : 0.62)
       const angle = Math.atan2(to.x - from.x, to.z - from.z)
-      g.reign.destroy(n, hue, from, returning ? 165 : 110, {
+      g.reign.destroy(n, hue, from, {
         kind: fire ? 'fire' : 'blade',
         angle,
         tilt: returning ? -1 : 1,
@@ -411,7 +411,7 @@ export class Special {
           ' · ' +
           s.hits +
           ' Treffer' +
-          (s.kind === 'leaf' && s.returns ? ' · Rückflug +' + 55 * s.returns : ''),
+          (s.kind === 'leaf' && s.returns ? ' · Im Rückflug ' + s.returns : ''),
         1.1,
       )
   }

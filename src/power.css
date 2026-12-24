@@ -86,13 +86,10 @@
   background: none;
   gap: 0.22em;
 }
-#rank #score {
+#rank #defeated {
   font-size: 1.32em;
 }
-#rank #outOf {
-  font-size: 1.02em;
-}
-#rank small#scoreLabel {
+#rank .objective small {
   font-size: 0.91em;
   margin: 0 0.2em 0 0.09em;
 }
@@ -291,7 +288,6 @@
 #hud.minimal
   :is(
     #marker,
-    #combo,
     #ability,
     #map,
     #moon,
@@ -305,17 +301,10 @@
     .rankName
   ),
 #hud.minimal.ritual #helpKey,
-#hud.minimal:not([data-mode='classic']) #rank,
-#hud.minimal:not([data-mode='rush']) .points,
-#hud.minimal[data-mode='free'] .time,
+#hud.minimal #rank,
+#hud.minimal .time,
 #hud.minimal #feedback:not(.essential) {
   display: none !important;
-}
-#hud.minimal #rank {
-  padding: 0.37em 0.67em;
-}
-#hud.minimal .objective {
-  padding: 0;
 }
 #hud.minimal #prompt,
 #hud.minimal :is(#feedback, #actions) {
@@ -350,10 +339,6 @@
     0 0 0 0.17em #20122966,
     0 0 0 0.25em #e1fa94;
 }
-#hud.minimal[data-mode='rush'] #contract,
-#hud.minimal[data-mode='rush'] #bounty {
-  font-size: 0.77em;
-}
 #hud.minimal.ritual .totals {
   display: none;
 }
@@ -371,83 +356,6 @@
 }
 #hud #power.santa.locked #powerFill {
   background: linear-gradient(90deg, #27ccf9, #9dffef);
-}
-/* In-game reference */
-[data-state='options'] .panel:has([data-tab='controls']) {
-  width: min(95vw, 55em);
-}
-[data-state='options'] .panel:has([data-tab='guide']) {
-  width: min(94vw, 60em);
-  padding-block: 0.8em;
-}
-#options[data-tab='guide'] #back {
-  margin-top: 0.65em;
-}
-[data-state='options'] .tabs {
-  max-width: 28em;
-  width: 100%;
-  margin-bottom: 0.67em;
-}
-#options .tabs button {
-  flex: 1;
-}
-#options #back {
-  max-width: 17em;
-  margin: 1.1em auto 0;
-}
-#helpContent h2 {
-  margin-bottom: 0.1em;
-}
-.keyGroups {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2.1em;
-}
-#options h3 {
-  text-align: left;
-  font-size: 1.02em;
-  letter-spacing: 0.038em;
-  margin: 0.89em 0 0.65em;
-  color: var(--gold);
-}
-#helpContent .keys {
-  font: 700 0.994em/1.14 var(--face);
-  gap: 0.52em 0.73em;
-}
-#helpContent .keys kbd {
-  background: #fff1d9;
-  color: #221520;
-  font: 700 0.9em var(--face);
-}
-#guideContent {
-  text-align: left;
-  line-height: 1.44;
-}
-#guideContent h2 {
-  text-align: center;
-  margin-bottom: 0.3em;
-}
-#guideContent .fieldGuide {
-  display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  gap: 1.75em;
-  align-items: start;
-}
-#guideTopics details {
-  border-bottom: 1px solid #dfb87636;
-  padding: 0.49em 0.22em;
-}
-#guideTopics summary {
-  cursor: pointer;
-  font: 800 1.08em/1.26 var(--face);
-  color: #fff1d2;
-}
-#guideTopics summary::marker {
-  color: var(--gold);
-}
-#guideTopics summary:hover,
-#guideTopics details[open] summary {
-  color: var(--gold);
 }
 #harbourMap {
   margin: 0;
@@ -523,42 +431,6 @@
   color: var(--gold);
   margin-bottom: 0.24em;
 }
-@media (max-width: 760px) {
-  #guideContent .fieldGuide {
-    grid-template-columns: 1fr;
-    gap: 1em;
-  }
-  #harbourMap {
-    max-width: 24em;
-    margin: 0 auto;
-  }
-}
-#guideContent p {
-  margin: 0.44em 0 0.64em;
-  font-size: 0.95em;
-  color: #e3d8d0;
-}
-#guideContent p b {
-  color: #ebf9b9;
-}
-#livePower {
-  font: 700 1em/1.4 var(--face);
-  color: #ffe0a6;
-  margin-top: 1.19em;
-  padding: 0.73em;
-  border: 1px solid #ffdf9a29;
-  background: #160e1880;
-  border-radius: 0.65em;
-}
-@media (max-width: 770px) {
-  .keyGroups {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
-  #helpContent .keys {
-    font-size: 0.94em;
-  }
-}
 @media (max-width: 550px) {
   #hud.minimal #helpKey {
     font-size: 0.85em;
@@ -568,18 +440,6 @@
   }
   #hud.minimal #prompt {
     max-width: 96vw;
-  }
-}
-
-@media (min-width: 771px) and (max-height: 680px) {
-  [data-state='options'] .panel:has([data-tab='controls']) {
-    padding-block: 0.85em;
-  }
-  #options[data-tab='controls'] :is(h3, #back, #livePower) {
-    margin-top: 0.64em;
-  }
-  #options[data-tab='controls'] .keys {
-    row-gap: 0.39em;
   }
 }
 

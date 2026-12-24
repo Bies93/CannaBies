@@ -191,7 +191,7 @@ export class Regalia {
     const g = this.g,
       h = g.at.mesh,
       t = g.clock
-    const visible = !menu && !!h.layerMask && !g.smoke && !g.finished
+    const visible = !menu && !!h.layerMask && !g.smoke
     const lift = g.towel ? 2.45 : g.leaf ? 2.54 : 2.29
     this.crown.setEnabled(visible && power >= 0.49)
     if (this.crown.isEnabled()) {

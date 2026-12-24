@@ -22,13 +22,21 @@ export class PhotoMode {
     private game: Game,
     private canvas: HTMLCanvasElement,
   ) {
+    let tap: { id: number; x: number; y: number } | undefined
+    const clean = () => $('photoUi').classList.contains('clean')
+    canvas.addEventListener('pointerup', (e) => {
+      if (this.active && tap?.id === e.pointerId && clean()) this.hide()
+      tap = undefined
+    })
     canvas.addEventListener('pointerdown', (e) => {
       if (!this.active) return
+      tap = clean() ? { id: e.pointerId, x: e.clientX, y: e.clientY } : undefined
       this.dragging = true
       canvas.setPointerCapture(e.pointerId)
     })
     canvas.addEventListener('pointermove', (e) => {
       if (!this.active || !this.dragging) return
+      if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) tap = undefined
       this.azimuth += e.movementX * 0.007
       this.elevation = clamp(this.elevation + e.movementY * 0.006, -0.73, 1.44)
     })
@@ -112,7 +120,14 @@ export class PhotoMode {
     const hidden = $('photoUi').classList.toggle('clean')
     if (hidden) {
       this.canvas.focus()
-      this.flash('H für die Anzeige · Enter für ein Foto')
+      this.flash(
+        document.body.classList.contains('touch')
+          ? 'Tippe ins Bild für die Anzeige'
+          : 'H für die Anzeige · Enter für ein Foto',
+      )
+    } else {
+      window.clearTimeout(this.toast)
+      $('photoNotice').textContent = ''
     }
   }
   key(k: string) {

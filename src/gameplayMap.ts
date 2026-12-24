@@ -166,26 +166,9 @@ export function radar(game: Game, canvas: HTMLCanvasElement) {
   c.restore()
   for (const n of game.guests)
     if (n.mode === 'free' || n.mode === 'ragdoll') {
-      if (n === game.bountyTarget) continue
       if (n.personality === 'vip') star(n.x, n.z, 0.91)
       else dot(n.x, n.z, n.fear > 0.1 ? 0.465 : 0.395, n.fear > 0.1 ? '#ff8b6a' : '#fff4e3')
     }
-  const target = game.bountyTarget
-  if (target && !game.bountyCarried) {
-    // Pin distant bounties just inside the rim with the same twin-star symbol
-    // as the world marker, upright at every camera heading.
-    const u = p.x * 0.73,
-      v = p.z * 0.73,
-      dx = target.x - u,
-      dz = target.z - v
-    const ratio = Math.min(1, 18.47 / Math.max(0.001, Math.hypot(dx, dz)))
-    const x = u + ratio * dx,
-      z = v + ratio * dz
-    const pulse = 0.124 * sin(game.clock * 7)
-    dot(x, z, 2.24 + pulse, '#fff688')
-    dot(x, z, 2.01 + pulse, '#512144')
-    for (const s of [-1, 1]) star(x + cos(game.yaw) * s * 0.92, z - sin(game.yaw) * s * 0.92, 1.131)
-  }
   c.translate(p.x, p.z)
   c.rotate(-game.yaw)
   c.beginPath()

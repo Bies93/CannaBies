@@ -131,7 +131,7 @@ export class CrowdSound {
   step(n: Guest, hard: boolean) {
     const g = this.g,
       d = dist(n, g.player)
-    if (this.footWait > 0 || d > 5.1 || g.smoke || g.finished) return
+    if (this.footWait > 0 || d > 5.1 || g.smoke) return
     const base = hard ? 0.36 : n.fear ? 0.135 : 0.058
     g.sound.play(
       (n.z > 12.84 ? 'wood' : 'step') + Math.floor(g.rng() * 3),
@@ -149,7 +149,7 @@ export class CrowdSound {
     const near = urgent || kind === 'struggle'
     const d = dist(n, g.player)
     const priority = urgent ? 4 : near ? 3 : kind === 'hit' ? 2 : loud ? 1 : 0
-    if (g.finished || g.smoke || d > 12 || (!near && (this.silence > 0 || n.cry > 0))) return
+    if (g.smoke || d > 12 || (!near && (this.silence > 0 || n.cry > 0))) return
     const previous = this.voices.find((v) => v.n === n && !v.sound.done)
     if (previous && !urgent) return
     if (previous) previous.sound.fade()

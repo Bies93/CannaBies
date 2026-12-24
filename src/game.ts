@@ -20,7 +20,7 @@ import { Throws } from './throw'
 import { Rolling } from './rolling'
 import { Ritual, bongTime, smokeTime } from './ritual'
 import { Crowd, type Guest } from './gameplayCrowd'
-import { Movement, bodyRadius, comboWindow, maxCatch } from './gameplayMotion'
+import { Movement, bodyRadius, maxCatch } from './gameplayMotion'
 import { CameraRig, Tags, smooth } from './gameplayView'
 import { LooseObjects } from './gameplayProps'
 import { radar } from './gameplayMap'
@@ -31,12 +31,7 @@ export const fmt = (s: number) =>
   Math.floor(s % 60)
     .toString()
     .padStart(2, '0')
-export const target = 12,
-  rushSeconds = 90
-export type RunMode = 'classic' | 'rush' | 'free'
 const center = { x: 0, z: 3 }
-const bountyBonus = 800,
-  bountyWindow = 18
 const angle = (a: number) => Math.atan2(sin(a), cos(a))
 
 export class Game {
@@ -63,25 +58,13 @@ export class Game {
   rng = rng(41)
   keys = new Set<string>()
   player = { x: 0, z: -7.8, y: 0, vy: 0, vx: 0, vz: 0 }
-  mode: RunMode = 'free'
   minimal = true
   difficulty: 0 | 1 | 2 = 1
   motionScale = 1
   menuAngle = 0
-  points = 0
-  private comboGuests = new Set<number>()
-  combo = 0
-  bestCombo = 0
-  comboLeft = 0
-  comboMax = comboWindow
-  bountyLeft = 0
-  bountyTarget?: Guest
-  bountyCarried = false
-  bounties = 0
+  played = 0
   wave = 0
   cooldown = 0
-  gold = 0
-  propHits = 0
   time = 0
   clock = 0
   count = 0
@@ -102,7 +85,6 @@ export class Game {
     return heroes.indexOf(this.character)
   }
   first = true
-  finished = false
   readonly combat = new Combat()
   grip = new Grip()
   private bufferedGrab = 0
@@ -119,20 +101,8 @@ export class Game {
   private cancelSmoke = false
   private switchDelay = 0
   private lastHero: Hero = 'joint'
-  get remaining() {
-    return Math.max(0, rushSeconds - this.time)
-  }
-  get bongValue() {
-    return this.pending + Math.round((this.carried?.worth ?? 0) * 0.5)
-  }
-  get pending() {
-    return (this.carried?.worth ?? 0) + (this.bountyCarried ? bountyBonus : 0)
-  }
   get waveRadius() {
     return this.wave * 10
-  }
-  get multiplier() {
-    return Math.min(3, 1 + 0.25 * Math.max(0, this.combo - 1))
   }
   get abilityName() {
     return powers[this.character].name
@@ -153,7 +123,6 @@ export class Game {
   get hand() {
     return this.cam.handRig.hands[2 * this.heroIndex].base
   }
-  onWin = () => {}
   get at() {
     return this.hero[this.heroIndex]
   }
@@ -209,7 +178,6 @@ export class Game {
       this.tags.focused,
       ...this.tags.panic,
       ...this.tags.stars,
-      this.tags.bounty,
       ...this.cam.handRig.hands.map((h) => h.base),
     ]
     const show = [this.at.mesh]
@@ -252,7 +220,6 @@ export class Game {
     this.photo(false)
     this.keys.clear()
     this.roll.close()
-    this.roll.joints = 0
     this.combat.reset()
     this.bufferedGrab = 0
     this.bowl.empty()
@@ -263,15 +230,19 @@ export class Game {
     this.havoc.reset()
     this.waveOrigin = center
     this.carried = undefined
-    this.finished = this.cancelSmoke = false
-    this.time = this.smoke = this.count = this.yaw = this.grab = this.run = this.feedback = this.step = 0
-    this.comboGuests.clear()
-    this.points = this.combo = this.comboLeft = this.bestCombo = this.gold = this.propHits = 0
+    this.cancelSmoke = false
+    this.played =
+      this.time =
+      this.smoke =
+      this.count =
+      this.yaw =
+      this.grab =
+      this.run =
+      this.feedback =
+      this.step =
+        0
     this.cooldown = this.landing = this.lateral = this.switchDelay = 0
-    this.comboMax = comboWindow
-    this.bountyLeft = this.bounties = this.wave = 0
-    this.bountyTarget = undefined
-    this.bountyCarried = false
+    this.wave = 0
     this.puff = 0
     this.lastHero = this.character
     this.look = this.first ? 0.313 : 0.079
@@ -286,31 +257,11 @@ export class Game {
     this.world.christmas.flight.reset()
     this.props.reset()
     this.crowd.reset()
-    this.newBounty()
     $('feedback').textContent = ''
     this.bowlNoticeTime = 0
     $('bowlNotice').hidden = true
     this.ui()
     this.mapTick = 0
-  }
-  private newBounty() {
-    if (this.mode !== 'rush' || this.bountyCarried) return
-    const previous = this.bountyTarget
-    // Prefer a different district each time. Assignment is allowed to be empty
-    // briefly if every VIP is currently in transit or waiting to respawn.
-    const options = this.guests.filter((n) => n.mode === 'free' && n.personality === 'vip')
-    let best = -Infinity
-    this.bountyTarget = undefined
-    for (const n of options) {
-      const otherSide = previous && previous.x * n.x < 0 ? 5 : 0
-      const value =
-        dist(n, center) + 0.46 * dist(n, this.player) + this.rng() * 6 + otherSide - (n === previous ? 100 : 0)
-      if (value > best) {
-        best = value
-        this.bountyTarget = n
-      }
-    }
-    this.bountyLeft = this.bountyTarget ? bountyWindow : 0
   }
   say(text: string, t = 1.48, essential = false) {
     $('feedback').classList.toggle('essential', essential)
@@ -337,7 +288,7 @@ export class Game {
     this.movement.move(dt)
   }
   ability() {
-    if (this.finished || this.smoke || this.havoc.crushing || this.throws.aiming || this.movement.diving) return
+    if (this.smoke || this.havoc.crushing || this.throws.aiming || this.movement.diving) return
     this.bufferedGrab = 0
     if (this.reign.detonate()) return
     if (this.skillWait > 0 || this.reign.field) {
@@ -371,20 +322,13 @@ export class Game {
       n.vz = vz * k
     } else n.mesh.setEnabled(false)
     n.respawn = 4 + this.rng() * 2
-    if (this.bountyTarget === n) this.newBounty()
     this.throws.impacts.burst(n, x, z, vx, vz, speed, y, normal, magic)
     this.reign.eliminate()
   }
-  // A captive only banks points when smoked. Releasing them forfeits the bounty.
   releaseGuest(n: Guest) {
     this.carried = undefined
     this.grip.clear()
     n.mode = 'thrown'
-    n.worth = 0
-    if (this.bountyTarget === n) {
-      this.bountyCarried = false
-      this.newBounty()
-    }
   }
   get holding() {
     return !!(this.carried || this.props.held)
@@ -394,7 +338,6 @@ export class Game {
   }
   catch(n: Guest) {
     if (
-      this.finished ||
       this.throws.aiming ||
       this.movement.diving ||
       this.holding ||
@@ -414,31 +357,16 @@ export class Game {
     this.crowd.sound.call(n, 'catch')
     this.crowd.incident(n, 0.65)
     const vip = n.personality === 'vip'
-    // Picking the same person up again neither builds nor extends a streak.
-    if (!this.comboGuests.has(n.id)) {
-      this.comboGuests.add(n.id)
-      this.combo = this.comboGuests.size
-      this.bestCombo = Math.max(this.combo, this.bestCombo)
-      const minWindow = [comboWindow, 2.5, 2][this.difficulty]
-      this.comboMax = Math.max(minWindow, comboWindow - 0.25 * Math.max(0, this.combo - 4)) + (vip ? 1 : 0)
-      this.comboLeft = this.comboMax
-    }
-    const worth = Math.round((vip ? 200 : 100) * this.multiplier)
-    const bounty = this.bountyTarget === n && this.bountyLeft > 0
-    if (bounty) this.bountyCarried = true
-    n.worth = worth
     this.grab = 0.33
     this.fx.burst(n.x, 0.49 + n.lift, n.z, vip ? 32 : 21, this.leaf)
     this.sound.play('pop', 0.852, 1.028)
-    if (vip || (this.combo > 1 && this.combo % 4 === 0))
-      this.sound.play('combo', 0.61, 1 + Math.min(0.3, this.combo * 0.019))
+    if (vip) this.sound.play('combo', 0.61, 1.04)
     if (this.grip.airCatch) {
       this.reign.art.flare(chest, [1, 0.67, 0.085], 0.74)
       this.sound.play('latch', 0.67, 1.43)
       this.say('Flugfang · Kraftwurf bereit!', 1.08, true)
-    } else if (bounty) this.say('Kopfgeld!  +' + bountyBonus, 1.05)
-    else if (vip) this.say('VIP!  +' + worth, 1)
-    else this.say((this.combo > 1 ? this.combo + 'er-Kombo' : 'Erwischt!') + '  +' + worth, 0.758)
+    } else if (vip) this.say('VIP erwischt!', 1)
+    else this.say('Erwischt!', 0.758)
   }
   pick() {
     let best = Infinity,
@@ -516,36 +444,29 @@ export class Game {
     this.bowlNoticeTime = this.bowl.full ? 1.65 : 2.15
   }
   basket(n: Guest, flight: Flight) {
-    this.bowl.put(n, flight.value, flight.bounty, true)
-    this.throws.baskets++
-    const bonus = 200 + 25 * Math.floor(flight.distance)
-    this.points += bonus
-    this.havoc.record('basket')
+    this.bowl.put(n, true)
+    this.havoc.charge()
     this.sound.play('combo', 1, 1.35)
     this.fx.burst(...bowlLip, 38, true)
-    this.showBowlFill('Volltreffer · ' + Math.floor(flight.distance) + ' m · +' + bonus + ' Pkt.')
+    this.showBowlFill('Volltreffer · ' + Math.floor(flight.distance) + ' m')
     if (this.bowl.full && !this.smoke && !this.havoc.crushing) this.beginSmoke(false)
   }
   private deposit(n: Guest) {
     this.grip.clear()
     this.ragdolls.stop(n)
-    this.bowl.put(n, this.bongValue, this.bountyCarried)
+    this.bowl.put(n)
     this.carried = undefined
     this.grab = 0
-    if (this.bountyCarried) {
-      this.bountyCarried = false
-      this.newBounty()
-    }
     this.sound.play('latch', 0.67, 0.88 + this.bowl.count * 0.14)
     this.showBowlFill()
     if (this.bowl.full) this.beginSmoke(false)
     else this.fx.burst(...bowlLip, 10)
   }
   skip() {
-    if (this.smoke >= this.skipAfter && !this.finished) this.cancelSmoke = true
+    if (this.smoke >= this.skipAfter) this.cancelSmoke = true
   }
   rollJoint() {
-    if (this.smoke || this.finished || this.throws.aiming || this.havoc.crushing) return
+    if (this.smoke || this.throws.aiming || this.havoc.crushing) return
     if (!this.carried) return this.say('Fang zuerst einen Gast mit E!', 0.85)
     if (!this.movement.grounded) return this.say('Erst landen!', 0.67, true)
     this.beginSmoke(true)
@@ -573,7 +494,7 @@ export class Game {
     } else this.fx.burst(...bowlLip, 21)
   }
   action() {
-    if (this.finished || this.throws.aiming || this.havoc.crushing || this.movement.diving) return
+    if (this.throws.aiming || this.havoc.crushing || this.movement.diving) return
     if (this.smoke) {
       this.skip()
       return
@@ -596,22 +517,6 @@ export class Game {
       else this.say('Näher ran!', 0.49)
     }
   }
-  endFree() {
-    if (this.mode !== 'free' || this.finished) return
-    // A fourth long shot can land during a roll and queue a full bowl.
-    // Both rituals have already been earned when the player ends the run.
-    while (this.smoke) {
-      this.cancelSmoke = true
-      this.smoking(0)
-    }
-    this.finish()
-  }
-  private finish() {
-    if (this.finished) return
-    this.finished = true
-    this.ui()
-    this.onWin()
-  }
   smoking(dt: number) {
     const joint = this.roll.active,
       before = this.smoke
@@ -623,62 +528,43 @@ export class Game {
       if (before < 2.74 && this.smoke >= 2.74) this.sound.play('wave', 0.52, 0.79)
     }
     if (this.smoke < this.smokeDuration && !this.cancelSmoke) return
-    const portions = joint
-      ? [{ n: this.carried!, value: this.pending, bounty: this.bountyCarried }]
-      : this.bowl.empty()
+    const portions = joint ? [{ n: this.carried! }] : this.bowl.empty()
     if (joint) {
-      this.roll.joints++
-      this.havoc.record('joint')
+      this.havoc.charge()
       this.roll.close()
     }
     this.waveOrigin = { x: this.player.x, z: this.player.z }
-    let total = 0
-    for (const { n, value, bounty } of portions) {
-      total += value
-      if (n.personality === 'vip') this.gold++
-      if (bounty) this.bounties++
+    for (const { n } of portions) {
       n.mode = 'gone'
       n.mesh.setEnabled(false)
       n.respawn = 2.9 + this.rng() * 2.6
     }
     this.count += portions.length
-    this.points += total
     this.reign.ritual(joint)
     this.wave = 0.001
     this.sound.play('wave', 0.568, 0.981)
     // A previous throw can fill the bowl after a second guest has been grabbed.
     // Only the rolling animation consumes the guest currently in the hand.
-    if (joint) {
-      this.carried = undefined
-      if (this.bountyCarried) {
-        this.bountyCarried = false
-        this.newBounty()
-      }
-    }
+    if (joint) this.carried = undefined
     this.smoke = 0
     if (!joint && this.carried) this.grip.begin(this.carried)
     this.cancelSmoke = false
     if (this.minimal) {
-      // Only a brief explanation for a power the player has just activated.
-      const perk = joint
-        ? 'Rauchgriff · Weiter greifen und schneller laufen'
-        : 'Königszug · Kombo, Magie und Blutmond verstärkt'
-      this.say(perk + (this.reign.bong && this.reign.joint ? ' · Kombo mit Kettenblitz' : ''), 2.35, true)
-    } else {
-      this.say(
-        (joint ? 'Selbst gedreht!  +' : 'Vier auf einen Zug!  +') + total.toLocaleString('de-DE') + ' Punkte!',
-        1.25,
-      )
+      const perk =
+        this.reign.bong && this.reign.joint
+          ? 'Doppelrausch · Der erste Kombotreffer löst einen Kettenblitz aus'
+          : joint
+            ? 'Rauchgriff · Weiter greifen und schneller laufen'
+            : 'Königszug · Kombo, Magie und Blutmond verstärkt'
+      this.say(perk, 2.35, true)
     }
     if (joint && this.bowl.full) {
       this.beginSmoke(false)
       return
     }
-    if ((this.mode === 'classic' && this.count >= target) || (this.mode === 'rush' && this.remaining <= 0))
-      this.finish()
   }
   private tick(dt: number) {
-    this.time = this.mode === 'rush' ? Math.min(rushSeconds, this.time + dt) : this.time + dt
+    this.time += dt
     if (this.wave > 0) this.wave = this.wave >= 0.85 ? 0 : Math.min(0.85, this.wave + dt)
     this.grab = Math.max(0, this.grab - dt)
     this.cooldown = Math.max(0, this.cooldown - dt)
@@ -690,20 +576,6 @@ export class Game {
       this.smoking(dt)
       return
     }
-    if (this.mode === 'rush' && this.remaining <= 0) {
-      this.finish()
-      return
-    }
-    if (this.mode === 'rush' && !this.bountyCarried) {
-      this.bountyLeft = Math.max(0, this.bountyLeft - dt)
-      if (!this.bountyLeft) this.newBounty()
-    }
-    this.comboLeft = Math.max(0, this.comboLeft - dt)
-    if (!this.comboLeft && this.combo) {
-      this.comboGuests.clear()
-      this.combo = 0
-      this.comboMax = comboWindow
-    }
     this.special.tick(dt)
     this.reign.tick(dt)
     this.move(dt)
@@ -713,13 +585,13 @@ export class Game {
     }
   }
   update(dt: number, menu: boolean) {
-    if (!menu && !this.finished) dt = this.combat.advance(dt, this)
+    if (!menu) dt = this.combat.advance(dt, this)
     this.clock += dt
     for (const mat of this.world.animated) mat.setFloat('clock', this.clock)
-    if (!menu && !this.finished) this.tick(dt)
+    if (!menu) this.tick(dt)
     this.crowd.update(dt, menu)
     const p = this.player
-    this.props.update(dt, menu || this.finished)
+    this.props.update(dt, menu)
     for (const n of this.guests) if (n.mode === 'free') this.crowd.draw(n, menu)
     this.grip.prepare(this, dt)
     this.throws.pose()
@@ -727,17 +599,17 @@ export class Game {
     if (!menu) this.combat.animate(this, this.reign.strike)
     this.drawHero(dt, menu)
     this.cameraView(menu, dt)
-    if (!menu && !this.finished) {
+    if (!menu) {
       const hand = this.grip.anchor(this)
       this.props.carry(hand, dt)
       this.ragdolls.update(dt, hand)
       this.havoc.update(dt, hand)
     }
-    this.demolition.draw(menu || this.finished ? 0 : dt)
+    this.demolition.draw(menu ? 0 : dt)
     this.reign.draw(dt, menu)
-    if (!menu && !this.finished && !this.smoke) this.special.draw()
+    if (!menu && !this.smoke) this.special.draw()
     let focus: Guest | undefined
-    if (!menu && !this.finished) {
+    if (!menu) {
       focus = this.ui()
       this.mapTick -= dt
       if (this.mapTick <= 0) {
@@ -860,12 +732,10 @@ export class Game {
     if (this.carried) return this.carryPrompt(arrow)
     if (this.minimal) return ''
     if (focused) {
-      const tag = focused === this.bountyTarget ? ' · Kopfgeld' : focused.personality === 'vip' ? ' · VIP' : ''
+      const tag = focused.personality === 'vip' ? ' · VIP' : ''
       return '<kbd>E</kbd> Greifen' + tag
     }
-    return this.mode !== 'free' && this.time < 6 && !this.reign.souls
-      ? 'Mit E oder Linksklick einen Gast greifen'
-      : ''
+    return ''
   }
   ui() {
     const p = this.player,
@@ -883,9 +753,7 @@ export class Game {
       this.reign.joint > 0 ||
       this.ragdolls.active.size > 0
     const target =
-      !this.finished && !this.smoke && !this.movement.diving && !this.throws.aiming && !this.holding
-        ? this.pick()
-        : undefined
+      !this.smoke && !this.movement.diving && !this.throws.aiming && !this.holding ? this.pick() : undefined
     this.props.focused = target && !('mode' in target) ? target : undefined
     const focused = preview && target && 'mode' in target ? target : undefined
     const tip = $('cameraTip')
@@ -918,7 +786,7 @@ export class Game {
       $('prompt').innerHTML = prompt
       $('prompt').dataset.msg = prompt
     }
-    text('score', String(this.mode === 'classic' ? this.count : this.reign.souls))
+    text('defeated', String(this.reign.souls))
     $('cross').style.opacity = this.smoke || (!this.first && !this.throws.aiming) ? '0' : '1'
     if (this.minimal) {
       $('hud').classList.remove('opening')
@@ -928,7 +796,6 @@ export class Game {
     if (n) text('capacity', n.personality === 'vip' ? 'VIP in der Hand' : 'Gast in der Hand')
     text('bowlLevel', this.bowl.count * 25 + ' %')
     $('bowlBar').style.transform = 'scaleX(' + this.bowl.count / capacity + ')'
-    text('bowlPoints', this.bowl.count ? '+' + this.bowl.value.toLocaleString('de-DE') : '')
     $('marker').style.left = 50 + 29 * clamp(delta / 1.3, -1, 1) + '%'
     $('marker').classList.toggle('on', !!n)
     $('marker').style.display = this.smoke || this.bowlNoticeTime > 0 ? 'none' : 'flex'

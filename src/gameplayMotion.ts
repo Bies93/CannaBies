@@ -4,7 +4,6 @@ import { clamp, sin, cos, pi } from './geo'
 export const gravity = 16.45
 export const bodyRadius = 0.383
 export const maxCatch = 2.76
-export const comboWindow = 4
 
 export class Movement {
   coyote = 0.105
@@ -41,7 +40,7 @@ export class Movement {
         0
   }
   jump() {
-    if (this.g.finished || this.g.smoke || this.diving) return
+    if (this.g.smoke || this.diving) return
     // Buffer a very fast second tap until the take-off reads on screen.
     // A normal jump, or a held jump key, never arms the dive.
     if (!this.grounded && this.g.player.vy > 0 && this.jumpLock > 0.02 && !this.g.throws.aiming) {

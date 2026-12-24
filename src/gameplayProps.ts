@@ -42,7 +42,6 @@ export class LooseObjects {
   bodies: LooseBody[] = []
   held?: LooseBody
   focused?: LooseBody
-  private scored = new Set<number>()
   private axis = new V()
   private rotation = new Quaternion()
   private pickup = new Vector4()
@@ -100,7 +99,6 @@ export class LooseObjects {
     }
   }
   reset() {
-    this.scored.clear()
     this.held = this.focused = undefined
     for (let i = this.bodies.length - 1; i >= 0; i--) {
       const b = this.bodies[i]
@@ -412,12 +410,7 @@ export class LooseObjects {
       g.crowd.incident(n, 0.68)
       g.sound.play('impact', 0.61, 1.31)
       if (b.thrown) g.combat.impact(0.19 + 0.28 * clamp(push / 10))
-      if (!this.scored.has(n.id)) {
-        this.scored.add(n.id)
-        g.propHits++
-        g.points += 50
-        g.say('Volltreffer!  +50', 0.76)
-      }
+      if (b.thrown) g.say('Volltreffer!', 0.76)
       if (this.breakOnImpact(b, speed)) return
       this.sound(b, 0.41)
       g.fx.burst(b.x, b.y, b.z, 10)

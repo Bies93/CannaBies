@@ -11,7 +11,7 @@ const label = (id: string, value: string) => {
 const keys = ['I', 'II', 'III', 'IV', 'V']
 export function helpStatus(g: Game, live: boolean) {
   const r = g.reign
-  label('helpAttack', r.attackName + ' · halten für Kombo, mit Gast Blutfaust')
+  label('helpAttack', r.attackName + ' · halten für Kombo')
   const spec = specials[g.character]
   label('helpSpecial', spec.name + ' · ' + spec.hint)
   const follow = live ? g.followUp : undefined
@@ -25,15 +25,11 @@ export function helpStatus(g: Game, live: boolean) {
   if (!live) return
   const lines = [
     'Stufe ' + keys[r.tier] + ' · ' + r.title,
-    r.slain + ' direkt erledigt',
+    r.souls + ' besiegt',
     g.count + ' geraucht',
     r.tier ? relics[r.relic - 1][0] : '',
-    follow
-      ? powers[follow.hero].name + ' aktiv'
-      : g.abilityName + (g.skillWait ? ' in ' + Math.ceil(g.skillWait) + ' s' : ' bereit'),
-    spec.name + (g.special.wait ? ' · ' + Math.ceil(g.special.wait) + ' s' : ' bereit'),
     'Blutmond ' + (g.havoc.rage >= 4 ? 'bereit' : g.havoc.rage + '/4'),
-    'Bong ' + g.bowl.count * 25 + ' %',
+    'Bong ' + g.bowl.count + '/4',
     r.joint ? 'Rauchgriff · +2,25 m · ' + Math.ceil(r.joint) + ' s' : '',
     r.bong ? 'Königszug · ' + Math.ceil(r.bong) + ' s' : '',
   ]
@@ -55,9 +51,8 @@ export function relicMenu(g: Game) {
   label('pauseLevel', 'Stufe ' + keys[r.tier])
   label('pauseRank', r.title)
   label('pauseSouls', String(r.souls))
-  label('pauseScore', g.points.toLocaleString('de-DE'))
-  label('pauseTimerLabel', g.mode === 'rush' ? 'Restzeit' : 'Spielzeit')
-  label('pauseTime', fmt(g.mode === 'rush' ? Math.ceil(g.remaining) : g.time))
+  label('pauseSmoked', String(g.count))
+  label('pauseTime', fmt(g.played))
   if (!choices.childElementCount)
     relics.forEach(([title, desc], i) => {
       const b = document.createElement('button')
@@ -107,14 +102,7 @@ export function powerHUD(g: Game) {
     label('rankName', r.title)
     label('rankCrest', keys[tier])
     label('rankNext', next ? 'Noch ' + (next - r.souls) : 'MAX')
-    label(
-      'relicName',
-      tier
-        ? '◆ ' + relics[r.relic - 1][0]
-        : g.mode === 'classic'
-          ? r.slain + ' direkt erledigt'
-          : g.count + ' geraucht',
-    )
+    label('relicName', tier ? '◆ ' + relics[r.relic - 1][0] : g.count + ' geraucht')
     byId('rankFill').style.transform = 'scaleX(' + bar + ')'
     hud.classList.toggle('leafMagic', g.leaf)
     hud.classList.toggle('tideMagic', g.towel)

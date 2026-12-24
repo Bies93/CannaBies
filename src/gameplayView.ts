@@ -1,7 +1,7 @@
 import type { Game } from './game'
 import type { Guest } from './gameplayCrowd'
 import { FirstPersonHands } from './heroHands'
-import { Geo, Mesh, type P, shader, clamp, pi, tau, sin, cos } from './geo'
+import { Geo, Mesh, type P, shader, clamp, pi, sin, cos } from './geo'
 import { dist } from './physics'
 export { FirstPersonHands }
 
@@ -33,32 +33,6 @@ function star(g = new Geo()) {
   }
   return g
 }
-function bountyBadge() {
-  const g = new Geo()
-  for (const s of [-1, 1]) g.at(s * 1.028, 0.01, 0, 0, () => star(g))
-  g.ball('432446', 0, 0, 0.151, 2.31, 1.34, 0.097, 24, 10)
-  const edge = (a: number): P => [2.34 * cos(a), 1.32 * sin(a), 0.045]
-  for (let i = 0; i < 32; i++)
-    g.rod(
-      i < 16 ? 'fffa83' : 'ffae39',
-      edge((i * tau) / 32),
-      edge(((i + 1) * tau) / 32),
-      0.097,
-      0.097,
-      7,
-      false,
-    )
-  g.face(
-    'ffce36',
-    [
-      [-0.44, -1.27, 0],
-      [0.44, -1.27, 0],
-      [0, -1.85, 0],
-    ],
-    [0, 0, -1],
-  )
-  return g
-}
 function alert() {
   const g = new Geo()
   g.cyl('741c37', 0, 0.337, 0, 0.161, 1.128, 0.311, 7)
@@ -88,7 +62,6 @@ export class Tags {
   panic: Mesh[] = []
   private highlighted?: Guest
   focused: Mesh
-  bounty: Mesh
   constructor(private g: Game) {
     const signs = shader(g.scene, 'Markierungen')
     const starGeo = star(),
@@ -98,28 +71,15 @@ export class Tags {
     }
     for (let i = 0; i < 7; i++) this.panic.push(alertGeo.mesh(g.scene, 'Alarm', signs))
     this.focused = locked().mesh(g.scene, 'Ziel', signs)
-    this.bounty = bountyBadge().mesh(g.scene, 'Kopfgeld', signs)
   }
   draw(inMenu: boolean, focused: Guest | undefined) {
     const g = this.g
     let j = 0,
       k = 0
-    this.bounty.setEnabled(false)
-    if (!inMenu && !g.smoke && (!g.minimal || g.mode === 'rush'))
+    if (!inMenu && !g.smoke && !g.minimal)
       for (const n of g.guests)
         if (n.mode === 'free' || n.mode === 'ragdoll') {
-          if (n === g.bountyTarget && !g.bountyCarried) {
-            const m = this.bounty,
-              s = clamp(dist(g.player, n) * 0.012, 0.096, 0.235) * (1 + 0.076 * sin(g.clock * 7))
-            m.setEnabled(true)
-            m.position.set(n.x, 1.35 * n.size + 0.21 + 1.79 * s + n.lift + 0.05 * sin(g.clock * 4), n.z)
-            m.scaling.setAll(s)
-            m.rotation.set(-0.04, g.camera.rotation.y, 0.067 * sin(g.clock * 4))
-          } else if (
-            n.personality === 'vip' &&
-            j < this.stars.length &&
-            (g.time > 3.6 || g.first || g.mode !== 'classic')
-          ) {
+          if (n.personality === 'vip' && j < this.stars.length) {
             const m = this.stars[j++],
               d = dist(g.player, n)
             m.setEnabled(true)

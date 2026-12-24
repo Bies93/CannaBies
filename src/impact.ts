@@ -124,7 +124,6 @@ export class Impacts {
   private soundDelay = 0
   private cursor = 0
   private shock = { x: 0, y: 0, z: 0, age: 1 }
-  crushed = 0
   private drops: Drop[] = []
   readonly contacts: ContactArt
   readonly rubble: Ruptures
@@ -135,7 +134,7 @@ export class Impacts {
     this.contacts = new ContactArt(g)
   }
   reset() {
-    this.beads.length = this.cursor = this.soundDelay = this.spots.length = this.drops.length = this.crushed = 0
+    this.beads.length = this.cursor = this.soundDelay = this.spots.length = this.drops.length = 0
     this.prints.length = 0
     this.snow.length = this.scuffs.length = this.scattered = 0
     this.soles.fill(0)
@@ -475,10 +474,8 @@ export class Impacts {
     )
     g.combat.stomp(hits)
     if (hits) {
-      g.havoc.record('stomp', hits)
-      this.crushed += hits
-      g.points += 90 * hits
-      g.say((hits > 1 ? hits + ' auf einen Streich!' : 'Plattgemacht!') + '  +' + 90 * hits, 1)
+      g.havoc.charge(hits)
+      g.say(hits > 1 ? hits + ' auf einen Streich!' : 'Plattgemacht!', 1)
     }
   }
   private jet(d: Drop) {
