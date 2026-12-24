@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#201531" />
-    <title>CannaBies · Bong Beach — Prototyp 04.5</title>
+    <title>CannaBies · Bong Beach — Prototyp 04.6</title>
     <link rel="icon" href="./leaf.svg" />
   </head>
   <body data-state="boot">
@@ -192,16 +192,18 @@
           <p class="intro" id="intro" aria-live="polite"></p>
           <div class="roundSettings">
             <div>
-              <div id="viewLabel" class="menuLabel">Kamera <kbd aria-hidden="true">V</kbd></div>
+              <div id="viewLabel" class="menuLabel">
+                Kamera <small id="wheelHint">Wechsel per Mausrad</small>
+              </div>
               <div class="choice views" role="group" aria-labelledby="viewLabel" aria-keyshortcuts="V">
-                <button id="firstPerson" title="Ego-Sicht aus den Augen deiner Figur">
+                <button id="firstPerson" title="Ego-Sicht · im Spiel per Mausrad oder V wechseln">
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M2 12Q12 -3 22 12Q12 27 2 12Z" />
                     <circle cx="12" cy="12" r="3" />
                   </svg>
                   1. Person
                 </button>
-                <button id="thirdPerson" title="Kamera hinter deiner Figur">
+                <button id="thirdPerson" title="Verfolgerkamera · im Spiel per Mausrad oder V wechseln">
                   <svg viewBox="0 0 24 24" aria-hidden="true">
                     <circle cx="12" cy="7" r="4" />
                     <path d="M4 21a8 7 0 0 1 16 0Z" />
@@ -241,12 +243,19 @@
       </div>
       <div class="skillIntro" aria-live="polite" aria-atomic="true">
         <div>
-          <svg aria-hidden="true"><use id="menuSkillIcon" href="#i-flame" /></svg><b id="moveName"></b>
+          <kbd class="skillKey">2</kbd><svg aria-hidden="true"><use id="menuSkillIcon" href="#i-flame" /></svg
+          ><b id="moveName"></b>
         </div>
         <span id="moveHint"></span>
         <span id="skillNotice" hidden>Im Spiel mit 2 auslösen.</span>
+        <ul class="attackStrip" aria-label="Weitere Angriffe im Spiel">
+          <li><kbd>1</kbd> <b id="menuAttack">Glutsichel</b></li>
+          <li><kbd>4</kbd> Blutmond</li>
+          <li><kbd>Rechtsklick</kbd> Druckstoß</li>
+          <li><kbd>2× Leertaste</kbd> Stampfen</li>
+        </ul>
       </div>
-      <div class="version">PROTOTYP &nbsp;04.5</div>
+      <div class="version">PROTOTYP &nbsp;04.6</div>
     </div>
     <div id="pad" aria-label="Touch-Steuerung">
       <div id="padNav">
@@ -427,8 +436,8 @@
                 <div class="keys">
                   <kbd>WASD</kbd><span>Laufen</span> <kbd>Shift</kbd><span>Sprinten</span>
                   <kbd>Maus / Pfeile</kbd><span>Umsehen</span> <kbd>Leertaste</kbd
-                  ><span>Springen · erneut zum Stampfen</span> <kbd>Rad / V</kbd
-                  ><span>Zoomen / Perspektive wechseln</span> <kbd>Q</kbd><span>Spielfigur wechseln</span>
+                  ><span>Springen · erneut zum Stampfen</span> <kbd>Mausrad / V</kbd
+                  ><span>Zoom und Sicht / direkt wechseln</span> <kbd>Q</kbd><span>Spielfigur wechseln</span>
                 </div>
                 <h3>Greifen und werfen</h3>
                 <div class="keys">
@@ -443,10 +452,9 @@
                 <h3>Angriffe</h3>
                 <div class="keys">
                   <kbd>1</kbd><span id="helpAttack">Halten für Dreierkombo</span> <kbd>2</kbd
-                  ><span id="helpSkill">Figurenfähigkeit</span> <kbd>3</kbd
-                  ><span>Stampfsprung · in der Luft direkt stampfen</span> <kbd>4</kbd
-                  ><span>Blutmond · ab vier Treffern</span> <kbd>R</kbd
-                  ><span>Passiven Bonus wechseln · ab 3 Siegen</span>
+                  ><span id="helpSkill">Figurenfähigkeit</span> <kbd>2× Leertaste</kbd
+                  ><span>Sprung und Stampfattacke</span> <kbd>4</kbd><span>Blutmond · ab vier Treffern</span>
+                  <kbd>R</kbd><span>Passiven Bonus wechseln · ab 3 Siegen</span>
                 </div>
                 <h3>Spiel und Kamera</h3>
                 <div class="keys">
@@ -540,9 +548,9 @@
                     und Towelie schleudern sie auseinander.
                   </p>
                   <p>
-                    <b>III · Krone</b> Drück <b data-touch="Stampf">3</b> im Sprung, um sofort zu stampfen. Das
-                    Blatt zieht Gäste heran, Joint und Towelie schleudern sie höher. Fang sie mit
-                    <b data-touch="Greifen">E</b> in der Luft.
+                    <b>III · Krone</b> Drück im Sprung <b data-touch="Stampf">erneut die Leertaste</b>, um
+                    sofort zu stampfen. Das Blatt zieht Gäste heran, Joint und Towelie schleudern sie höher.
+                    Fang sie mit <b data-touch="Greifen">E</b> in der Luft.
                   </p>
                   <p>
                     <b>IV · Schwingen</b> Am Rand deines Zaubers brechen Flammensäulen oder Fangranken hervor.

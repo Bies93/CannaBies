@@ -111,8 +111,13 @@
   margin: 0 0.12em 0.48em;
   letter-spacing: 0.11em;
 }
-#menu .menuLabel kbd {
-  display: none;
+#wheelHint {
+  order: 1;
+  color: var(--cream);
+  font: 700 0.795em/1.1 var(--face);
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
 }
 #menu .menuLabel::after {
   background: linear-gradient(90deg, #ffdb72, #dca750);
@@ -352,6 +357,54 @@
 #menu .skillIntro span {
   min-height: 0;
   font: 700 1em/1.18 var(--face);
+}
+#menu .skillKey,
+#menu .attackStrip kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.55em;
+  padding: 0.2em 0.4em;
+  font: 800 0.91em/1.07 var(--face);
+  letter-spacing: 0;
+  background: var(--lacquer), linear-gradient(#fff5d6, #f3d996);
+  box-shadow: 0 0.105em #a67840;
+  border-radius: 0.3em;
+  text-shadow: none;
+  color: #11212a;
+}
+#menu .skillKey {
+  font-size: 0.589em;
+  margin-right: 0.23em;
+}
+#menu .attackStrip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.52em 1.15em;
+  margin: 0.72em 0.79em 0;
+  padding: 0.69em 0.05em 0.24em;
+  border-top: 1px solid #d5ac6277;
+  list-style: none;
+  font: 700 0.926em/1.14 var(--face);
+  color: var(--cream);
+}
+#menu .attackStrip li {
+  display: flex;
+  align-items: center;
+  gap: 0.54em;
+  white-space: nowrap;
+}
+#menu .attackStrip b {
+  font: inherit;
+}
+.touch #menu :is(.skillKey, .attackStrip, #wheelHint) {
+  display: none;
+}
+@media (orientation: landscape) {
+  body:not(.touch) #menu .skillIntro {
+    width: min(28em, 42vw);
+    bottom: 2.6vh;
+    padding-inline: 1.04em;
+  }
 }
 #menu .skillIntro #menuSkillIcon[href='#i-wave'] {
   color: #56ebe4;

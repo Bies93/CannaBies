@@ -214,7 +214,7 @@ export class Impacts {
     const list = width < 0.32 ? this.beads : this.spots
     if (list.length >= (list === this.spots ? 104 : 224)) list.shift()
     if (!normal && !magic && width > 0.12) {
-      const amount = Math.min(11, width * depth * 2.24)
+      const amount = Math.min(11, width * depth * 1.48)
       for (let i = -1; i <= 1; i++) {
         const d = depth * 0.147 * i
         this.g.world.runoff.feed(x + sin(angle) * d, z + cos(angle) * d, amount * (i ? 0.229 : 0.542))
@@ -246,7 +246,7 @@ export class Impacts {
     if (!magic && y < 0.29 && normal[1] > 0.61 && power > 5 && this.shock.age > 0.05)
       this.scatter(x, z, energy, vx, vz)
     this.fragments.emit(x, y, z, normal, energy, vx, vz, !!magic)
-    if (!magic && distance < 20) {
+    if (distance < 19 && r() < (magic ? 0.32 : 0.703)) {
       const reflect = 1.48 * Math.min(0, vx * normal[0] + vz * normal[2])
       this.fragments.debris.eject(
         victim,
@@ -281,7 +281,7 @@ export class Impacts {
     }
     if (y < 0.09 || g.town.clear(x, z, 0.02)) {
       if (magic) this.mark(x, z, size * 1.14, size * 1.29, heading, 0.013, undefined, magic)
-      const width = size * (magic ? 0.68 : 0.91)
+      const width = size * (magic ? 0.47 : 0.62)
       this.mark(x, z, width, width * (1 + clamp(speed / 18) * 0.89), heading, 0.016)
     }
     // Only attach a large vertical decal to a solid, flat wall. Curved glass
@@ -304,14 +304,15 @@ export class Impacts {
     // the spray back into the street. Preserve room for late hits in a group.
     const cap = light.z >= 3 ? 536 : light.z === 2 ? 350 : 186
     const total = magic ? (light.z >= 3 ? 37 : 19) : light.z >= 3 ? 123 : light.z === 2 ? 78 : 45
-    const jets = magic ? 4 : light.z === 1 ? 6 : 14
+    const jets = magic ? 3 : light.z === 1 ? 5 : 10
+    const spray = heading + r() * 0.74 - 0.37
     const dot = Math.min(0, vx * normal[0] + vz * normal[2])
     for (let i = 0; i < total; i++) {
       const jet = i < jets
-      const a = i * 2.399 + r() * 0.73
+      const a = i % 3 === 0 ? i * 2.399 + r() * 0.73 : spray + (i % 5) * 1.212 + r() * 0.27
       const v = (0.72 + r() ** 1.5 * (magic ? 4.7 : 6.11)) * energy
       const drift = (jet ? 0.22 : 0.07) + r() * 0.19
-      const color: P = i % 4 ? [0.53 + r() * 0.24, 0.012, 0.033] : [0.25, 0.007, 0.024]
+      const color: P = i % 4 ? [0.327 + r() * 0.19, 0.012, 0.027] : [0.25, 0.007, 0.024]
       const drop: Drop = {
         age: 0,
         jet,
@@ -322,7 +323,7 @@ export class Impacts {
         vx: sin(a) * v + (vx - 1.6 * dot * normal[0]) * drift + normal[0] * 2.33,
         vz: cos(a) * v + (vz - 1.6 * dot * normal[2]) * drift + normal[2] * 2.33,
         vy: (y > 0.43 ? -1.39 : 0.58) + r() ** 1.42 * (magic ? 5.3 : 7.8) * energy + (jet ? 1.32 : 0),
-        r: jet ? 0.043 + r() * 0.049 : 0.011 + r() ** 3.8 * 0.069,
+        r: jet ? 0.021 + r() * 0.023 : 0.005 + r() ** 3.8 * 0.031,
       }
       if (this.drops.length < cap) this.drops.push(drop)
       else if (i < (magic ? 10 : 48)) this.drops[this.cursor++ % cap] = drop
@@ -335,10 +336,10 @@ export class Impacts {
           drop.vx * 0.48,
           0.18 + drop.vy * 0.31,
           drop.vz * 0.48,
-          (close ? 0.27 : 0.45) + r() * 0.56,
-          [0.53, 0.022, 0.032],
+          (close ? 0.19 : 0.29) + r() * 0.39,
+          [0.408, 0.019, 0.033],
           0.3 + r() * 0.39,
-          close ? 0.47 : 0.63,
+          close ? 0.38 : 0.44,
         )
       }
     }
@@ -476,8 +477,8 @@ export class Impacts {
   private jet(d: Drop) {
     if (d.age > 0.46) return
     const { fx, camera } = this.g
-    const back = Math.min(d.age, 0.166)
-    const width = d.r * (1.85 - d.age * 2.3)
+    const back = Math.min(d.age, 0.048 + d.r * 0.72) * (1 - 0.61 * clamp((d.age - 0.09) * 4.7))
+    const width = d.r * (1.18 - d.age * 1.95)
     const eye = camera.position
     const span = mul(unit(cross([d.vx, d.vy, d.vz], [eye.x - d.x, eye.y - d.y, eye.z - d.z])), width)
     let prev: P = [d.x, d.y, d.z]
@@ -629,7 +630,7 @@ export class Impacts {
           m.z,
           m.normal ? [width * m.normal[2], 0, -width * m.normal[0]] : [width * b, 0, -width * a],
           m.normal ? [0, depth, 0] : [depth * a, 0, depth * b],
-          m.magic ?? [0.49, 0.016, 0.027],
+          m.magic ?? [0.42, 0.013, 0.025],
           (m.magic ? 0.84 : m.normal || m.width < 0.32 ? 0.94 : 0.92 - 0.39 * clamp((m.age - 0.21) * 1.7)) *
             clamp((life - m.age) / 5),
           m.magic ? 21 : m.normal ? 12 : 10,
@@ -712,7 +713,7 @@ export class Impacts {
       }
       if (d.y <= 0.018) {
         if (d.jet) this.g.world.runoff.feed(d.x, d.z, d.r * 1.74)
-        if (d.r > 0.059 && this.g.town.clear(d.x, d.z, d.r))
+        if (d.r > 0.028 && this.g.town.clear(d.x, d.z, d.r))
           this.mark(d.x, d.z, d.r * 1.48, d.r * 2.43, Math.atan2(d.vx, d.vz))
         this.drops.splice(i, 1)
         continue
@@ -722,7 +723,8 @@ export class Impacts {
       const length = Math.hypot(along, d.vy * 0.024) || 0.001
       const sx = along / length,
         sy = (d.vy * 0.024) / length
-      const tail = d.r + length * 0.91
+      // Limit streaks by screen-facing radius. Detached spray stays round as it slows.
+      const tail = d.r + Math.min(d.r * (d.jet ? 1.26 : 1.75), length * (d.jet ? 0.29 : 0.164))
       fx.quad(
         d.x,
         d.y,

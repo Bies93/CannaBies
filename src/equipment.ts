@@ -10,6 +10,7 @@ export const equipmentFinish = `
  bool denim=piece==8.||piece==15.;
  bool hide=piece==9.||piece==18.||piece==19.;
  float t=motion.w;
+ float drawHeat=max(clamp(-pose.w/.79,0.,1.),clamp(pose.z-2.,0.,1.));
  vec2 panel=vec2(.5,.0);
  vec2 vtex=uv;
  if(paper){panel=vec2(0.);vtex=uv*vec2(1.86,1.63);}
@@ -72,6 +73,7 @@ export const equipmentFinish = `
     float fissure=.77*fabric.a+.23*texture2D(heroMap,.504+fract(vec2(7.7,.76)*uv+.046)*.49).a;
     float heat=1.-abs(uv.y-centre)*3.49;
     heat+=1.51*(fissure-.59)+.078*sin(20.*uv.x+5.68*t)+.101*sin(67.*uv.x-4.34*t);
+    heat+=drawHeat*(.236+.073*sin(t*19.));
     float ember=smoothstep(.232,.659,heat);
     vec3 fire=mix(vec3(.628,.093,.014),vec3(1.,.503,.032),smoothstep(.42,.93,heat));
     fire=mix(fire,vec3(1.,.943,.452),smoothstep(.92,1.42,heat));
@@ -108,6 +110,7 @@ export const equipmentFinish = `
     float facing=clamp(dot(microsurface,normalize(vec3(-.69,.583,-.47))),.0,1.);
     float satin=pow(facing,5.)*(.093+.107*weave);
     lit+=vec3(.952,.91,.589)*(satin+.081*veinlets*lightBack);
+    lit+=drawHeat*vec3(.314,.258,.026)*veinlets*(.26+.74*lightBack);
     lit+=vec3(.045,.037,.021)*smoothstep(.064,.284,abs(uv.x-.5))*max(.0,microsurface.y);
     lit+=vec3(.36,.312,.151)*edge*.314;
  }else if(piece==6.||piece==7.){
@@ -148,10 +151,16 @@ export const equipmentFinish = `
     float grain=hash21(floor(uv*vec2(394.,631.)))-.5;
     float facing=clamp(1.-length(fwidth(uv))*36.,0.,1.);
     vec3 towel=mix(base*(1.-.18*rim),vec3(.998,.986,.96),band);
-    lit=towel*(illumination*.862+.162)*(1.+.95*pile+.413*grain*facing)+sky*.072*edge;
+    lit=towel*(illumination*.862+.162)*(1.+.95*pile+.396*grain*facing)+sky*(.074+.128*max(.0,pile))*edge;
+    if(bindPoint.z>.06){
+      vec2 orbit=vec2(abs(bindPoint.x)-.115,bindPoint.y-1.752)/vec2(.127,.187);
+      lit*=.76+.24*smoothstep(.74,1.19,length(orbit));
+    }
+    float hem=min(abs(h-.032),abs(h-.956));
+    lit*=1.-.104*(1.-smoothstep(.0,.004+aa,hem))*(.5+.5*cos(uv.x*461.));
  }else if(piece==33.){
     vec2 eyeUv=vec2(abs(bindPoint.x)-.115,bindPoint.y-1.777)/vec2(.122,.184);
-    float blink=smoothstep(.991,.999,cos(t*1.63+.16*sin(t*.4)));
+    float blink=max(smoothstep(.991,.999,cos(t*1.63+.16*sin(t*.4))),.92*drawHeat);
     float lid=.198-.227*eyeUv.x-.094*eyeUv.x*eyeUv.x-1.19*blink+.043*sin(t*1.71);
     float gaze=sign(bindPoint.x)*.157*sin(t*1.15+.44*sin(3.*t));
     float pupil=1.-smoothstep(.172,.218,length((eyeUv-vec2(-.257+gaze,-.042))*vec2(1.,1.16)));
@@ -159,6 +168,8 @@ export const equipmentFinish = `
     vec3 sclera=vec3(1.,.844,.763)-vec3(.0,.121,.113)*smoothstep(.66,.93,length(eyeUv))*smoothstep(.86,.99,vein);
     vec3 cap=outfit<.5?vec3(.545,.573,.835):dye;
     vec3 iris=mix(sclera,vec3(.087,.054,.096),pupil);
+    iris+=vec3(.759,.765,.802)*pupil*(1.-smoothstep(.011,.052,length(eyeUv-vec2(-.295+gaze,.012))));
+    iris*=1.-.156*exp(-abs(lid-eyeUv.y)*16.);
     iris=mix(iris,cap,smoothstep(lid-.013,lid+.012,eyeUv.y));
     lit=iris*(illumination*.51+.493)+.025*sheen;
  }else if(piece==34.||piece==36.){
@@ -171,6 +182,12 @@ export const equipmentFinish = `
     lit=core*(.187+.197*sheen+.046*sin(t*3.13)+inhale*(.581+.176*cos(t*7.23))+weave*.128);
  }else{
     lit=tinted*(.934+.162*weave)+.035*edge;
+ }
+ // Local ember bounce follows the mouth of each model in bind space.
+ if(pose.z>2.&&bindPoint.z>.0){
+    vec3 dp=bindPoint-vec3(.036,1.364,.504);
+    float glow=drawHeat*(.84+.16*sin(t*27.))/(1.+18.*dot(dp,dp));
+    lit+=vec3(.326,.099,.017)*glow;
  }
 }
 `
@@ -214,12 +231,38 @@ ${gloveFinish}
   lit*=1.-.28*seam-.162*piping+.019*grain;
   lit=mix(lit,sky,.057+.225*fres)+glint*.49+.103*col;
   lit+=sky*(facing*.33+.072*ridge)+sunTint*.052*smoothstep(.04,.23,mirror.y)*(1.-smoothstep(.26,.33,mirror.y));
+  // Printed sun and surf mark follows the inflated panel as it spins.
+  if(U.x>.343&&U.x<.49){
+    vec2 badge=(U-vec2(.41667,.5))*vec2(2.,1.);
+    float ring=length(badge);
+    float aaInk=max(.0006,fwidth(ring));
+    float sunPrint=1.-smoothstep(.052-aaInk,.052+aaInk,length(badge-vec2(.0,-.008)));
+    float waves=badge.y-.006*sin(91.*badge.x);
+    float wave=1.-smoothstep(.003,.003+aaInk,abs(mod(waves,.014)-.007));
+    float surf=step(0.,waves)*wave;
+    float printInk=max(sunPrint*step(waves,0.),surf*(1.-smoothstep(.062,.065,ring)));
+    printInk=max(printInk,1.-smoothstep(.002,.002+aaInk,abs(ring-.073)));
+    lit=mix(lit,vec3(.113,.198,.223)*illumination+.065*fres,.86*printInk);
+  }
  }else if(abs(surface-3.)<.1){
   float reflection=exp(-abs(mirror.y-.46)*18.);
+  // Two long reflected shop windows and beads of condensation, locked
+  // to the cylindrical bottle, independent of the spin during flight.
+  vec2 bottle=vec2(atan(propLocal.x,propLocal.z+.00001)*.111,propLocal.y);
+  vec2 cells=bottle*64.;
+  float seed=hash21(floor(cells));
+  vec2 bead=fract(cells)-.5+.226*vec2(sin(seed*98.),cos(seed*12.));
+  float drop=(1.-smoothstep(.078,.173,length(bead*vec2(1.09,.82))))*smoothstep(.64,.91,seed);
+  float streak=abs(mirror.x-.35*mirror.z-.19);
+  float windows=exp(-49.*streak)+.5*exp(-87.*abs(streak-.135));
+  float ridge=1.-smoothstep(.003,.007,abs(propLocal.y+.281));
   float base=1.-smoothstep(.008,.045,abs(propLocal.y+.295));
   vec3 transmission=col*pow(max(0.,dot(-n,sun)),2.)*.63;
   lit=lit*.88+sky*(.18*reflection+.38*fres+.117*base)+vec3(1.,.86,.68)*glint*.81+transmission;
+  lit=lit*(.87+.09*valueNoise(bottle*42.))+.18*col*ridge;
+  lit+=sky*windows*(.33+.36*fres)+vec3(.71,.81,.94)*.31*exp(-77.*abs(mirror.y+.13));
   lit+=vec3(.69,.94,1.)*pow(max(0.,dot(mirror,normalize(vec3(.58,.42,-.57)))),45.)*.62;
+  lit=mix(lit,lit*.68+.51*smoothstep(-.05,.109,bead.y),drop);
  }else if(abs(surface-4.)<.1){
   // The meshed shell has no authored UVs. Lock fibrous streaks to the
   // rotating object so the ridges travel with it when kicked or thrown.
@@ -230,11 +273,19 @@ ${gloveFinish}
   lit+=vec3(.112,.069,.037)*(fibre+.78*fres);
  }else if(abs(surface-5.)<.1){
   lit+=.14*col+.28*glint+.035*grain;
- }else if(surface>1.5){
+ }else if(abs(surface-6.)<.1){
+  float rubber=valueNoise(propLocal.xz*127.+propLocal.y*85.);
+  lit*=.869+.226*rubber;
+  lit+=sky*.08*fres+vec3(.104,.08,.063)*smoothstep(.669,.92,rubber);
+ }else if(surface>1.5 && surface<2.5){
   vec2 plastic=propLocal.xz+propLocal.y*vec2(.385,.69);
   float wear=valueNoise(plastic*78.);
   float band=step(.74,col.b);
-  lit*=.883+.19*wear;
+  float grime=(1.-smoothstep(-.28,-.078,propLocal.y))*(.23+.46*wear);
+  float crease=valueNoise(plastic*vec2(101.,408.));
+  float scuff=smoothstep(.71,.95,crease)*smoothstep(.45,.85,wear);
+  lit*=.901+.179*wear-.55*grime;
+  lit=mix(lit,vec3(.62,.51,.38)*illumination,.352*scuff);
   lit+=.221*glint+.136*fres*sky+grain*.027;
   lit+=col*band*(.122+.224*omen.x+.151*pow(max(0.,dot(n,v)),9.));
  }

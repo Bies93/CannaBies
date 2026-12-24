@@ -115,6 +115,7 @@ export class Arcade {
     this.team = g.character
     const power = powers[g.character]
     value('moveName', power.name)
+    value('menuAttack', g.reign.attackName)
     value('moveHint', power.hint)
     $('menuSkillIcon').setAttribute('href', power.icon)
     $('ability').style.setProperty('--skill', power.color)

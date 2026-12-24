@@ -70,7 +70,7 @@ export class Fragments {
   emit(x: number, y: number, z: number, n: P, energy: number, vx: number, vz: number, magic: boolean) {
     const r = Math.random
     const cap = light.z >= 3 ? 56 : light.z === 2 ? 32 : 16
-    const total = magic ? (light.z === 3 ? 4 : 2) : light.z >= 3 ? 13 : 7
+    const total = magic ? (light.z === 3 ? 3 : 1) : light.z >= 3 ? 8 : 5
     for (let i = 0; i < total; i++) {
       const c = this.pieces[this.cursor++ % cap],
         a = i * 2.4 + r() * 0.63
@@ -82,8 +82,8 @@ export class Fragments {
       c.vz = sin(a) * k + n[2] * 3 + vz * 0.133
       c.vy = (1.2 + r() * 5.4) * energy
       c.spin = (r() - 0.5) * 32
-      c.life = 3.7 + 2.6 * r()
-      c.scale = (magic ? 0.62 : 1) * (0.64 + 1.12 * r())
+      c.life = 6.7 + 4.1 * r()
+      c.scale = (magic ? 0.62 : 1) * (0.41 + 0.68 * r())
       c.mesh.setEnabled(true)
       c.mesh.rotation.set(3 * r(), a, 3 * r())
       c.mesh.position.set(c.x, c.y, c.z)
@@ -108,7 +108,7 @@ export class Fragments {
       if (Math.abs(c.vx) + Math.abs(c.vz) > 0.03) g.town.resolve(c, 0.046, Math.max(0, c.y - 0.038), c, 0.36)
       if (c.y <= floor) {
         c.y = floor
-        c.vy = c.vy < -0.95 ? -c.vy * 0.35 : 0
+        c.vy = c.vy < -1.31 ? -c.vy * 0.236 : 0
         c.vx *= 0.68
         c.vz *= 0.68
         c.spin *= 0.48

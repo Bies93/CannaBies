@@ -1,3 +1,4 @@
+import { labelWrap } from './packaging'
 import { type P, pi, sin, cos, add, unit, tone, rng } from './geo'
 import { type Kit, type Model, timber, enamel, pair, plant, local, fabric } from './cityModel'
 import { upright, ash, oak, oxide, shell, tar, sisal } from './cityCraft'
@@ -184,7 +185,8 @@ export function bottles(g: Model, x: number, y: number, z: number, w: number, n:
         7,
       ),
     )
-    g.flat(j % 3 ? 'bfa68a' : '905f40', a, y + h * 0.387, z - r - 0.002, r * 1.367, h * 0.279)
+    labelWrap(g, a, y + h * 0.38, z, r * 1.032, h * 0.453, (j + seed) % 2, false, 12)
+    g.paint(2, () => g.cyl(j % 3 ? 'e3b254' : 'a74932', a, y + h + 0.017, z, r * 0.53, 0.011, r * 0.49, 7))
   }
 }
 

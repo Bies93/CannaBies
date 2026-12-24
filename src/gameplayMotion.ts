@@ -13,7 +13,6 @@ export class Movement {
   diving = false
   stickX = 0
   stickZ = 0
-  private slam = false
   get canDive() {
     return !this.grounded && !this.diving && !this.g.throws.aiming && this.g.player.y - this.lastGround > 0.13
   }
@@ -22,13 +21,14 @@ export class Movement {
   private stride = 0
   private recent = 0
   private jumpLock = 0
+  private earlyDive = false
   private lastGround = 0
   private height = 0
   constructor(private g: Game) {}
   reset() {
     this.coyote = 0.105
     this.grounded = true
-    this.diving = this.slam = false
+    this.diving = this.earlyDive = false
     this.stickX = this.stickZ = 0
     this.height = 0
     this.buffered =
@@ -40,18 +40,16 @@ export class Movement {
       this.lastGround =
         0
   }
-  // A single press winds up a short leap. An airborne press dives immediately.
-  stomp() {
-    const g = this.g
-    if (g.finished || g.smoke || g.havoc.crushing || g.throws.aiming || this.diving) return
-    if (this.canDive) return this.jump()
-    if (this.grounded) this.jump()
-    this.slam = !this.grounded
-  }
   jump() {
     if (this.g.finished || this.g.smoke || this.diving) return
+    // Buffer a very fast second tap until the take-off reads on screen.
+    // A normal jump, or a held jump key, never arms the dive.
+    if (!this.grounded && this.g.player.vy > 0 && this.jumpLock > 0.02 && !this.g.throws.aiming) {
+      this.earlyDive = true
+      return
+    }
     if (this.canDive) {
-      this.slam = false
+      this.earlyDive = false
       this.diving = true
       this.buffered = 0
       this.g.player.vy = -9.8
@@ -83,9 +81,9 @@ export class Movement {
     const alpha = 1 - Math.exp(-dt * acceleration)
     p.vx += (desiredX - p.vx) * alpha
     p.vz += (desiredZ - p.vz) * alpha
-    if (this.slam) {
-      if (g.throws.aiming || g.havoc.crushing) this.slam = false
-      else if (this.canDive && p.vy <= 1.95) this.jump()
+    if (this.earlyDive) {
+      if (this.grounded || p.vy <= 0 || g.throws.aiming || g.havoc.crushing || g.smoke) this.earlyDive = false
+      else if (this.canDive && this.jumpLock <= 0.02) this.jump()
     }
     const a = p.x,
       b = p.z
@@ -123,7 +121,6 @@ export class Movement {
         this.diving = false
         g.throws.impacts.stomp(-p.vy)
       }
-      this.slam = false
       this.grounded = true
       this.lastGround = p.y
       this.coyote = 0.098

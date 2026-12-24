@@ -175,14 +175,37 @@ export const heroMotion = `
      float crossBody=side*(cut*.93-wind*.31);
      p.xz=spin(crossBody)*p.xz;n.xz=spin(crossBody)*n.xz;
      p+=shoulder;
-     if(inhale>.0||leading){
+     bool pinch=pose.z>=2.&&side<0.&&pose.x<2.;
+     if(inhale>.0||leading||pinch){
        // Solve both wrists against the neck. Targets are converted from the
        // glass frame into the bind pose before the final hip rotation.
        float neck=(1.399-hip)*sin(${drawAngle})+${facePivot}*cos(${drawAngle});
        vec2 hold=spin(-${drawAngle})*vec2(.762+side*.047-hip,neck-.152);
        vec3 handle=leading?gripTarget.xyz:vec3(side*.173,hip+hold.x,hold.y);
+       // Index and middle fingers hold the paper just ahead of the roach.
+       // Place the wrist relative to that point, then solve the elbow as
+       // for the glass. The other hand has already moved away at ignition.
+       mat2 turnHand=spin(2.26);
+       if(pinch){
+         float lower=1.-min(pose.x,1.);
+         vec2 pad=turnHand*vec2(towelHero?.047:.033,towelHero?-.279:leafHero?-.268:-.317);
+         handle=vec3(.017+.102*lower,1.389-.144*lower,(towelHero?.27:.312)+.083+.135*lower);
+         handle.xy-=pad;
+         handle.z-=.032;
+       }
        vec3 target,rotated;
-       if(id>=9.&&!leading){
+       if(id>=9.&&pinch){
+         vec3 local=position-wrist;
+         float bend=smoothstep(.15,.295,-local.y);
+         if(id==10.)local.x+=.028*bend;
+         if(id==11.)local.x-=.024*bend;
+         if(id>=12.&&id<14.){
+           float curl=bend*1.04;
+           local.yz=vec2(-.155,.0)+spin(-curl)*(local.yz-vec2(-.155,.0));
+         }
+         target=handle+vec3(turnHand*local.xy,local.z);
+         rotated=vec3(turnHand*normal.xy,normal.z);
+       }else if(id>=9.&&!leading){
          vec3 local=position-wrist;
          target=handle+vec3(-side*local.z,side*local.x,-local.y);
          rotated=vec3(-side*normal.z,side*normal.x,-normal.y);
@@ -212,7 +235,7 @@ export const heroMotion = `
          target=joint+x+cross(axis,x+cross(axis,x)*k);
          rotated=basis+cross(axis,basis+cross(axis,basis)*k);
        }
-       float engage=leading?reach:inhale;
+       float engage=pinch?min(1.,2.-pose.x):leading?reach:inhale;
        p=mix(p,target,engage);
        n=mix(n,rotated,engage);
      }
@@ -238,6 +261,7 @@ export const heroMotion = `
      vec3 pivot=vec3(0.,1.399,${facePivot});
      float opening=smoothstep(.13,.96,inhale);
      vec3 local=(p-pivot)*opening;
+     if(towelHero)local.xy*=.78+.22*smoothstep(.0,.072,p.z-${facePivot});
      float angle=(1.57079633-${drawAngle})*smoothstep(.0,.066,p.z-${facePivot});
      local.yz=spin(angle)*local.yz;
      n.yz=spin(angle)*n.yz;

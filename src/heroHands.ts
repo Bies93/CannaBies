@@ -154,6 +154,13 @@ export class FirstPersonHands {
       base.rotation.y += s * (0.31 * draw - 0.62 * slash)
       base.rotation.z += s * (0.73 * draw - 1.24 * slash)
       base.rotation.x -= 0.31 * draw + 0.18 * slash + 0.094 * recoil
+      // The wrists lag behind the landing. Leave the throwing hand aligned
+      // with its target when the player drops onto a group with a guest.
+      if (!g.holding) {
+        const spring = g.combat.landingRecoil * g.motionScale
+        base.position.y -= 0.063 * spring
+        base.rotation.x += 0.234 * spring
+      }
       if (s > 0) {
         const wind = g.throws.winding,
           swing = g.throws.swing

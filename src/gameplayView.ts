@@ -165,9 +165,11 @@ export class Tags {
 
 // Follow shoulder camera with damped extension, instant wall retraction and
 // a first-person fallback only while a wall would hide the whole character.
-// Six discrete wheel positions. Keep the final transition to the eye separate
+// Two negative stops preserve stored distances for the five original views.
+// Keep the final transition to the eye separate
 // from wall avoidance so walking past a post never overwrites a chosen zoom.
-export const eyeStep = 5
+export const widestStep = -2,
+  eyeStep = 5
 export class CameraRig {
   thirdStep = 0
   private zoom = 0
@@ -203,7 +205,7 @@ export class CameraRig {
     if (menu) {
       const aspect = g.scene.getEngine().getAspectRatio(c)
       const f = clamp(1.48 / aspect, 1, 1.63)
-      c.fov = 0.828
+      c.fov = aspect < 1 ? 0.828 : g.leaf ? 0.92 : 0.894
       // In portrait the menu is below the character, so frame the showcase
       // above the buttons rather than leaving the hero off the right edge.
       if (aspect < 1) {
@@ -217,7 +219,7 @@ export class CameraRig {
         1.229 * f + 0.015 * cos(g.clock * 0.5),
         -9.6 - 4.341 * f,
       )
-      c.rotation.set(0.016, -0.025, 0)
+      c.rotation.set(0.044, -0.046, 0)
       return
     }
     if (g.smoke) return g.ritual.camera(g)
@@ -226,7 +228,10 @@ export class CameraRig {
     const fp = smooth(this.firstMix)
     this.zoom += (this.thirdStep / (eyeStep - 1) - this.zoom) * (1 - Math.exp(-dt * 17))
     this.mantle += (clamp((g.reign.tier - 1) / 2) - this.mantle) * (1 - Math.exp(-dt * 2.08))
-    const nearShoulder = this.zoom
+    const nearShoulder = clamp(this.zoom)
+    const wide = clamp((this.zoom * (eyeStep - 1)) / widestStep)
+    // Keep a visible shoulder reference and the throwing path clear. The
+    // extra elevation reveals the ground in front of the player at a sprint.
     const movement = clamp(Math.hypot(p.vx, p.vz) / 8.4)
     this.velocity += (movement - this.velocity) * lag
     const roll = g.lateral * 0.027
@@ -242,14 +247,17 @@ export class CameraRig {
     const room = clamp((aspect - 0.65) / 0.88)
     const portrait = clamp((0.88 - aspect) * 2.3)
     const aside = this.carry * (0.49 + 0.51 * room) * (1 - 0.32 * nearShoulder)
-    const shoulder = (g.leaf ? 0.858 : 0.993) + 0.33 * this.velocity * (1 - 0.66 * nearShoulder) + aside
+    const shoulder =
+      (g.leaf ? 0.858 : 0.993) + 0.417 * wide + 0.33 * this.velocity * (1 - 0.66 * nearShoulder) + aside
     const far = (g.leaf ? 3.84 : 4.93) + 0.52 * this.velocity + this.mantle * (g.leaf ? 1.57 : 1.16),
-      back = far + ((g.leaf ? 1.94 : 1.72) - far) * nearShoulder,
+      extra = wide * (g.leaf ? 4.12 : 3.94),
+      back = far + extra + ((g.leaf ? 1.94 : 1.72) - far) * nearShoulder,
       flat = cos(g.look) * back
     const dx = -sin(g.yaw) * flat + cos(g.yaw) * shoulder,
       dz = -cos(g.yaw) * flat - sin(g.yaw) * shoulder
     const normalY =
       sin(g.look) * back +
+      wide * (2.15 - 0.37 * this.velocity) * cos(g.look) +
       (1 - 0.64 * nearShoulder) *
         ((g.leaf ? 0.241 : 0.343) + (g.leaf ? 0.855 : 0.753) * this.velocity + this.mantle * 0.53)
     const natural = fp > 0.999 ? 1 : g.town.boom(p.x, viewHeight, p.z, dx, normalY, dz)
@@ -261,14 +269,19 @@ export class CameraRig {
     const up = normalY + this.rise
     const hit = this.rise < 0.018 || fp > 0.999 ? natural : g.town.boom(p.x, viewHeight, p.z, dx, up, dz)
     g.boom = hit < g.boom ? hit : g.boom + (hit - g.boom) * (1 - Math.exp(-dt * 7.9))
-    const near = 1 - smooth((g.boom - 0.21) / 0.332)
+    // Obstructions are tested on the full boom, but the transition to
+    // hands depends on actual room, not a fraction of the longer boom.
+    const relative = back / (back - extra)
+    const space = clamp(g.boom * relative)
+    const near = 1 - smooth((space - 0.21) / 0.332)
     // Hysteresis prevents shoulder / hands flicker when skimming a pole.
     // Once the hero no longer fits, actually move up to eye level.
     const threshold = g.leaf ? 0.594 : 0.495
-    const clearance = g.boom * (1 - near)
+    const clearance = space * (1 - near)
     this.wallClose = !g.first && clearance < threshold + (this.wallClose ? 0.075 : 0)
     this.wallMix = clamp(this.wallMix + (this.wallClose ? 1 : -1) * dt * 7.9)
-    const offset = clearance * (1 - fp) * (1 - smooth(this.wallMix))
+    const follow = (1 - near) * (1 - fp) * (1 - smooth(this.wallMix))
+    const offset = g.boom * follow
     this.aimOffset = shoulder * offset * 0.367
     const speedFov =
       0.045 * this.velocity ** 2 +
@@ -285,15 +298,15 @@ export class CameraRig {
     c.position.set(p.x + dx * offset, Math.max(0.314, viewHeight + up * offset), p.z + dz * offset)
     c.rotation.set(
       g.look +
-        (0.056 + this.rise * 0.137 + 0.134 * this.velocity) * offset +
+        (0.056 + this.rise * 0.137 + 0.134 * this.velocity + wide * (0.149 - 0.083 * this.velocity)) * offset +
         0.016 * shake * sin(g.clock * 43.2),
       g.yaw -
-        (shoulder - aside * 1.27) * ((g.leaf ? 0.109 : 0.092) + 0.038 * nearShoulder) * offset +
+        ((shoulder - aside * 1.27) * ((g.leaf ? 0.109 : 0.092) + 0.038 * nearShoulder) * offset) / relative +
         shake * 0.014 * cos(g.clock * 37.2),
       (this.bank + 0.014 * g.combat.pose.x) * g.motionScale,
     )
-    const tight = offset < threshold
+    const tight = space * follow < threshold
     if (tight) g.at.mesh.layerMask = 0
-    this.handRig.update(tight, smooth(0.215 + (threshold - offset) * 2.46))
+    this.handRig.update(tight, smooth(0.215 + (threshold - space * follow) * 2.46))
   }
 }

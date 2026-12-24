@@ -1,3 +1,4 @@
+import { packaging } from './packaging'
 import { glassLibrary, glassSurface } from './glassShader'
 import { bindDistrict } from './surfaces'
 import { light, sunProject, lightingLibrary, surfaceLighting, lightFinish } from './lighting'
@@ -442,7 +443,35 @@ void main(){
  #ifdef FLOOR
  col=texture2D(tex,U).rgb;
  #endif
+ #if defined(PROP) || defined(TOWN)
+ if(surface>35.5&&surface<37.5)col=texture2D(heroMap,U).rgb;
+ #endif
 ${surfaceLighting}
+ #if defined(PROP) || defined(TOWN)
+ if(surface>35.5&&surface<36.5){
+    float coat=pow(max(0.,dot(n,normalize(sun+v))),34.);
+    lit=col*(illumination*.77+.296)+sky*(.092*fres+.33*coat);
+ }else if(surface>36.5&&surface<37.5){
+    lit=col*1.14+vec3(.039,.112,.127)+.101*fres;
+ }else if(abs(surface-38.)<.1){
+    // Offset rows of stamped metallic stars on the wrapping paper.
+    vec2 grid=U*vec2(7.,5.);
+    float aa=clamp(length(fwidth(grid)),.001,.3);
+    grid.x+=.5*mod(floor(grid.y),2.);
+    vec2 q=abs(fract(grid)-.5);
+    float d=min(q.x+q.y*3.1,q.y+q.x*3.1);
+    float star=1.-smoothstep(.248-aa,.267+aa,d);
+    float printFade=1.-smoothstep(.14,.31,aa);
+    float fibre=hash21(floor(U*409.));
+    lit*=.92+.137*fibre;
+    lit=mix(lit,vec3(.876,.687,.318)*(.49+.46*key*mask+fres),printFade*star*.93);
+    lit*=.69+.31*smoothstep(0.,.19,1.-U.y);
+ }else if(abs(surface-39.)<.1){
+    float satin=pow(abs(dot(n,normalize(sun+v))),18.);
+    lit=col*(illumination+.187)+vec3(.98,.791,.453)*(.31*fres+.59*satin);
+
+ }
+ #endif
  #ifdef ACTOR
  #ifdef HERO
 ${heroSurface}
@@ -470,9 +499,10 @@ ${equipmentSurface}
  vec2 fleshUV=bindPoint.xy*52.+bindPoint.z*vec2(36.,-43.);
  float fleck=valueNoise(fleshUV)+.44*valueNoise(fleshUV*3.1);
  float tendon=exp(-abs(fleck-.71)*37.);
- lit*=.38+.72*fleck;
- lit+=vec3(.39,.115,.076)*tendon+.098*fres*sky;
- lit+=vec3(.93,.68,.51)*pow(max(0.,dot(n,normalize(sun+v))),46.)*(.46+.47*fleck);
+ float wet=U.x<.5?1.:U.y;
+ lit*=mix(.964+.052*fleck,.41+.65*fleck,wet);
+ lit+=vec3(.33,.096,.068)*tendon*wet+.079*fres*sky;
+ lit+=vec3(.93,.68,.51)*pow(max(0.,dot(n,normalize(sun+v))),46.)*(.46+.47*fleck)*wet;
  #endif
  #if defined(HERO) || defined(HAND)
  {
@@ -502,10 +532,15 @@ ${equipmentSurface}
  #ifdef BOWL
  float fire=pose.z;
  float grain=hash21(floor(W.xy*617.+W.z*325.));
- float coal=sin(43.*W.x+11.*W.z+pose.y*3.71)*sin(48.*W.y-19.*W.z-pose.y*4.32);
- lit*=.78+.38*grain+.23*sin(W.x*190.+W.z*112.);
- lit+=vec3(.69,.19,.021)*pow(max(0.,coal),6.)*(.44+fire*grain);
- lit=mix(lit,lit*.31+vec3(1.61,.39,.033)*(.53+.6*coal+.29*max(0.,n.y)),fire);
+ vec2 ashUV=W.xy*27.+W.z*vec2(12.,-21.);
+ float ash=valueNoise(ashUV+valueNoise(ashUV*2.1)*.84);
+ float coal=valueNoise(ashUV*.54+pose.y*.96)+.25*sin(pose.y*5.+W.z*22.);
+ float glow=smoothstep(.21,.76,coal+.37*fire)*fire;
+ float fissure=1.-smoothstep(.013,.18,abs(ash-.52));
+ lit*=.73+.33*grain+.32*ash;
+ lit=mix(lit,vec3(.225,.179,.142)*(.44+.65*grain),fire*smoothstep(.31,.77,ash)*.92);
+ lit+=vec3(1.86,.383,.033)*glow*(.21+fissure*.92+.163*grain);
+ lit+=vec3(.73,.41,.13)*glow*pow(fissure,6.);
  #endif
 ${glassSurface}
 ${eventGrade}
@@ -605,6 +640,7 @@ export function shader(scene: Scene, name: string, mode = '', tex?: Texture, sha
   if (mode === 'ACTOR') m.setFloat('localCapture', 0).setFloat('inReach', 0)
   bindDistrict(m, scene, mode)
   if (mode === 'ACTOR' || mode === 'HAND') m.setFloat('outfit', 0)
+  if (mode === 'PROP' || mode === 'TOWN') m.setTexture('heroMap', packaging(scene))
   if (tex) m.setTexture('tex', tex)
   if (shade) m.setTexture('shade', shade)
   m.onBindObservable.add(() =>

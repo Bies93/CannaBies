@@ -1,3 +1,4 @@
+import { printPanel } from './packaging'
 import { Model, timber, chrome, plant } from './cityModel'
 import { sin, cos, tau, tone, rng, unit, type P } from './geo'
 import type { Obstacle } from './physics'
@@ -48,12 +49,72 @@ export function gift(g: Model, x: number, y: number, z: number, r: number, i: nu
     const base = [scarlet, pine, '224465', '862335', '176868'][i % 5]
     const wrap = i % 2 ? gold : cream
     g.paint(finish, () => {
-      g.box(base, 0, r * 0.367, 0, r, r * 0.733, r * 0.9)
-      g.box(tone(base, 1.17), 0, r * 0.72, 0, r * 1.058, r * 0.154, r * 0.952)
-      g.box(wrap, 0, 0.4 * r, 0, 0.138 * r, 0.818 * r, 0.964 * r)
-      g.box(wrap, 0, 0.4 * r, 0, r * 1.07, 0.824 * r, 0.129 * r)
-      ribbon(g, 0, r * 0.872, 0, r * 0.261, wrap)
+      g.slab(base, 0, 0.341 * r, 0, r, 0.682 * r, 0.9 * r, 0.027 * r, 2)
+      g.slab(tone(base, 0.49), 0, 0.642 * r, 0, 1.015 * r, 0.038 * r, 0.92 * r, 0.025 * r, 2)
+      g.slab(tone(base, 1.22), 0, 0.72 * r, 0, 1.046 * r, 0.152 * r, 0.946 * r, 0.035 * r, 2)
+      g.slab(tone(base, 1.44), 0, 0.794 * r, 0, 1.031 * r, 0.011 * r, 0.933 * r, 0.029 * r, 2)
     })
+    for (let j = 0; j < 4; j++)
+      g.at(0, 0, 0, j * Math.PI * 0.5, () => {
+        const depth = r * (j % 2 ? 0.5 : 0.45),
+          w = r * (j % 2 ? 0.425 : 0.475)
+        g.paint(38, () =>
+          g.face(
+            base,
+            [
+              [-w, 0, -depth - 0.001],
+              [w, 0, -depth - 0.001],
+              [w, 0.622 * r, -depth - 0.001],
+              [-w, 0.622 * r, -depth - 0.001],
+            ],
+            [0, 0, -1],
+            [0, 0, 1, 0, 1, 1, 0, 1],
+          ),
+        )
+        g.paint(39, () => {
+          g.flat(gold, 0, r * 0.68, -depth - 0.025 * r, 2 * w, 0.012 * r)
+          for (const s of [-1, 1])
+            g.flat(cream, s * 0.054 * r, 0.319 * r, -depth - 0.005 * r, 0.004 * r, 0.62 * r)
+        })
+      })
+    g.paint(39, () => {
+      for (let j = 0; j < 2; j++)
+        g.at(0, 0, 0, j * Math.PI * 0.5, () => {
+          const d = r * (j ? 0.501 : 0.451)
+          for (const s of [-1, 1]) {
+            g.box(wrap, 0, 0.312 * r, s * d, 0.134 * r, 0.623 * r, 0.012 * r)
+            g.box(wrap, 0, 0.716 * r, s * (d + r * 0.023), 0.135 * r, 0.187 * r, 0.008 * r)
+          }
+          g.box(wrap, 0, r * (0.803 + j * 0.006), 0, 0.135 * r, 0.014 * r, 2 * d + 0.05 * r)
+        })
+      // Folded, open satin loops with a dark return and curled tails.
+      for (const s of [-1, 1]) {
+        for (let j = 0; j < 13; j++) {
+          const loop = (t: number, edge: number): P => [
+            s * r * (0.038 + 0.263 * sin(t * Math.PI)),
+            r * (0.887 + 0.054 * sin(t * Math.PI) + 0.108 * sin(t * tau)),
+            r * (edge * 0.058 + t * 0.072 - 0.026),
+          ]
+          g.face(tone(wrap, 0.87 + 0.28 * cos(j * 0.48)), [
+            loop(j / 13, -1),
+            loop(j / 13, 1),
+            loop((j + 1) / 13, 1),
+            loop((j + 1) / 13, -1),
+          ])
+        }
+        g.face(wrap, [
+          [0, 0.864 * r, 0],
+          [s * 0.072 * r, 0.861 * r, 0.048 * r],
+          [s * 0.317 * r, 0.81 * r, 0.263 * r],
+          [s * 0.262 * r, 0.814 * r, 0.254 * r],
+          [s * 0.253 * r, 0.813 * r, 0.325 * r],
+        ])
+      }
+      shell(g, wrap, [0, 0.884 * r, 0], [0.081 * r, 0.064 * r, 0.078 * r], 10, 5)
+      g.rod(wrap, [0, 0.871 * r, 0], [0.23 * r, 0.812 * r, -0.469 * r], 0.007 * r, 0.007 * r, 5)
+      g.rod(wrap, [0.23 * r, 0.812 * r, -0.469 * r], [0.237 * r, 0.65 * r, -0.489 * r], 0.007 * r, 0.007 * r, 5)
+    })
+    printPanel(g, 0.237 * r, 0.586 * r, -0.492 * r, 0.292 * r, 0.146 * r, 3)
   })
 }
 // A closed shell shares the two poles and each intermediate ring. This leaves

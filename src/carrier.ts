@@ -101,9 +101,10 @@ export class Bowl {
     this.mound.scaling.set(width, 0.096 + 0.135 * rise, width)
     for (const { n, age, angle, from } of this.pile) {
       const t = ease(age / 0.52)
-      const a = angle + 0.082 * sin(clock * 2.9 + angle) + burn * 3.3
+      const spent = ease((burn - 0.079 * (1 + sin(angle * 3.1))) / 0.842)
+      const a = angle + 0.082 * sin(clock * 2.9 + angle) + spent * 1.31
       const r = width * (0.452 + 0.081 * sin(angle * 14))
-      const size = (1 - t) * n.size + t * (0.345 + 0.018 * sin(19 * angle)) * (1 - burn)
+      const size = (1 - t) * n.size + t * (0.345 + 0.018 * sin(19 * angle)) * (1 - 0.83 * spent)
       const q = n.mesh.rotationQuaternion!
       Quaternion.RotationYawPitchRollToRef(
         -a + 0.24 * sin(19 * angle),
@@ -113,7 +114,7 @@ export class Bowl {
       )
       this.basis.multiplyToRef(this.rotation, q)
       this.offset
-        .set(r * cos(a), 0.066 + 0.023 * sin(9 * clock + angle), r * sin(a))
+        .set(r * cos(a), 0.067 + 0.013 * sin(9 * clock + angle) - 0.139 * spent, r * sin(a))
         .applyRotationQuaternionInPlace(this.basis)
       const p = n.mesh.position.copyFrom(top).addInPlace(this.offset)
       this.offset.set(0, 0.543 * size, 0).applyRotationQuaternionInPlace(q)
@@ -128,7 +129,7 @@ export class Bowl {
         p.y = from.y + (p.y - from.y) * t + (over ? 4.5 : 1.04) * sin(pi * t)
         p.subtractInPlace(this.offset.scale(1 - t))
       }
-      n.mesh.setEnabled(burn < 0.986)
+      n.mesh.setEnabled(spent < 0.989)
       n.mesh.scaling.setAll(size)
       const pulse = clock * n.life.rhythm + angle
       const effort = (0.53 + 0.44 * sin(4.12 * pulse)) * (1 - burn)

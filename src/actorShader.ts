@@ -282,7 +282,12 @@ export const actorSurface = `
         float furrow=sin(1672.*rest.y+2.6*sin(rest.x*111.));
         float age=1.-step(.12,min(abs(mod(wear.x-1.,13.)-4.),abs(mod(wear.x-1.,17.)-7.)));
         float lines=smoothstep(1.047,1.061,rest.y)*(1.-smoothstep(1.067,1.089,rest.y));
-        lit*=1.-fine*(.093*band+.11*age*lines*max(.0,furrow));
+        // Shade the lower lid and nose crease with the same expression as the brow.
+        float fold=abs(x-.012-(1.024-rest.y)*.354);
+        float smile=(1.-smoothstep(.0,.0036,fold))*(1.-smoothstep(.006,.015,abs(rest.y-1.012)));
+        float lid=smoothstep(.012,.02,x)*(1.-smoothstep(.03,.04,x))*exp(-abs(rest.y-1.035)*234.);
+        lit*=1.-fine*(.093*band+.11*age*lines*max(.0,furrow)+front*(.13*lid+(.093+.096*heat)*smile));
+        lit+=col*vec3(.109,.013,.008)*cheeks*fine*(.6+.58*heat);
         lit+=fine*heat*(vec3(.081,.007,.002)*cheeks+vec3(.94,.83,.68)*(.19*sharp+.32*sweat*(.05+soft+edge)));
       }
    }else if(part<18.5)lit*=.315;
@@ -340,6 +345,11 @@ export const actorSurface = `
    float crinkle=sin(panel.x*1.73+sin(panel.y*.79)*1.33)*sin(panel.y*1.7);
    float thread=part>5.?fiber+fleck:fiber*.45+fleck*.54;
    lit*=1.043+.084*crinkle*closeUp+.081*thread;
+   if(region<.5 && h>.74){
+      float collar=1.-smoothstep(.06,.131,length(vec2(rest.x,(h-.917)*1.12)));
+      float underarm=smoothstep(.089,.146,abs(rest.x))*(1.-smoothstep(.01,.109,abs(h-.792)));
+      lit*=1.-closeUp*(.172*underarm+.194*collar);
+   }
    // Keep the garment colour legible in the crowd against sand or snow.
    float clothLuma=dot(lit,vec3(.26,.61,.13));
    lit=mix(vec3(clothLuma),lit,1.095+.07*(1.-closeUp));

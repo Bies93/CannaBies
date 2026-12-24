@@ -107,12 +107,14 @@ export const glassSurface = `
    thickness+=wet*froth;
   }
   if(pose.y>0.){
-    float vapour=smoothstep(.56,1.26,pose.y)*(1.-smoothstep(2.,2.74,pose.y));
+    float vapour=smoothstep(.49,1.07,pose.y)*(1.-smoothstep(1.66,2.29,pose.y-.141*W.y));
     vec2 flow=vec2(atan(W.x,W.z-3.)*1.674,W.y*1.43-pose.y*2.58);
-    float noise=valueNoise(flow+valueNoise(flow*2.3)*.65);
-    surfaceColor=mix(surfaceColor,vec3(.822,.856,.771),vapour*(.28+noise*.69)*(1.-wet*.7)*smoothstep(0.,.61,pose.y*2.85-W.y*.51));
+    flow.x+=.43*sin(flow.y*1.89+pose.y*2.5);
+    float noise=valueNoise(flow+valueNoise(flow*2.3)*.65)*.69+.31*valueNoise(flow*3.9);
+    float plume=smoothstep(.01,.53,pose.y*2.81-W.y*.565-.51*noise);
+    surfaceColor=mix(surfaceColor,vec3(.822,.856,.771),vapour*(.29+noise*.83)*(1.-wet*.78)*plume);
     surfaceColor+=vec3(.097,.115,.073)*pulse*wet;
-    thickness+=vapour*.336;
+    thickness+=vapour*plume*.42;
   }
   lit=surfaceColor;
   opacity=clamp(thickness,.233,.968);

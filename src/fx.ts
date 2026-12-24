@@ -147,10 +147,10 @@ void main(){
    a=clamp(ink+.079/(.032+sigil*6.)+.29*(1.-r)+.083*rays,0.,1.)*(1.-smoothstep(.979,1.,r));
    c+=vec3(.39,.23,.038)*ink;
  }else if(fx.x>10.5 && fx.x<11.5){
-   vec2 smear=vec2(U.x*(1.37-.58*U.y),U.y+.08);
-   float edge=length(smear)+.23*(vapor(U*3.1+fx.z)-.5);
+   vec2 smear=vec2((U.x+.082*U.y*U.y)*(1.12-.285*U.y),U.y+.052);
+   float edge=length(smear)+.081*(vapor(U*3.1+fx.z)-.5);
    a=1.-smoothstep(.76,.97,edge);
-   c=c*(1.15-.65*edge)+vec3(.47,.27,.25)*exp(-25.*dot(U+vec2(.31,-.34),U+vec2(.31,-.34)));
+   c=c*(1.15-.65*edge)+vec3(.376,.204,.188)*exp(-42.*dot(U+vec2(.31,-.34),U+vec2(.31,-.34)));
  }else if(fx.x>9.5){
 ${wetSurface}
  }else if(fx.x>8.5){

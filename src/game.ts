@@ -298,8 +298,6 @@ export class Game {
         return this.carried ? this.havoc.crush() : this.reign.attack()
       case 2:
         return this.ability()
-      case 3:
-        return this.movement.stomp()
       case 4:
         return this.havoc.cast()
     }
@@ -826,7 +824,7 @@ export class Game {
     }
     if (this.havoc.crushing) return this.minimal ? '' : 'Blutfaust!'
     if (this.throws.aiming || this.movement.diving || this.props.held || this.props.focused) return ''
-    if (!this.minimal && this.movement.canDive) return '<kbd>3</kbd> Stampfattacke'
+    if (!this.minimal && this.movement.canDive) return '<kbd>Leertaste</kbd> Stampfen'
     if (this.carried) return this.carryPrompt(arrow)
     if (this.minimal) return ''
     if (focused) {

@@ -43,6 +43,9 @@ export class Combat {
     this.kick = Math.max(this.kick, power)
     if (this.recovery <= 0) this.freeze = Math.max(this.freeze, 0.028 + 0.047 * power)
   }
+  get landingRecoil() {
+    return this.landing && sin((1 - this.landing) * Math.PI * 2) * this.landing
+  }
   stomp(hits: number) {
     this.landing = 1
     if (hits) this.stains.y = Math.max(this.stains.y, 0.95)

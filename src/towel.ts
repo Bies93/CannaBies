@@ -1,4 +1,4 @@
-import { HeroModel, joint as B, curve } from './heroModel'
+import { HeroModel, joint as B, curve, lerp } from './heroModel'
 import { armJoints, facePivot, lipReach } from './heroSkeleton'
 import { sin, cos, pi, tau, type P } from './geo'
 
@@ -184,11 +184,11 @@ export function towelBody(g: HeroModel) {
     const { wrist, shoulder, elbow } = armJoints(false, s, true)
     g.surface(37, () => {
       g.bone = s * B.arm
-      g.rod(white, shoulder, elbow, 0.053, 0.041, 13)
+      g.rod(white, shoulder, elbow, 0.053, 0.041, 20)
       g.ball(white, ...shoulder, 0.06, 0.062, 0.061, 12, 7)
       g.bone = s * B.fore
       g.ball(white, ...elbow, 0.041, 0.041, 0.041, 12, 7)
-      g.rod(white, elbow, wrist, 0.041, 0.049, 13)
+      g.rod(white, elbow, wrist, 0.041, 0.049, 20)
       g.bone = s * B.shin
       g.grid(
         16,
@@ -202,6 +202,12 @@ export function towelBody(g: HeroModel) {
         1,
         true,
       )
+    })
+    g.bone = s * B.fore
+    const at = (u: number) => lerp(elbow, wrist, u)
+    g.surface(32, () => g.rod(blue, at(0.628), at(0.956), 0.056, 0.058, 20))
+    g.surface(37, () => {
+      for (const u of [0.688, 0.786]) g.rod(white, at(u), at(u + 0.045), 0.058, 0.058, 20)
     })
     g.at(...wrist, s * 0.071, () => towelHand(g, g, s))
     g.bone = s * B.boot

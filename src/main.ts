@@ -21,7 +21,7 @@ import { relicMenu, helpStatus } from './powerHUD'
 import { Banter } from './banter'
 import { Wardrobe } from './wardrobe'
 import { PhotoMode } from './photo'
-import { eyeStep } from './gameplayView'
+import { eyeStep, widestStep } from './gameplayView'
 import { harbourGuide } from './gameplayMap'
 import { makeWorld } from './world'
 import { loadVisitors } from './guestLevels'
@@ -385,7 +385,7 @@ async function boot() {
     }
   }
   select(savedHero(read('hero'), read('leaf') === '1'))
-  game.cam.thirdStep = clamp(Math.round(Number(read('zoom')) || 0), 0, eyeStep - 1)
+  game.cam.thirdStep = clamp(Math.round(Number(read('zoom')) || 0), widestStep, eyeStep - 1)
   setCamera(read('first') === '1')
   chooseMode('free')
   difficulty(+read('difficulty', '1'))
@@ -511,7 +511,7 @@ async function boot() {
     if (state !== 'play') return
     if (k === 'Space') game.smoke ? game.skip() : game.jump()
     if (k === 'KeyE') game.action()
-    if (/^Digit[1-4]$/.test(k)) game.attack(Number(k.slice(-1)))
+    if (/^Digit[124]$/.test(k)) game.attack(Number(k.slice(-1)))
     if (k === 'KeyR') game.reign.choose((game.reign.relic % 3) + 1)
     if (k === 'KeyG') game.throws.begin(k)
   })
@@ -533,7 +533,7 @@ async function boot() {
       // A mouse detent advances exactly one stop. Accumulate small trackpad events.
       if (Math.abs(wheelSum) < 32) return
       const current = game.first ? eyeStep : game.cam.thirdStep
-      const step = clamp(current - Math.sign(wheelSum), 0, eyeStep)
+      const step = clamp(current - Math.sign(wheelSum), widestStep, eyeStep)
       wheelSum = 0
       if (step === current) return
       if (step < eyeStep) {
