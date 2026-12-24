@@ -1,7 +1,10 @@
 import type { Game } from './game'
-import { sin, cos, clamp, type P } from './geo'
+import type { Guest } from './gameplayCrowd'
+import { sin, cos, clamp, cross, unit, mul, type P } from './geo'
+import { gravity } from './gameplayMotion'
 import { Fragments } from './fragments'
 import { light } from './lighting'
+import { Ruptures } from './rupture'
 
 type Spot = {
   magic?: P
@@ -15,23 +18,64 @@ type Spot = {
   seed: number
   age: number
 }
-type Drop = { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; color: P }
+type Drop = {
+  age: number
+  jet: boolean
+  x: number
+  y: number
+  z: number
+  vx: number
+  vy: number
+  vz: number
+  r: number
+  color: P
+}
 
 // The pavement and droplets use the existing batched effects pass. No individual
 // materials or draw calls are allocated when several people land together.
 export class Impacts {
   private spots: Spot[] = []
+  private beads: Spot[] = []
+  private prints: { x: number; z: number; angle: number; age: number; wet: number; side: number }[] = []
+  private soundDelay = 0
+  private cursor = 0
   private shock = { x: 0, y: 0, z: 0, age: 1 }
   crushed = 0
   private drops: Drop[] = []
+  readonly rubble: Ruptures
   private fragments: Fragments
   constructor(private g: Game) {
     this.fragments = new Fragments(g)
+    this.rubble = new Ruptures(g)
   }
   reset() {
-    this.spots.length = this.drops.length = this.crushed = 0
+    this.beads.length = this.cursor = this.soundDelay = this.spots.length = this.drops.length = this.crushed = 0
+    this.prints.length = 0
     this.shock.age = 1
     this.fragments.reset()
+    this.rubble.reset()
+  }
+  // Only test against fresh blood when a sole makes contact. Use the same
+  // oriented footprint as the impact decal rather than the whole bounding box.
+  footprint(n: Guest, x: number, z: number, side: number) {
+    const l = n.life
+    for (const s of this.spots) {
+      if (s.magic || s.normal || s.age > 19) continue
+      const dx = x - s.x,
+        dz = z - s.z
+      if (dx * dx + dz * dz > s.depth * s.depth) continue
+      const c = cos(s.angle),
+        a = sin(s.angle)
+      const u = (dx * c - dz * a) / s.width,
+        v = (dz * c + dx * a) / s.depth
+      if (u * u + v * v > 0.23) continue
+      l.shoe = Math.max(l.shoe, 0.97 - 0.029 * s.age)
+      return
+    }
+    if (l.shoe < 0.08) return
+    if (this.prints.length >= (light.z === 3 ? 112 : 52)) this.prints.shift()
+    this.prints.push({ x, z, side, age: 0, angle: n.mesh.rotation.y + 0.117 * side, wet: l.shoe })
+    l.shoe *= 0.718
   }
   private mark(
     x: number,
@@ -43,18 +87,44 @@ export class Impacts {
     normal?: P,
     magic?: P,
   ) {
-    if (this.spots.length >= 210) this.spots.shift()
-    this.spots.push({ x, z, y, normal, magic, width, depth, angle, seed: Math.random() * 81, age: 0 })
+    const list = width < 0.32 ? this.beads : this.spots
+    if (list.length >= (list === this.spots ? 104 : 224)) list.shift()
+    list.push({ x, z, y, normal, magic, width, depth, angle, seed: Math.random() * 81, age: 0 })
   }
-  burst(x: number, z: number, vx: number, vz: number, power: number, y: number, normal: P, magic?: P) {
+  burst(
+    victim: Guest,
+    x: number,
+    z: number,
+    vx: number,
+    vz: number,
+    power: number,
+    y: number,
+    normal: P,
+    magic?: P,
+  ) {
     const g = this.g,
       r = Math.random
     const speed = Math.hypot(vx, vz)
     const size = (magic ? 0.74 : 1) * (1.03 + 0.71 * clamp(power / 19))
     const heading = Math.atan2(vx, vz)
     const energy = 0.78 + 0.49 * clamp(power / 19)
-    if (!magic) this.fragments.emit(x, y, z, normal, energy)
-    else {
+    const distance = Math.hypot(x - g.player.x, z - g.player.z)
+    const close = distance < 2.6
+    if (close) g.combat.spray(0.3 + 0.59 * clamp(1 - distance / 2.6))
+    g.crowd.incident({ x, z }, magic ? 0.92 : 1.24, true)
+    this.fragments.emit(x, y, z, normal, energy, vx, vz, !!magic)
+    if (!magic && distance < 20) {
+      const reflect = 1.48 * Math.min(0, vx * normal[0] + vz * normal[2])
+      this.fragments.debris.eject(
+        victim,
+        x + 0.14 * normal[0],
+        y,
+        z + 0.14 * normal[2],
+        vx - reflect * normal[0],
+        vz - reflect * normal[2],
+      )
+    }
+    if (magic) {
       const leaf = magic[1] > 0.8
       const count = light.z === 3 ? 17 : 9
       for (let j = 0; j < count; j++) {
@@ -76,8 +146,11 @@ export class Impacts {
         )
       }
     }
-    if (y < 0.09 || g.town.clear(x, z, 0.02))
-      this.mark(x, z, size, size * (1 + clamp(speed / 22) * 0.86), heading, 0.016, undefined, magic)
+    if (y < 0.09 || g.town.clear(x, z, 0.02)) {
+      if (magic) this.mark(x, z, size * 1.14, size * 1.29, heading, 0.013, undefined, magic)
+      const width = size * (magic ? 0.68 : 0.91)
+      this.mark(x, z, width, width * (1 + clamp(speed / 18) * 0.89), heading, 0.016)
+    }
     // Only attach a large vertical decal to a solid, flat wall. Curved glass
     // and moving objects get the burst and runoff without a hovering plane.
     if (y > 0.05 && Math.abs(normal[1]) < 0.07) {
@@ -94,58 +167,90 @@ export class Impacts {
         break
       }
     }
-    const total = magic ? 12 : light.z >= 3 ? 143 : light.z === 2 ? 98 : 57
-    for (let i = 0; i < total && this.drops.length < 340; i++) {
-      const a = i * 2.4 + r() * 0.92,
-        v = (0.84 + r() ** 1.3 * 6.7) * energy
-      const drift = 0.05 + r() * 0.16
-      const color: P = i % 4 === 0 ? [0.26, 0.012, 0.026] : [0.56 + r() * 0.23, 0.018, 0.036]
-      this.drops.push({
-        x: x + normal[0] * 0.058,
-        y: Math.max(0.035, y) + r() * 0.23,
-        z: z + normal[2] * 0.058,
-        vx: sin(a) * v + vx * drift + normal[0] * 4.5,
-        vz: cos(a) * v + vz * drift + normal[2] * 4.5,
-        vy: (y > 0.4 ? -2 : 0.77) + r() ** 1.5 * 7.9 * energy,
-        r: 0.013 + r() ** 3.8 * 0.094,
+    // Give the jets the momentum of the throw. Wall normals reflect
+    // the spray back into the street. Preserve room for late hits in a group.
+    const cap = light.z >= 3 ? 536 : light.z === 2 ? 350 : 186
+    const total = magic ? (light.z >= 3 ? 37 : 19) : light.z >= 3 ? 123 : light.z === 2 ? 78 : 45
+    const jets = magic ? 4 : light.z === 1 ? 6 : 14
+    const dot = Math.min(0, vx * normal[0] + vz * normal[2])
+    for (let i = 0; i < total; i++) {
+      const jet = i < jets
+      const a = i * 2.399 + r() * 0.73
+      const v = (0.72 + r() ** 1.5 * (magic ? 4.7 : 6.11)) * energy
+      const drift = (jet ? 0.22 : 0.07) + r() * 0.19
+      const color: P = i % 4 ? [0.53 + r() * 0.24, 0.012, 0.033] : [0.25, 0.007, 0.024]
+      const drop: Drop = {
+        age: 0,
+        jet,
         color,
-      })
-      if (i < (magic ? 2 : 18))
+        x: x + normal[0] * 0.072,
+        y: Math.max(0.049, y) + 0.13 * r(),
+        z: z + normal[2] * 0.072,
+        vx: sin(a) * v + (vx - 1.6 * dot * normal[0]) * drift + normal[0] * 2.33,
+        vz: cos(a) * v + (vz - 1.6 * dot * normal[2]) * drift + normal[2] * 2.33,
+        vy: (y > 0.43 ? -1.39 : 0.58) + r() ** 1.42 * (magic ? 5.3 : 7.8) * energy + (jet ? 1.32 : 0),
+        r: jet ? 0.043 + r() * 0.049 : 0.011 + r() ** 3.8 * 0.069,
+      }
+      if (this.drops.length < cap) this.drops.push(drop)
+      else if (i < (magic ? 10 : 48)) this.drops[this.cursor++ % cap] = drop
+      if (i < (magic ? 4 : 12)) {
         g.fx.spawn(
-          1,
+          25,
           x,
-          y + 0.17,
+          y + 0.14,
           z,
-          sin(a) * 2,
-          0.7 + r() * 2.1,
-          cos(a) * 2,
-          0.35 + r() * 0.71,
-          [0.49, 0.015, 0.032],
-          0.32 + r() * 0.37,
-          0.51,
+          drop.vx * 0.48,
+          0.18 + drop.vy * 0.31,
+          drop.vz * 0.48,
+          (close ? 0.27 : 0.45) + r() * 0.56,
+          [0.53, 0.022, 0.032],
+          0.3 + r() * 0.39,
+          close ? 0.47 : 0.63,
         )
+      }
     }
     const p = g.player
-    const distance = Math.hypot(x - p.x, z - p.z)
     const pan = ((x - p.x) * cos(g.yaw) - (z - p.z) * sin(g.yaw)) / Math.max(distance, 0.01)
     const strength = (magic ? 0.52 : 1) / (1 + 0.087 * distance)
     if (!magic && distance < 5) g.cam.shake = Math.max(g.cam.shake, 0.24 * strength)
-    g.sound.play('impact', strength, 0.62, pan)
-    g.sound.play('pop', 0.87 * strength, 0.54 + 0.2 * r(), pan)
-    if (!magic) g.sound.foley('splat', strength, pan)
+    if (this.soundDelay <= 0) {
+      this.soundDelay = 0.063
+      g.sound.play('impact', strength, 0.52 + 0.22 * r(), pan)
+      g.sound.play('pop', 0.72 * strength, 0.54 + 0.2 * r(), pan)
+      if (!magic) g.sound.foley('splat', strength, pan)
+    }
     for (const n of g.guests) {
       if (n.mode !== 'free') continue
       const dx = n.x - x,
         dz = n.z - z,
         d = Math.hypot(dx, dz)
       if (d > 4.2 || !g.town.sight({ x, z }, n)) continue
-      n.fear = Math.max(n.fear, 2.3)
-      n.startle = 0.58
-      n.delay = 0
+      if (d < 1.6) n.fear = Math.max(n.fear, 2.1)
       const f = (5 * (1 - d / 4.2)) / Math.max(d, 0.15)
       n.vx += f * dx
       n.vz += f * dz
     }
+  }
+  // A fully wound throw creates new targets for a follow-up grab. The
+  // projectile is already gone, so it cannot collide with its own blast.
+  blast(x: number, y: number, z: number) {
+    const g = this.g
+    const radius = 3.35
+    for (const n of g.guests) {
+      if (n.mode !== 'free' && n.mode !== 'ragdoll') continue
+      const dx = n.x - x,
+        dz = n.z - z
+      const d = Math.hypot(dx, dz, n.lift + 0.53 - y)
+      if (d >= radius || !g.town.sight({ x, z }, n, y + 0.08, n.lift + 0.54)) continue
+      const power = 1 - d / radius
+      const impulse = (1 + 6 * power) / Math.max(0.14, d)
+      g.ragdolls.knock(n, dx * impulse, 2 + power * 3, dz * impulse)
+    }
+    const hue: P = g.leaf ? [0.19, 1, 0.43] : [1, 0.39, 0.066]
+    g.reign.art.flare([x, y + 0.12, z], hue, 1.09)
+    if (y < 0.94) g.reign.art.shock({ x, z }, radius, hue)
+    if (y < 0.17) this.rubble.emit(x, z, radius, hue, 0.73)
+    g.sound.play('impact', 0.68, 0.46)
   }
   stomp(speed: number) {
     const g = this.g,
@@ -165,7 +270,7 @@ export class Impacts {
         hits++
       } else {
         const push = (12 * (1 - d / 4.5)) / Math.max(0.1, d)
-        g.ragdolls.knock(n, push * x, 1.8, push * z, 0.45)
+        g.ragdolls.knock(n, push * x, 3.2 + 1.9 * (1 - d / 4.5), push * z, 0.45)
         n.fear = 2.5
         n.stun = 0.62
       }
@@ -198,7 +303,20 @@ export class Impacts {
         0.78,
       )
     }
+    if (p.y < 0.05) this.rubble.emit(p.x, p.z, reach * 1.74, g.leaf ? [0.21, 0.84, 0.31] : [1, 0.26, 0.026])
     g.cam.shake = 0.34
+    g.combat.impact(hits ? 1 : 0.26)
+    this.mark(
+      p.x,
+      p.z,
+      reach * 1.42,
+      reach * 1.42,
+      0,
+      p.y + 0.014,
+      undefined,
+      g.leaf ? [0.21, 0.84, 0.31] : [1, 0.26, 0.026],
+    )
+    g.combat.stomp(hits)
     if (hits) {
       g.havoc.record('stomp', hits)
       this.crushed += hits
@@ -206,56 +324,169 @@ export class Impacts {
       g.say((hits > 1 ? hits + ' auf einen Streich!' : 'Plattgemacht!') + '  +' + 90 * hits, 1)
     }
   }
+  private jet(d: Drop) {
+    if (d.age > 0.46) return
+    const { fx, camera } = this.g
+    const back = Math.min(d.age, 0.166)
+    const width = d.r * (1.85 - d.age * 2.3)
+    const eye = camera.position
+    const span = mul(unit(cross([d.vx, d.vy, d.vz], [eye.x - d.x, eye.y - d.y, eye.z - d.z])), width)
+    let prev: P = [d.x, d.y, d.z]
+    for (let i = 1; i <= 5; i++) {
+      const t = back * (i / 5)
+      const pt: P = [d.x - d.vx * t, d.y - d.vy * t - 0.5 * gravity * t * t, d.z - d.vz * t]
+      fx.strip(
+        pt,
+        prev,
+        span,
+        span,
+        1 - i / 5,
+        1 - (i - 1) / 5,
+        d.color,
+        clamp((0.46 - d.age) * 6.8),
+        23,
+        d.age + d.r * 191,
+      )
+      prev = pt
+    }
+  }
   draw(dt: number) {
+    this.soundDelay -= dt
     this.fragments.draw(dt)
+    this.fragments.debris.draw(dt, (x, z, r) => this.mark(x, z, r, r * 1.35, x + z))
+    this.rubble.update(dt)
     const m = this.shock
+    if (this.g.movement.diving) {
+      const g = this.g,
+        p = g.player
+      const r = 1.48 + 0.13 * g.reign.tier + (g.reign.fury ? 1.16 : 0)
+      const floor = g.town.support(p, 0.383, p.y) + 0.035
+      const hue: P = g.leaf ? [0.23, 0.86, 0.46] : [1, 0.41, 0.054]
+      g.fx.quad(p.x, floor, p.z, [r, 0, 0], [0, 0, r], hue, 0.69, 13, g.clock)
+      for (const side of [-1, 1]) {
+        const x = p.x + cos(g.yaw) * side * 0.31,
+          z = p.z - sin(g.yaw) * side * 0.31
+        g.fx.quad(
+          x,
+          p.y + 0.51,
+          z,
+          [0.24 * cos(g.yaw), 0, -0.24 * sin(g.yaw)],
+          [0, 0.62, 0],
+          hue,
+          0.78,
+          17,
+          g.clock,
+          side,
+        )
+      }
+    }
     if (m.age < 0.4) {
       m.age += dt
       const r = 0.58 + 5.2 * (1 - (1 - clamp(m.age / 0.4)) ** 2)
+      this.g.fx.quad(
+        m.x,
+        m.y + 0.033,
+        m.z,
+        [r * 0.87, 0, 0],
+        [0, 0, r * 0.87],
+        this.g.leaf ? [0.3, 0.91, 0.29] : [1, 0.36, 0.076],
+        1 - clamp(m.age / 0.4),
+        24,
+        m.age,
+        m.z,
+      )
       this.g.fx.quad(m.x, m.y + 0.05, m.z, [r, 0, 0], [0, 0, r], [1, 0.81, 0.48], 0.8 - 2 * m.age, 8, r)
     }
     const { fx, camera } = this.g
     const yaw = camera.rotation.y,
       u = cos(yaw),
       w = -sin(yaw)
-    for (let i = this.spots.length - 1; i >= 0; i--) {
-      const m = this.spots[i]
+    for (const list of [this.spots, this.beads])
+      for (let i = 0; i < list.length; i++) {
+        const m = list[i]
+        m.age += dt
+        const life = m.magic ? 13 : list === this.beads ? 24 : 72
+        if (m.age > life) {
+          list.splice(i--, 1)
+          continue
+        }
+        if (
+          (m.x - camera.position.x) ** 2 + (m.z - camera.position.z) ** 2 >
+          (list === this.beads ? 324 : 1444)
+        )
+          continue
+        const spread = 1 - 0.5 * Math.exp(-m.age * 18) - 0.15 * Math.exp(-m.age * 1.78)
+        const width = m.width * spread,
+          depth = m.depth * spread
+        const a = sin(m.angle),
+          b = cos(m.angle)
+        fx.quad(
+          m.x,
+          m.y,
+          m.z,
+          m.normal ? [width * m.normal[2], 0, -width * m.normal[0]] : [width * b, 0, -width * a],
+          m.normal ? [0, depth, 0] : [depth * a, 0, depth * b],
+          m.magic ?? [0.49, 0.016, 0.027],
+          (m.magic ? 0.84 : 0.936) * clamp((life - m.age) / 5),
+          m.magic ? 21 : m.normal ? 12 : 10,
+          m.age,
+          m.seed,
+        )
+      }
+    for (let i = this.prints.length - 1; i >= 0; i--) {
+      const m = this.prints[i]
       m.age += dt
-      const life = m.magic ? 13 : 65
-      if (m.age > life) {
-        this.spots.splice(i, 1)
+      if (m.age > 15) {
+        this.prints.splice(i, 1)
         continue
       }
-      const spread = 1 - 0.62 * Math.exp(-m.age * 20)
-      const width = m.width * spread,
-        depth = m.depth * spread
-      const a = sin(m.angle),
-        b = cos(m.angle)
+      if ((m.x - camera.position.x) ** 2 + (m.z - camera.position.z) ** 2 > 256) continue
+      const c = cos(m.angle),
+        s = sin(m.angle)
       fx.quad(
         m.x,
-        m.y,
+        0.018,
         m.z,
-        m.normal ? [width * m.normal[2], 0, -width * m.normal[0]] : [width * b, 0, -width * a],
-        m.normal ? [0, depth, 0] : [depth * a, 0, depth * b],
-        m.magic ?? [0.49, 0.016, 0.027],
-        0.93 * clamp((life - m.age) / 5),
-        m.magic ? 21 : m.normal ? 12 : 10,
+        [c * 0.042 * m.side, 0, -s * 0.042 * m.side],
+        [s * 0.084, 0, c * 0.084],
+        [0.34, 0.009, 0.021],
+        m.wet * clamp((15 - m.age) * 0.33),
+        27,
         m.age,
-        m.seed,
+        m.x,
       )
     }
     for (let i = this.drops.length - 1; i >= 0; i--) {
       const d = this.drops[i]
+      d.age += dt
       d.x += d.vx * dt
       d.z += d.vz * dt
-      d.y += (d.vy - 7 * dt) * dt
-      d.vy -= 14 * dt
+      d.y += (d.vy - 0.5 * gravity * dt) * dt
+      d.vy -= gravity * dt
+      if (d.y > 0.018 && !this.g.town.clear(d.x, d.z, 0.014, d.y)) {
+        if (d.jet) {
+          const wall = this.g.town.wallAt(d)
+          if (wall)
+            this.mark(
+              wall.x,
+              wall.z,
+              Math.min(wall.w, d.r * 2.4),
+              Math.min(wall.h, d.r * 4.41),
+              0,
+              d.y,
+              wall.normal,
+            )
+        }
+        this.drops.splice(i, 1)
+        continue
+      }
       if (d.y <= 0.018) {
         if (d.r > 0.059 && this.g.town.clear(d.x, d.z, d.r))
           this.mark(d.x, d.z, d.r * 1.48, d.r * 2.43, Math.atan2(d.vx, d.vz))
         this.drops.splice(i, 1)
         continue
       }
+      if (d.jet) this.jet(d)
       const along = (d.vx * u + d.vz * w) * 0.024
       const length = Math.hypot(along, d.vy * 0.024) || 0.001
       const sx = along / length,
@@ -271,7 +502,7 @@ export class Impacts {
         0.98,
         11,
         0,
-        i,
+        d.r * 191,
       )
     }
   }

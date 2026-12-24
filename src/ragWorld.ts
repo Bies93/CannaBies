@@ -24,6 +24,7 @@ export class RagWorld {
   private at: Jolt.RVec3
   private rot: Jolt.Quat
   private hook: Jolt.Body
+  private hookVelocity: P = [0, 0, 0]
   private player: Jolt.Body
   private playerAdded = false
   private tether?: Jolt.Constraint
@@ -258,6 +259,7 @@ export class RagWorld {
     set.mSpace = J.EConstraintSpace_LocalToBodyCOM
     set.mPoint1.Set(0, 0, 0)
     set.mPoint2.Set(0, 0.034, -0.012)
+    this.hookVelocity.fill(0)
     this.tether = set.Create(this.hook, chest)
     this.system.AddConstraint(this.tether)
     J.destroy(set)
@@ -283,7 +285,7 @@ export class RagWorld {
     this.vec.Set(x, y, z)
     this.api.SetLinearVelocity(body.GetID(), this.vec)
   }
-  moveHook(goal: P, dt: number) {
+  moveHook(rig: Skeleton, goal: P, dt: number) {
     if (!this.tether) return
     const cur = this.hook.GetPosition()
     const x = cur.GetX(),
@@ -293,6 +295,21 @@ export class RagWorld {
       b = goal[1] - y,
       c = goal[2] - z
     const t = Math.min(1, (dt * 22) / Math.max(0.001, Math.hypot(a, b, c)))
+    // Distribute the change of momentum along the captured body. A single
+    // impulse at the collar would turn a long pull into a forward flip.
+    const v = this.hookVelocity
+    const dx = (a * t) / dt - v[0],
+      dy = (b * t) / dt - v[1],
+      dz = (c * t) / dt - v[2]
+    v[0] = (a * t) / dt
+    v[1] = (b * t) / dt
+    v[2] = (c * t) / dt
+    const limit = Math.min(1, (dt * 175) / Math.max(0.001, Math.hypot(dx, dy, dz)))
+    for (let i = 0; i < rig.bodies.length; i++) {
+      const weight = i < 4 ? 0.985 : i % 6 === 3 || i % 6 === 0 ? 0.65 : 0.875
+      const impulse = rig.parts[i].mass * weight * limit
+      this.push(rig.bodies[i], dx * impulse, dy * impulse, dz * impulse)
+    }
     this.at.Set(x + t * a, y + t * b, z + t * c)
     this.rot.Set(0, 0, 0, 1)
     this.api.MoveKinematic(this.hook.GetID(), this.at, this.rot, dt)

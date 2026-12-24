@@ -91,14 +91,14 @@ export class Cinema {
         mat.setTexture('sundial', this.map)
         mat.setTexture('architecture', this.permanent)
       }
-      if (!['ACTOR', 'TOWN', 'PROP', 'BOWL'].includes(mode)) continue
+      if (!['ACTOR', 'TOWN', 'PROP', 'BOWL', 'RUBBLE'].includes(mode)) continue
       const person = people.find((a) => a.mesh === mesh)
       if (!person && mode === 'ACTOR') continue
       let caster = staticSets.get(mode)
       if (!caster) {
         const defines = ['#define OCCLUSION']
         if (mode === 'ACTOR' && mesh.name === 'Held') defines.push('#define HERO')
-        if (mode === 'ACTOR' || mode === 'TOWN') defines.push('#define ' + mode)
+        if (mode === 'ACTOR' || mode === 'TOWN' || mode === 'RUBBLE') defines.push('#define ' + mode)
         caster = new ShaderMaterial(
           'Schatten · ' + mesh.name,
           scene,
@@ -115,7 +115,10 @@ export class Cinema {
               'leftLeg',
               'rightLeg',
               'stepMix',
+              'acting',
+              'wear',
               'gripTarget',
+              'strokePose',
             ],
             defines,
           },
@@ -126,15 +129,22 @@ export class Cinema {
           caster.setVector4('pose', person.pose)
           caster.setVector4('motion', person.motion)
           caster.setVector4('rig', person.rig)
-          if (mesh.name === 'Held') caster.setVector4('gripTarget', game.grip.target)
+          if (mesh.name === 'Held') {
+            caster.setVector4('gripTarget', game.grip.target)
+            caster.setVector4('strokePose', game.combat.pose)
+          }
           if ('feet' in person) {
             const feet = (person as (typeof game.guests)[number]).feet
             caster.setVector4('leftLeg', feet.left.angles)
             caster.setVector4('rightLeg', feet.right.angles)
             caster.setVector4('stepMix', feet.body)
-            caster.setArray4('doll', (person as (typeof game.guests)[number]).skin)
+            const visitor = person as (typeof game.guests)[number]
+            caster.setArray4('doll', visitor.skin)
+            caster.setVector4('acting', visitor.life.acting)
+            caster.setVector4('wear', visitor.life.wear)
           }
-        } else staticSets.set(mode, caster)
+        } else if (mode === 'RUBBLE') caster.setVector4('pose', mesh.metadata.rupture)
+        else staticSets.set(mode, caster)
         this.casters.push(caster)
       }
       const fixed = mode === 'TOWN' && !mesh.name.startsWith('Platzpalme')
@@ -202,7 +212,7 @@ export class Cinema {
         if (!n.mesh.isEnabled()) continue
         const dissolving = n.dissolve.w > 0
         if (proxy.isEnabled() === dissolving) proxy.setEnabled(!dissolving)
-        n.feet.update(n.pose, n.motion.x, n.rig)
+        n.feet.update(n.pose, n.motion.x, n.rig, n.life.acting.y, n.life.rhythm)
         const p = n.mesh.position
         const dist2 = (eye.x - p.x) ** 2 + (eye.y - p.y - 0.35) ** 2 + (eye.z - p.z) ** 2
         const far =

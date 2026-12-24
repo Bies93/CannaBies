@@ -244,7 +244,7 @@ uniform vec3 eye;
 varying float propCover;
 #endif
 #ifdef HERO
-uniform vec4 gripTarget;
+uniform vec4 gripTarget,strokePose;
 #endif
 #if defined(ACTOR) && !defined(HERO)
 varying vec3 rest;
@@ -252,11 +252,44 @@ uniform vec4 leftLeg,rightLeg,stepMix;
 ${skinMotion}
 #endif
 uniform float clock; uniform vec4 motion;
+#if defined(HERO) || defined(HAND) || defined(FRAGMENT) || defined(RUBBLE)
+varying vec3 bindPoint;
+uniform vec4 stains;
+#endif
 varying vec3 N,W,C;
 varying vec2 U;
 mat2 spin(float a){float s=sin(a),c=cos(a);return mat2(c,s,-s,c);}
 void main(){
+ #if defined(HERO) || defined(HAND) || defined(FRAGMENT) || defined(RUBBLE)
+ bindPoint=position;
+ #endif
  vec3 p=position,n=normal;C=color.rgb;U=uv;surface=color.a;
+ #ifdef RUBBLE
+ {
+   // All vertices of a shard have one seed. Advance the collision front,
+   // one ballistic flight and a damped bounce in the same space as the sun.
+   float i=color.a;
+   vec3 jitter=fract(vec3(.754877,.56984,.381966)*i+pose.w*vec3(.132,.53,.74));
+   float angle=i*2.399963+pose.w+jitter.z*.32;
+   float ring=pose.y*(.115+.42*jitter.y);
+   float age=pose.x-ring*.043;
+   float t=max(0.,age);
+   float launch=(1.87+3.46*jitter.x)*pose.z;
+   float fly=launch/8.225;
+   float bounce=max(0.,t-fly);
+   float height=max(0.,t*(launch-8.225*t))+max(0.,bounce*(.31*launch-8.225*bounce));
+   float travel=min(t,fly)+.48*min(bounce,.31*fly);
+   float turn=angle+travel*(jitter.z-.51)*24.;
+   float size=pose.z*smoothstep(-.018,.024,age)*(1.-smoothstep(fly*1.29+.065,fly*1.29+.35,t));
+   if(lighting.z<1.5 && i>31.5)size=0.;
+   p*=size;
+   p.xy=spin(turn)*p.xy;n.xy=spin(turn)*n.xy;
+   p.xz=spin(angle)*p.xz;n.xz=spin(angle)*n.xz;
+   p.xz+=vec2(cos(angle),sin(angle))*(ring+travel*(1.37+1.79*jitter.z));
+   p.y+=height+size*(i<13.?.078:.034);
+   U=vec2(t,position.y);
+ }
+ #endif
  #ifdef TOWN
  if(color.a>39.5 && color.a<40.5){p.x+=.055*sin(clock*2.1+p.z*1.47+p.y*.63);p.y+=.041*cos(clock*1.93+p.x*1.49);}
  #endif
@@ -341,6 +374,10 @@ ${actorMotion}
 }`
 const fs = `
 precision highp float;
+#if defined(HERO) || defined(HAND) || defined(FRAGMENT) || defined(RUBBLE)
+varying vec3 bindPoint;
+uniform vec4 stains;
+#endif
 varying vec3 N,W,C;
 varying vec2 U;
 uniform vec3 eye;
@@ -352,7 +389,8 @@ uniform sampler2D tex,shade,heroMap;
 uniform vec4 pose,rig,complexion;
 #if defined(ACTOR) && !defined(HERO)
 varying vec3 rest;
-uniform vec4 dissolve;
+uniform vec4 dissolve,acting,wear;
+uniform sampler2D prints;
 #endif
 ${lightingLibrary}
 ${eventUniforms}
@@ -396,7 +434,8 @@ ${actorSurface}
  if(dissolve.w>0.){
    vec2 crust=rest.xy*vec2(23.4,17.2)+rest.zz*vec2(11.,-8.);
    float fleck=.5*valueNoise(crust)+.3*valueNoise(crust*2.7)+.2*valueNoise(crust*.43);
-   float lip=clamp(rest.y*.71+.56*(fleck-.27),0.,1.)-dissolve.w;
+   float cut=rest.y+rest.x*mix(.57,-.57,step(.81,dissolve.g));
+   float lip=clamp(abs(cut-.67)*1.13+.44*(fleck-.27),.01,1.)-dissolve.w;
    if(lip<0.) discard;
    float hot=exp(-lip*11.4);
    lit=lit*mix(.83,.19,hot)+dissolve.rgb*(hot*1.6+.17)+vec3(1.,.87,.55)*exp(-lip*61.);
@@ -404,10 +443,44 @@ ${actorSurface}
  #endif
  #endif
 ${equipmentSurface}
+ #ifdef RUBBLE
+ float grit=hash21(floor((bindPoint.xz+bindPoint.y*vec2(.59,-.76))*112.));
+ lit*=.78+.38*grit;
+ float fractured=1.-smoothstep(-.044,.016,U.y+.021*grit);
+ lit+=complexion.rgb*fractured*exp(-U.x*5.7)*1.57;
+ #endif
  #ifdef FRAGMENT
- float fleck=valueNoise(W.xy*66.+W.z*57.);
- lit*=.73+.43*fleck;
- lit+=vec3(.83,.62,.48)*pow(max(0.,dot(n,normalize(sun+v))),32.)+.175*fres;
+ vec2 fleshUV=bindPoint.xy*52.+bindPoint.z*vec2(36.,-43.);
+ float fleck=valueNoise(fleshUV)+.44*valueNoise(fleshUV*3.1);
+ float tendon=exp(-abs(fleck-.71)*37.);
+ lit*=.38+.72*fleck;
+ lit+=vec3(.39,.115,.076)*tendon+.098*fres*sky;
+ lit+=vec3(.93,.68,.51)*pow(max(0.,dot(n,normalize(sun+v))),46.)*(.46+.47*fleck);
+ #endif
+ #if defined(HERO) || defined(HAND)
+ {
+ // Bind-space spatter sticks to the animated leather and the rubber soles.
+ #ifdef HAND
+ float wetness=motion.z>0.?stains.x:stains.z;
+ vec3 q=bindPoint*1.41;
+ #else
+ float partId=abs(surface);
+ float wetness=partId==5.?stains.y:partId>=9.?(surface>0.?stains.x:stains.z):0.;
+ vec3 q=bindPoint;
+ #endif
+ if(wetness>.003){
+   vec2 st=(q.xy+vec2(.66,-.81)*q.z)*18.+stains.w;
+   float mass=valueNoise(st*.47)*.44+valueNoise(st*1.46)*.33+valueNoise(st*4.2)*.23;
+   vec2 cell=st*1.72;
+   float bead=length(fract(cell)-.5);
+   float trail=1.-smoothstep(.07,.17,bead);
+   mass=max(mass,trail*step(.74,hash21(floor(cell))));
+   float edge=.824-.268*wetness;
+   vec3 tint=vec3(.46,.018,.033)*(.43+.74*key*mask+.39*mass);
+   tint+=wetness*(.38*fres*sky+.62*pow(max(0.,dot(reflect(-v,n),sun)),28.));
+   lit=mix(lit,tint,smoothstep(edge-.025,edge+.023,mass)*smoothstep(.0,.26,wetness)*.95);
+ }
+ }
  #endif
  #ifdef BOWL
  float fire=pose.z;
@@ -439,10 +512,14 @@ export function shader(scene: Scene, name: string, mode = '', tex?: Texture, sha
         'rig',
         'complexion',
         'gripTarget',
+        'strokePose',
+        'stains',
         'leftLeg',
         'rightLeg',
         'stepMix',
         'dissolve',
+        'acting',
+        'wear',
         'clock',
         'motion',
         'lighting',
@@ -458,6 +535,7 @@ export function shader(scene: Scene, name: string, mode = '', tex?: Texture, sha
         'sundial',
         'architecture',
         'heroMap',
+        'prints',
         'district',
         'grain',
         'stone',

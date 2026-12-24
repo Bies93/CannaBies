@@ -125,7 +125,12 @@ export const eventGrade = `
      float strip=exp(-abs(reflect(-v,n).y-.42)*13.);
      vec3 metal=lit*(.79+.31*scratch+.55*key*mask)+vec3(1.,.786,.412)*gloss;
      metal+=sky*strip*.37+col*.153+vec3(.73,.942,1.)*fres*.336;
-     if(surface>62.5 && surface<63.5) metal=flame*1.23+vec3(.079,.026,.008);
+     if(surface>62.5 && surface<63.5) metal=mix(metal,flame,.52)+vec3(.16,.086,.041)*(.51+fres);
+     if(surface>64.5 && surface<65.5) {
+        float tipGrain=valueNoise(W.xy*27.+W.z*19.);
+        metal=lit*(.69+.38*tipGrain)+vec3(.34,.48,.12)*(.24+.63*key+.56*fres);
+        metal+=vec3(.99,.88,.48)*gloss;
+     }
      if(surface>63.5 && surface<64.5) metal=lit*.79+col*.09+fres*.104;
      lit=metal;
    }

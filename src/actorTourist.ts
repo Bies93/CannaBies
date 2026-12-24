@@ -17,5 +17,5 @@ export function tourist(i: number) {
   arms(g, d)
   backpack(g, d)
   portrait(g, d)
-  return Object.assign(g, attachPortrait(g, d))
+  return Object.assign(g, attachPortrait(g, d), { outfit: d })
 }

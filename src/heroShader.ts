@@ -32,13 +32,17 @@ export const heroMotion = `
  bool leafHero=rig.z<1.32;
  float hip=rig.x,knee=rig.y,ankle=.195,len=hip-ankle;
  float pace=smoothstep(.35,1.,run),air=smoothstep(.193,.976,abs(stride))*pace;
- float bounce=len*run*(mix(-.058,-.115,pace)+air*(.149+.048*sprint))*(1.-jump);
+ float brace=max(0.,strokePose.w);
+ float dive=max(0.,-strokePose.w);
+ float bounce=-.168*brace*(1.-jump)+len*run*(mix(-.058,-.115,pace)+air*(.149+.048*sprint))*(1.-jump);
  if(id==1.||id==2.||id==5.){
    float front=stride*side,swing=max(0.,-side*cycle),back=max(0.,-front);
    float horiz=front*run*(.491+.018*sprint)*(1.+(.442+.041*sprint)*(1.-stride*stride));
    float reach=.99987+bounce/len-swing*(.341+.103*back)*run;
    horiz=mix(horiz,side*.463,jump);
    reach=mix(reach,side>.0?.512:.791,jump);
+   horiz=mix(horiz,side*.126,dive);
+   reach=mix(reach,.963,dive);
    vec2 aim=len*vec2(-reach,horiz);
    float a=hip-knee,b=knee-ankle;
    float ab=clamp(length(aim),abs(a-b)+.0001,len*(.999995-.019*run));
@@ -88,13 +92,16 @@ export const heroMotion = `
      bool leading=caught&&side==sign(gripTarget.w);
      float reach=grasp*(caught?(leading?1.:.197):(side>0.?1.:.274));
      float motionPhase=stride*side*run;
+     float drive=side>0.?strokePose.y:strokePose.z;
+     float wind=max(0.,-drive),cut=max(0.,drive);
+     float action=wind+cut;
      if(id>=9.){
        if(id>9.){
          // Finger extension, a later closing of the palm and thumb opposition.
          bool outer=leafHero&&side>0.;
          vec3 hinge=wrist+vec3(side*((id-11.5)*.045+.011),leafHero?(outer?-.178:-.162):-.191,.006);
          float op=smoothstep(.053,.737,reach)*(1.-.71*smoothstep(.767,1.,reach));
-         if(leading)op=(.36+.64*reach)*(1.-smoothstep(1.356,1.614,abs(gripTarget.w)));
+         if(leading)op=(.36+.64*reach)*(1.-smoothstep(1.25,1.72,abs(gripTarget.w)));
          if(id<14.){
            float curve=smoothstep(.0,.121,hinge.y-p.y);
            float fan=(id-11.5)*(.136*op+(outer?.122:.014)*(1.-run));
@@ -102,7 +109,11 @@ export const heroMotion = `
            p.xy=hinge.xy+spin(hook)*(p.xy-hinge.xy);
            n.xy=spin(hook)*n.xy;
            float curl=.402*op-.291*run-.083*cos(t*1.87+id*.239);
-           if(leading)curl-=1.12*max(0.,gripTarget.w-2.);
+           curl-=action*(leafHero?.47:.82);
+           if(leading){
+             float grip=smoothstep(1.13,1.93,gripTarget.w);
+             curl-=grip*(.63+.27*curve)+.57*max(0.,gripTarget.w-2.);
+           }
            p.yz=hinge.yz+spin(curl)*(p.yz-hinge.yz);
            n.yz=spin(curl)*n.yz;
            p.x+=side*(id-11.5)*.012*op*curve;
@@ -132,6 +143,8 @@ export const heroMotion = `
      if(id>3.){
        float curl=-run*(.58+.365*max(0.,-motionPhase))-.316*jump;
        curl=mix(curl,leafHero?-.633:-.372,reach);
+       curl=mix(curl,-1.47,wind);
+       curl=mix(curl,leafHero?-.74:-.52,cut);
        p.yz=elbow.yz+spin(curl)*(p.yz-elbow.yz);
        n.yz=spin(curl)*n.yz;
        float extend=side*reach*(leafHero?.246:.111);
@@ -146,9 +159,17 @@ export const heroMotion = `
      lift=mix(lift,leafHero?.192:.327,reach);
      float pump=(.95-.512*abs(lateral))*motionPhase+.257*run+.067*cos(1.91*t+side)+.237*jump*side;
      pump=mix(pump,leafHero?-1.379:-.898,reach);
+     // Open the shoulder during anticipation. The forearm follows through
+     // across the body and uncurls into the trailing side of the arc.
+     lift=mix(lift,1.26,wind);
+     lift=mix(lift,.39+brace*.42,cut);
+     pump=mix(pump,.49-1.6*dive,wind);
+     pump=mix(pump,-1.28+.57*brace,cut);
      p-=shoulder;
      p.xy=spin(side*lift)*p.xy;n.xy=spin(side*lift)*n.xy;
      p.yz=spin(pump)*p.yz;n.yz=spin(pump)*n.yz;
+     float crossBody=side*(cut*.93-wind*.31);
+     p.xz=spin(crossBody)*p.xz;n.xz=spin(crossBody)*n.xz;
      p+=shoulder;
      if(inhale>.0||leading){
        // Solve both wrists against the neck. Targets are converted from the
@@ -204,6 +225,10 @@ export const heroMotion = `
      // downwind by their distance from it and ripple independently.
      float tip=length(position.xy-vec2(0.,.947));
      float flex=tip*tip;
+     // Fold the right fan back while the glove carries a guest.
+     float fold=grasp*smoothstep(.15,1.08,position.x)*smoothstep(.5,1.,gripTarget.w);
+     p.xz=spin(.62*fold)*p.xz;
+     n.xz=spin(.62*fold)*n.xz;
      p.z+=flex*(.021*sin(t*2.7+position.x*5.)-.081*run+.021*cycle*run);
      p.y+=flex*.008*cos(t*2.18+position.x*5.79);
      p.x+=tip*.012*sin(t*2.53+position.y*1.31);
@@ -213,14 +238,14 @@ export const heroMotion = `
      p.z+=loose*(.0047*sin(t*3.1)+.031*run*cycle);
    }
    float upper=arm?1.:smoothstep(hip-.127,hip+.164,position.y);
-   float twist=upper*run*.084*cycle;
+   float twist=upper*(run*.084*cycle+strokePose.x);
    p.xz=spin(twist)*p.xz;n.xz=spin(twist)*n.xz;
-   float lean=upper*(run*.119+.084*sprint+.037*grasp+${drawAngle}*inhale-.065*jump);
+   float lean=upper*(.23*brace+.119*dive+run*.119+.084*sprint+.037*grasp+${drawAngle}*inhale-.065*jump);
    p.yz=vec2(hip,0.)+spin(lean)*(p.yz-vec2(hip,0.));
    n.yz=spin(lean)*n.yz;
    // Roll the torso around the hip instead of tipping the soles into
    // the ground when strafing.
-   float bank=upper*(-lateral*.157+.058*cycle*run);
+   float bank=upper*(-.141*strokePose.x-lateral*.157+.058*cycle*run);
    p.xy=vec2(0.,hip)+spin(bank)*(p.xy-vec2(0.,hip));n.xy=spin(bank)*n.xy;
    p.y+=upper*(1.-run)*(1.-inhale)*.009*sin(t*2.16);
  }

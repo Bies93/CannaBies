@@ -3,6 +3,7 @@ import type { Guest } from './gameplayCrowd'
 import { sin, cos, clamp, pi, type P } from './geo'
 import { dist, type Point } from './physics'
 import { SpellArt, amber, jade, violet } from './spellArt'
+import { front, type Strike } from './combat'
 import { powerHUD } from './powerHUD'
 
 export const milestones = [0, 3, 7, 13, 22]
@@ -18,19 +19,6 @@ export const relics = [
 export const vulnerable = (n: Guest) => n.mode === 'free' || n.mode === 'ragdoll'
 const point = (n: Guest): P => [n.x, n.lift + n.size * 0.63, n.z]
 export type Field = Point & { age: number; radius: number; delay: number; leaf: boolean }
-type Strike = Point & {
-  y: number
-  age: number
-  yaw: number
-  leaf: boolean
-  length: number
-  arc: number
-  targets: number
-  hits: number
-  empowered: boolean
-  jumps: number
-}
-
 // Every final outcome passes through eliminate() or ritual(), never both.
 // Inventory, ragdoll contacts, the bounty and timed objectives keep their own rules.
 export class Reign {
@@ -46,7 +34,11 @@ export class Reign {
   wait = 0
   interval = 1
   private rising = 0
-  private strike?: Strike
+  strike?: Strike
+  private nextBeat = 1
+  private chainTime = 0
+  private queued = 0
+  private chainLeaf = false
   field?: Field
   private lastReward = 0
   private announcement = 0
@@ -80,7 +72,7 @@ export class Reign {
   get castPose() {
     if (this.g.carried || this.g.smoke) return 0
     return Math.max(
-      this.strike ? sin(pi * clamp(this.strike.age / 0.47)) : 0,
+      this.strike ? sin(pi * clamp(this.strike.age / (this.strike.beat === 3 ? 0.64 : 0.46))) : 0,
       this.field ? sin(pi * clamp(this.field.age / 0.65)) : 0,
     )
   }
@@ -96,6 +88,8 @@ export class Reign {
     this.field = undefined
     this.relic = 1
     this.strike = undefined
+    this.nextBeat = 1
+    this.queued = this.chainTime = 0
     this.art.reset()
   }
   announce(message: string, sub: string, priority = 1, duration = 2.45) {
@@ -131,7 +125,8 @@ export class Reign {
     }
     this.lastReward = milestones[this.tier]
     this.rising = 1.52
-    this.wait = g.cooldown = 0
+    if (!this.strike) this.wait = 0
+    g.cooldown = 0
     if (this.tier === 4) g.havoc.refill()
     this.announce(
       'Stufe ' + ['I', 'II', 'III', 'IV', 'V'][this.tier] + ' · ' + this.title,
@@ -200,6 +195,13 @@ export class Reign {
     g.sound.play('vortex', 0.83, leaf ? 1.32 : 0.74)
     g.say(leaf ? 'Dornenkäfig · E zum Greifen' : 'Höllenschlund!', 0.99)
   }
+  detonate() {
+    const f = this.field
+    if (!f || f.age >= f.delay) return false
+    // Buffer a fast double tap until the field is visible.
+    f.delay = Math.min(f.delay, Math.max(0.27, f.age + 0.001))
+    return true
+  }
   private erupt(dt: number) {
     const f = this.field!,
       g = this.g
@@ -209,7 +211,7 @@ export class Reign {
       let hits = 0
       for (const n of g.guests) {
         if (!vulnerable(n) || dist(f, n) > f.radius || !g.town.sight(f, n, 0.83, n.lift + 0.53)) continue
-        this.destroy(n, f.leaf ? jade : amber)
+        this.destroy(n, f.leaf ? jade : amber, f)
         hits++
       }
       for (const b of g.props.bodies) {
@@ -222,29 +224,36 @@ export class Reign {
       }
       this.art.flare([f.x, 0.6, f.z], f.leaf ? jade : amber, 1.56)
       this.art.shock(f, f.radius, f.leaf ? jade : amber)
+      g.throws.impacts.rubble.emit(f.x, f.z, f.radius, f.leaf ? jade : amber, 1.08)
       g.cam.shake = Math.max(g.cam.shake, 0.21)
+      if (hits) g.combat.impact(0.84)
       g.sound.cue(f.leaf ? 'briar' : 'eclipse')
       if (hits) g.say((f.leaf ? 'Geerntet' : 'Gegrillt') + ' · ' + hits + ' Treffer  +' + hits * 110, 1)
     }
     if (f.age > f.delay + 0.78) this.field = undefined
   }
-  attack() {
+  interruptStrike() {
+    this.strike = undefined
+    this.queued = this.chainTime = 0
+  }
+  attack(buffer = true) {
     const g = this.g,
       p = g.player
-    if (
-      g.finished ||
-      g.smoke ||
-      g.carried ||
-      g.havoc.crushing ||
-      g.throws.aiming ||
-      g.movement.diving ||
-      this.wait > 0 ||
-      this.strike
-    )
+    if (g.finished || g.smoke || g.carried || g.havoc.crushing || g.throws.aiming || g.movement.diving) return
+    if (this.strike || this.wait > 0) {
+      if (buffer && this.wait < 0.16) this.queued = 0.165
       return
+    }
+    const beat = this.chainTime > 0 && this.chainLeaf === g.leaf ? this.nextBeat : 1
+    this.chainLeaf = g.leaf
+    this.nextBeat = (beat % 3) + 1
+    this.queued = 0
+    const finisher = beat === 3
     const burst = this.tier && this.relic === 1
-    this.interval = (1.55 - this.tier * 0.14) * (burst ? 0.72 : 1)
+    const base = finisher ? 1.32 : beat === 1 ? 0.79 : 0.77
+    this.interval = Math.max(finisher ? 0.67 : 0.465, base * (1 - this.tier * 0.04) * (burst ? 0.72 : 1))
     this.wait = this.interval
+    this.chainTime = this.wait + 0.72
     const empowered = this.bong > 0
     this.strike = {
       x: p.x,
@@ -253,61 +262,97 @@ export class Reign {
       age: 0,
       yaw: g.yaw,
       leaf: g.leaf,
-      length: (g.leaf ? 7.7 : 6.7) + this.tier * 0.9 + (empowered ? 3 : 0),
-      arc: (g.leaf ? 0.49 : 0.71) + this.tier * 0.055 + (empowered ? 0.17 : 0),
-      targets: (g.leaf ? 3 : 4) + this.tier + (empowered ? 3 : 0),
+      beat,
+      length: (finisher ? 5.8 : g.leaf ? 7.7 : 6.7) + this.tier * 0.9 + (empowered ? 3 : 0),
+      arc: finisher
+        ? pi
+        : (g.leaf ? 0.49 : 0.71) + this.tier * 0.055 + (empowered ? 0.17 : 0) + (beat === 2 ? 0.18 : 0),
+      targets: finisher ? Infinity : (g.leaf ? 3 : 4) + this.tier + (empowered ? 3 : 0),
       hits: 0,
       empowered,
       jumps: (this.tier && this.relic === 3 ? 1 : 0) + (empowered && this.joint ? 2 : 0),
     }
-    g.sound.cue(g.leaf ? 'briar' : 'cut')
-    g.cam.shake = Math.max(0.086, g.cam.shake)
+    if (finisher) g.sound.play('vortex', 0.46, 1.52)
   }
-  // The travelling crescent checks the entire distance advanced this frame.
-  // Its origin and facing are locked at cast time, including in first person.
+  // Sweep the distance travelled since the last frame. Sample the hand's
+  // origin on release so a sprint during the windup does not leave it behind.
   private sweep(dt: number) {
     const s = this.strike
     if (!s) return
     const g = this.g,
-      t = s.age
+      before = front(s)
     s.age += dt
-    const progress = (age: number) => clamp((age - 0.074) / 0.315)
-    if (s.age >= 0.074 && t <= 0.389) {
-      const min = progress(t) * s.length,
-        max = progress(s.age) * s.length
-      const inside = (p: Point, h: number, pad: number) => {
-        const d = dist(p, s)
-        const facing = (p.x - s.x) * sin(s.yaw) + (p.z - s.z) * cos(s.yaw)
-        return (
-          d <= max + pad &&
-          d >= min - pad &&
-          facing >= d * cos(s.arc) - pad &&
-          g.town.sight(s, p, s.y + 1.12, h)
-        )
+    const now = front(s),
+      finish = s.beat === 3
+    if (before < 0) {
+      s.x = g.player.x
+      s.z = g.player.z
+      s.y = g.player.y
+      s.yaw = g.yaw
+      if (now >= 0) {
+        g.sound.cue(s.leaf ? 'briar' : 'cut')
+        if (finish) {
+          g.sound.play('impact', 0.72, 0.52)
+          this.art.shock(s, s.length, s.leaf ? jade : amber)
+        }
       }
+    }
+    if (now >= 0 && before < 1) {
+      const start = clamp(before) * s.length,
+        end = clamp(now) * s.length
+      const nearby: Guest[] = []
       for (const n of g.guests) {
+        if (!vulnerable(n)) continue
+        const d = dist(s, n)
+        if (d > end + 0.32 || d < start - 0.32) continue
+        const facing = (n.x - s.x) * sin(s.yaw) + (n.z - s.z) * cos(s.yaw)
+        if (!finish && facing < d * cos(s.arc) - 0.23) continue
+        if (g.town.sight(s, n, s.y + 1.12, n.lift + 0.42)) nearby.push(n)
+      }
+      nearby.sort((a, b) => dist(s, a) - dist(s, b))
+      for (const n of nearby) {
         if (s.hits >= s.targets) break
-        if (!vulnerable(n) || !inside(n, n.lift + 0.42, 0.37)) continue
-        this.destroy(n, s.leaf ? jade : amber)
+        if (!vulnerable(n)) continue
+        this.destroy(n, s.leaf ? jade : amber, s)
+        if (!s.hits) g.combat.impact(finish ? 0.98 : 0.45)
         s.hits++
         if (s.jumps) {
           this.chain(n, s.jumps)
           s.jumps = 0
         }
       }
+      for (const b of g.props.bodies) {
+        const d = dist(s, b)
+        if (
+          d > end ||
+          d <= start ||
+          (!finish && (b.x - s.x) * sin(s.yaw) + (b.z - s.z) * cos(s.yaw) < d * cos(s.arc))
+        )
+          continue
+        if (!g.town.sight(s, b, s.y + 0.95, b.y)) continue
+        const v = (finish ? 10 : 5) / Math.max(d, 0.2)
+        b.vx += (b.x - s.x) * v
+        b.vz += (b.z - s.z) * v
+        b.vy = finish ? 5 : 2.4
+        b.kicked = 1.6
+      }
     }
-    if (s.age >= 0.49) {
-      if (s.hits > 1) g.say((s.leaf ? 'Dornenfächer' : 'Glutsichel') + ' · ' + s.hits + ' auf einmal!', 0.91)
+    if (s.age >= (finish ? 0.64 : 0.46)) {
+      if (s.hits > 1)
+        g.say(
+          (finish ? 'Rundschlag' : s.leaf ? 'Dornenfächer' : 'Glutsichel') + ' · ' + s.hits + ' auf einmal!',
+          0.91,
+        )
       this.strike = undefined
     }
   }
-  private destroy(n: Guest, color: P) {
+  private destroy(n: Guest, color: P, from: Point = this.g.player) {
     if (!vulnerable(n)) return
     const g = this.g,
       a = point(n)
-    const d = Math.max(0.2, dist(n, g.player))
-    this.art.flare(a, color, 0.55)
-    g.splat(n, n.x, n.z, ((n.x - g.player.x) * 4) / d, ((n.z - g.player.z) * 4) / d, 13, a[1], [0, 1, 0], color)
+    const d = Math.max(0.2, dist(n, from))
+    this.art.flare(a, color, 0.46)
+    g.splat(n, n.x, n.z, ((n.x - from.x) * 8) / d, ((n.z - from.z) * 8) / d, 13, a[1], [0, 1, 0], color)
     g.points += 110
     g.havoc.record('spell')
     this.spellKills++
@@ -328,7 +373,7 @@ export class Reign {
       const other = this.nearest(from, 4.65)
       if (!other) break
       this.art.bolt([from.x, 0.68, from.z], point(other), violet)
-      this.destroy(other, violet)
+      this.destroy(other, violet, from)
       from = other
     }
   }
@@ -338,7 +383,7 @@ export class Reign {
       radius = 2.63
     for (const n of this.g.guests)
       if (vulnerable(n) && dist(at, n) < radius && this.g.town.sight(at, n, 0.79, n.lift + 0.48))
-        this.destroy(n, violet)
+        this.destroy(n, violet, at)
     this.art.shock(at, radius, violet)
   }
   tick(dt: number) {
@@ -352,8 +397,11 @@ export class Reign {
     this.joint = Math.max(0, this.joint - dt)
     this.bong = Math.max(0, this.bong - dt)
     this.wait = Math.max(0, this.wait - dt)
-    if (g.keys.has('KeyX')) this.attack()
+    this.chainTime -= dt
     this.sweep(dt)
+    if (g.carried || g.movement.diving) this.queued = 0
+    if (g.keys.has('KeyX') || this.queued > 0) this.attack(false)
+    this.queued = Math.max(0, this.queued - dt)
     if (this.field) this.erupt(dt)
   }
   draw(dt: number, menu: boolean) {

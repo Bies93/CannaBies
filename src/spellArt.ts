@@ -1,5 +1,6 @@
 import type { Game } from './game'
 import type { Point } from './physics'
+import { front, type Strike } from './combat'
 import type { Field } from './reign'
 import { type P, add, mul, sub, unit, cross, clamp, sin, cos, tau, pi } from './geo'
 import { omen, source, nova, sigil } from './eventLight'
@@ -13,15 +14,6 @@ export const amber: P = [1, 0.243, 0.027],
 const honey: P = [1, 0.72, 0.161],
   ash: P = [0.286, 0.177, 0.196],
   white: P = [0.87, 0.98, 1]
-type Slash = Point & {
-  y: number
-  age: number
-  arc: number
-  length: number
-  yaw: number
-  leaf: boolean
-  empowered: boolean
-}
 type Arc = { from: P; to: P; age: number; color: P }
 type Wave = Point & { age: number; r: number; color: P }
 
@@ -62,10 +54,11 @@ export class SpellArt {
   }
   // The smoke ribbon grows from the glove when the player deliberately
   // grabs someone outside normal arm's reach. It follows the lift in Grip.
-  smokeGrip(hand: P, start: P, t: number) {
+  smokeGrip(hand: P, start: P, t: number, lift: number) {
     const delta = sub(start, hand)
     const spread = sin(pi * t)
-    const width = 0.092 * spread
+    const width = 0.116 * spread
+    const hue = this.g.leaf ? jade : amber
     const yaw = this.g.yaw
     for (const side of [-1, 1]) {
       let last = hand
@@ -76,10 +69,11 @@ export class SpellArt {
         const arc = side * sin(pi * f) * spread
         const k = f * 7.7 - t * 9.2
         tip[0] += cos(yaw) * arc * 0.17 * sin(k)
-        tip[1] += arc * 0.19 * cos(k)
+        tip[1] += arc * 0.19 * cos(k) + f * lift
         tip[2] -= sin(yaw) * arc * 0.17 * sin(k)
-        this.stripe(last, tip, width, jade, 0.48 * spread, 4)
-        if (i % 3 === 0) this.sprite(tip, 0.16, 0.12, jade, 0.24 * spread, 1, t, i)
+        const span: P = [0.68 * width * cos(yaw), width, -0.68 * width * sin(yaw)]
+        this.g.fx.strip(last, tip, span, span, (i - 1) / 13, f, hue, spread * 0.94, this.g.leaf ? 26 : 22, t)
+        if (i % 3 === 0) this.sprite(tip, 0.16, 0.12, hue, 0.24 * spread, 1, t, i)
         last = tip
       }
     }
@@ -247,52 +241,161 @@ export class SpellArt {
       this.sprite(pos, 0.037, 0.131, color, 0.86 * sin(pi * u), 2)
     }
   }
-  slash(s: Slash) {
-    const g = this.g
-    const t = clamp((s.age - 0.074) / 0.315),
-      h = clamp((0.49 - s.age) * 6.14)
-    const color = s.leaf ? jade : amber
-    if (t <= 0) return
-    const steps = light.z > 1 ? 28 : 17
-    for (let i = 0; i < steps; i++) {
-      const u = ((i + 0.5) * 2) / steps - 1
-      const a = s.yaw + u * s.arc
-      const reach = t * s.length
-      const d = reach * (1 - 0.047 * u * u)
-      const x = s.x + sin(a) * d,
-        z = s.z + cos(a) * d
-      if (!g.town.sight(s, { x, z }, s.y + 1.1, 0.55)) continue
-      const y = 0.53 + s.y * (1 - t) + 0.44 * (1 - t) + 0.38 * u + 0.077 * sin(4 * u + 7 * t)
-      const half = ((d * s.arc) / steps) * 1.43
-      const f = h * (1 - u * u * 0.63)
-      g.fx.quad(x, y, z, [cos(a) * half, 0.019, -sin(a) * half], [0, 0.39, 0], color, f, 15)
-      this.stripe(
-        [x, y, z],
-        [x - sin(a) * 0.723, y + 0.02, z - cos(a) * 0.723],
-        0.117,
-        color,
-        f * 0.62,
-        s.leaf ? 3 : 4,
-      )
-      if (s.empowered) {
-        // A second gilded edge moves outwards with the player's slash.
-        const rim = 0.51 * (1 - t)
-        g.fx.quad(
-          x - rim * sin(a),
-          y + 0.24,
-          z - rim * cos(a),
-          [cos(a) * half, 0.019, -sin(a) * half],
-          [0, 0.27, 0],
-          honey,
-          f * 0.86,
-          15,
+  // Connected, tapered edges. A broken sightline cuts the ribbon itself,
+  // so an occluded sector never looks like a valid hit.
+  slash(s: Strike) {
+    const g = this.g,
+      t = clamp(front(s)),
+      ring = s.beat === 3
+    const age = s.age,
+      end = ring ? 0.64 : 0.46
+    const side = s.beat === 2 ? -1 : 1,
+      color = s.leaf ? jade : amber
+    const fade = clamp((end - age) * 8)
+    if (t === 0) {
+      const wind = age / (ring ? 0.185 : 0.108)
+      for (const sign of ring ? [-1, 1] : [side]) {
+        const a = g.yaw + sign * (1.64 - wind * 0.76)
+        const palm: P = [s.x + sin(a) * 0.89, s.y + (s.leaf ? 1.06 : 1.43) + wind * 0.17, s.z + cos(a) * 0.89]
+        this.sprite(palm, 0.43, 0.45, color, 0.76 * wind)
+      }
+      return
+    }
+    const count = (light.z > 1 ? 34 : 18) * (ring ? 2 : 1)
+    let last: P | undefined,
+      span: P = [0, 0, 0],
+      tail: P = [0, 0, 0],
+      ridge: P = [0, 0, 0]
+    const range = t * s.length
+    for (let i = 0; i <= count; i++) {
+      const f = i / count,
+        u = 2 * f - 1,
+        a = s.yaw + u * s.arc
+      const x = sin(a),
+        z = cos(a)
+      const y =
+        s.y * (1 - t) +
+        0.51 +
+        0.52 * (1 - t) +
+        (ring ? 0.18 * sin(5 * a + age * 13) : side * u * (0.31 + 0.12 * t)) +
+        0.057 * sin(a * 8 + t * 4)
+      const pt: P = [s.x + x * range, y, s.z + z * range]
+      if (!g.town.sight(s, { x: pt[0], z: pt[2] }, s.y + 1.12, 0.51)) {
+        last = undefined
+        continue
+      }
+      const h = (ring ? 0.71 : 0.55) * (0.42 + 0.58 * sin(f * pi)) * (1 + 0.11 * sin(a * 18 + age * 31))
+      const w: P = [x * h * 0.53, h, z * h * 0.53]
+      const trail = add(pt, [-x * 0.52, 0.034, -z * 0.52])
+      const wake: P = [x * 0.59, 0.116, z * 0.59]
+      if (last) {
+        const prev = (i - 1) / count
+        g.fx.strip(
+          tail,
+          trail,
+          ridge,
+          wake,
+          prev,
+          f,
+          s.leaf ? [0.11, 0.59, 0.22] : [0.93, 0.074, 0.009],
+          0.64 * fade,
+          22,
+          age * 0.63,
         )
+        g.fx.strip(last, pt, span, w, prev, f, color, fade, 22, age)
+        if (s.empowered || ring) {
+          const offset = (u: number): P => [0, 0.21 + 0.105 * sin(tau * u + age * 11), 0]
+          g.fx.strip(
+            add(last, offset(prev)),
+            add(pt, offset(f)),
+            mul(span, 0.33),
+            mul(w, 0.33),
+            prev,
+            f,
+            honey,
+            fade * 0.9,
+            22,
+            age + 1.41,
+          )
+        }
       }
-      if (i % 3 === 0) {
-        this.sprite([x, y, z], 0.381, 0.41, color, f * 0.68)
-        if (s.leaf) this.stripe([x, 0.06, z], [x + 0.28 * sin(a), 1.52, z + 0.28 * cos(a)], 0.179, jade, f, 3)
-        else this.sprite([x, y, z], 0.285, 0.49, amber, f * 0.74, 17, g.clock, i)
+      if (i % 3 === 1) {
+        this.sprite(pt, 0.49, 0.59, color, 0.36 * fade)
+        if (s.leaf) {
+          const thorn: P = [pt[0] - 0.85 * x, pt[1] - 0.42, pt[2] - 0.85 * z]
+          this.stripe(thorn, add(pt, [0.37 * x, 0.41, 0.37 * z]), 0.23, jade, fade, 3)
+        } else this.sprite(pt, 0.36, 0.33 + 0.17 * sin(a * 21 + age * 32), amber, fade * 0.88, 17, age, i)
       }
+      last = pt
+      span = w
+      tail = trail
+      ridge = wake
+    }
+  }
+  private column(f: Field, fade: number) {
+    const g = this.g,
+      t = f.age / f.delay,
+      k = f.age - f.delay,
+      leaf = f.leaf
+    const count = light.z === 1 ? 4 : 8,
+      steps = light.z === 1 ? 10 : 17
+    const lift = clamp(f.age * 4.9)
+    const close = clamp(1 + k * 4.37) ** 2
+    for (let j = 0; j < count; j++) {
+      const phase = (tau * j) / count
+      let previous: P = [0, 0, 0],
+        edge: P = [0, 0, 0]
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps
+        const a = phase + f.age * (leaf ? 0.4 : 2.6) + u * (leaf ? 0.89 : 3.26)
+        const radius =
+          f.radius * (leaf ? 1 - u * (0.72 * close + 0.23) : (0.98 - 0.87 * u) * (1 - 0.66 * clamp(t)))
+        const h = lift * (leaf ? 1.34 + 0.85 * close : 0.59 + 0.9 * clamp(t))
+        const y = 0.054 + u * h + 0.26 * sin(pi * u) + u * u * clamp(k * 5) * (2.18 + 0.8 * sin(phase * 3))
+        const p: P = [f.x + sin(a) * radius, y, f.z + cos(a) * radius]
+        const width = (leaf ? 0.112 : 0.214) * (0.48 + sin(pi * u)) * (1 + close)
+        const next: P = [cos(a) * width, width * 0.82, -sin(a) * width]
+        if (i)
+          g.fx.strip(
+            previous,
+            p,
+            edge,
+            next,
+            (i - 1) / steps,
+            u,
+            leaf ? [0.24, 0.76, 0.35] : amber,
+            fade * (leaf ? 1 : 0.85),
+            leaf ? 26 : 22,
+            f.age + phase,
+          )
+        if (leaf && i % 4 === 2)
+          this.stripe(
+            p,
+            add(p, [-sin(a) * 0.36, 0.33, -cos(a) * 0.36]),
+            0.093,
+            [0.81, 0.62, 0.27],
+            fade * 0.79,
+            3,
+          )
+        previous = p
+        edge = next
+      }
+    }
+  }
+  moon(x: number, y: number, z: number, r: number, age: number, fade: number) {
+    if (r < 0.24) return
+    const count = light.z === 1 ? 24 : 48
+    const color: P = [1, 0.041, 0.016]
+    for (let i = 0; i < count; i++) {
+      const angle = (tau * i) / count + age * 0.32
+      const dx = sin(angle),
+        dz = cos(angle)
+      const height = (0.35 + sin(i * 7.41) ** 4 * 1.17) * fade
+      const foot: P = [x + r * dx, y + 0.06, z + r * dz]
+      const tip: P = [x + (r - 0.54) * dx, y + height, z + (r - 0.54) * dz]
+      this.stripe(foot, tip, 0.11, color, fade * 0.82)
+      this.sprite(foot, 0.28, height * 0.76, color, fade * 0.62, 17, age, i)
+      if (i % 2 === 0) this.sprite(tip, 0.195, 0.184, honey, 0.77 * fade)
     }
   }
   rift(f?: Field) {
@@ -304,12 +407,14 @@ export class SpellArt {
       color = f.leaf ? jade : amber
     const fade = clamp(f.age * 5) * clamp((0.76 - k) * 1.9)
     const R = f.radius
-    this.disc(f.x, f.z, R, color, fade * 0.78, 13, g.clock, 0.058, -f.age * 0.62)
-    this.disc(f.x, f.z, R * 1.207, color, fade, 8, 1.57, 0.081)
+    this.column(f, fade)
+    this.disc(f.x, f.z, R * 1.09, color, fade * 0.56, 24, Math.max(0, k), 0.029)
+    this.disc(f.x, f.z, R, color, fade * 0.58, 13, g.clock, 0.058, -f.age * 0.62)
+    this.disc(f.x, f.z, R * 1.207, color, fade * 0.72, 8, 2.48, 0.081)
     const count = light.z > 1 ? 24 : 14
     for (let i = 0; i < count; i++) {
       const a = (i * tau) / count
-      const radius = R * (f.leaf ? 1 : Math.max(0.034, 1 - t * t))
+      const radius = R * (f.leaf ? 1 : Math.max(0.034, 1 - t * t + 0.14 * sin(i * 8 + f.age * 2)))
       const x = f.x + sin(a + f.age) * radius,
         z = f.z + cos(a + f.age) * radius
       const h =
@@ -317,7 +422,7 @@ export class SpellArt {
           ? 0.29 + 0.33 * sin(i * 42) ** 2 + Math.min(t, 1) * 0.52
           : 0.36 + fade * (1.3 + 1.92 * sin(i * 367) ** 2)
       if (!f.leaf) {
-        this.sprite([x, h * 0.62, z], k < 0 ? 0.25 : 0.84, h, amber, 0.79 * fade, 17, g.clock, i)
+        this.sprite([x, h * 0.62, z], k < 0 ? 0.52 : 1.03, h, amber, 0.9 * fade, 17, g.clock, i)
         const angle = a + f.age * 2.17
         const r = R * ((f.age * 1.1 + i * 0.754) % 1)
         this.stripe(
@@ -333,6 +438,21 @@ export class SpellArt {
           this.stripe([f.x + R * sin(a), 0.1, f.z + R * cos(a)], [f.x, h * 0.58, f.z], 0.12, jade, 0.87 * fade)
       }
     }
-    if (k > 0) this.sprite([f.x, 1.09, f.z], 2.42, 3.67, color, fade * 0.74)
+    if (k > 0) {
+      this.sprite([f.x, 1.09, f.z], 2.42, 3.67, color, fade * 0.49)
+      for (let j = 0; j < 7; j++) {
+        const a = 2.399 * j
+        this.sprite(
+          [f.x + 0.42 * sin(a), 0.53 + k * 4.7, f.z + 0.42 * cos(a)],
+          1.26 + k * 0.86,
+          1.67 + k * 1.44,
+          f.leaf ? [0.14, 0.29, 0.12] : ash,
+          clamp(k * 6) * fade * 0.54,
+          25,
+          k,
+          j,
+        )
+      }
+    }
   }
 }

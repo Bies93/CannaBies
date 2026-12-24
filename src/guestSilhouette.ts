@@ -162,7 +162,7 @@ export function silhouette(id: number) {
   )
   if (d.hat !== 'none') {
     const straw = d.hat === 'straw'
-    g.use(straw ? M.straw : M.knit).skin(
+    g.use(straw ? M.straw : M.knit, B.hat).skin(
       d.cloth,
       [
         [1.078, 0.058, 0.074],

@@ -1,6 +1,6 @@
 import type { Game } from './game'
 import type { Guest } from './gameplayCrowd'
-import { clamp, sin, cos, tau, type P } from './geo'
+import { clamp, sin, cos, type P } from './geo'
 
 const contracts = [
   { event: 'spell', label: 'Besiege 3 Gäste mit Magie', goal: 3, bonus: 300 },
@@ -28,11 +28,15 @@ export class Havoc {
   private squeezeTime = 0
   private blast = { x: 0, z: 0, y: 0, t: 2, hits: 0, radius: 6.1 }
   constructor(private g: Game) {}
+  get moonAge() {
+    return this.blast.t
+  }
   get crushing() {
     return !!this.victim
   }
   get squeeze() {
-    return clamp(this.squeezeTime / 0.265)
+    const t = clamp(this.squeezeTime / 0.39)
+    return 0.49 * clamp(t * 2.9) + 0.51 * clamp((t - 0.58) * 2.39) ** 2
   }
   refill() {
     this.rage = maxRage
@@ -73,6 +77,8 @@ export class Havoc {
     g.releaseGuest(n)
     g.splat(n, x, z, sin(g.yaw) * 5, cos(g.yaw) * 5, 17, y, [0, 1, 0])
     this.crushed++
+    g.combat.squeeze()
+    g.combat.impact(0.84)
     this.record('crush')
     let h = 0
     for (const other of g.guests) {
@@ -97,6 +103,7 @@ export class Havoc {
     this.rage = 0
     this.blast = { x: g.player.x, z: g.player.z, y: g.player.y, t: 0, hits: 0, radius: g.reign.moonRadius }
     g.reign.art.eclipse()
+
     g.sound.cue('eclipse')
     g.sound.play('vortex', 0.93, 0.66)
   }
@@ -107,6 +114,8 @@ export class Havoc {
     s.t += dt
     const r = s.radius * clamp((s.t - 0.17) / 0.62),
       fade = clamp((1.22 - s.t) * 2.65)
+    if (last < 0.17 && s.t >= 0.17 && s.y < 0.05)
+      g.throws.impacts.rubble.emit(s.x, s.z, s.radius, crimson, 1.21)
     const angle = s.t * 1.52
     if (last < 0.79) {
       for (const n of g.guests) {
@@ -120,6 +129,7 @@ export class Havoc {
           continue
         const k = 4 / Math.max(0.1, d)
         g.splat(n, n.x, n.z, (n.x - s.x) * k, (n.z - s.z) * k, 16, n.lift + 0.44)
+        if (!s.hits) g.combat.impact(0.94)
         s.hits++
         this.moonKills++
         this.record('moon')
@@ -130,37 +140,39 @@ export class Havoc {
       g.say(s.hits ? 'Blutmond · ' + s.hits + ' Treffer  +' + s.hits * 120 : 'Blutmond · Kein Treffer', 1.22)
       g.sound.play('wave', 1, 0.84)
     }
-    const w = (s.radius + 0.15) * clamp(0.3 + s.t * 2.7),
+    const w = 0.36 + r,
       a = cos(angle) * w,
       b = sin(angle) * w
     g.fx.quad(s.x, s.y + 0.044, s.z, [a, 0, b], [-b, 0, a], crimson, fade, 13, s.t)
     if (r > 0) g.fx.quad(s.x, s.y + 0.11, s.z, [r * 1.2, 0, 0], [0, 0, r * 1.2], [1, 0.31, 0.06], fade, 8, r)
-    for (let i = 0; i < 32; i++) {
-      const direction = (tau * i) / 32 + angle * 0.12,
-        h = 0.14 + (0.47 + 0.4 * sin(17 * i + 11 * s.t)) * fade
-      g.fx.quad(
-        s.x + cos(direction) * r,
-        s.y + h * 0.53,
-        s.z + sin(direction) * r,
-        [0.12 * cos(g.yaw), 0, -0.12 * sin(g.yaw)],
-        [0, h, 0],
-        crimson,
-        0.8 * fade,
-        5,
-      )
-    }
+    g.reign.art.moon(s.x, s.y, s.z, r, s.t, fade)
   }
   update(dt: number, hand: P) {
     const g = this.g
     if (g.smoke) return
     if (this.victim) {
       const n = this.victim
-      this.squeezeTime += dt
+      if (!g.grip.inTransit) this.squeezeTime += dt
       const k = this.squeeze ** 2 * 0.7
       const p = n.mesh.position
       p.set(p.x + (hand[0] - p.x) * k, p.y + (hand[1] - p.y) * k, p.z + (hand[2] - p.z) * k)
       n.mesh.scaling.setAll(n.size * (1 - k))
       g.fx.quad(...hand, [0.44 * cos(g.yaw), 0, -0.44 * sin(g.yaw)], [0, 0.44, 0], crimson, this.squeeze, 5)
+      if (this.squeeze > 0.42 && this.squeeze < 0.97) {
+        const a = this.squeezeTime * 69
+        g.fx.spawn(
+          11,
+          hand[0],
+          hand[1] - 0.068,
+          hand[2],
+          sin(a) * 0.82,
+          -1.7,
+          cos(a) * 0.82,
+          0.033,
+          [0.56, 0.014, 0.026],
+          0.26,
+        )
+      }
       if (this.squeeze >= 1) this.burst(n, hand)
     }
     if (this.blast.t < 1.22) this.moon(dt)

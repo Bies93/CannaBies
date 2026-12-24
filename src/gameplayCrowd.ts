@@ -5,11 +5,15 @@ import { clamp, cos, sin, pi, tau, Vector4 } from './geo'
 import { dist, turn, wrap, type Point, type Town } from './physics'
 import type { Game } from './game'
 import { stage } from './ritual'
+import { CrowdSound, GuestLife } from './guestLife'
+import { guestPrints } from './guestPrints'
+import { LostHats } from './guestHats'
 
 export type Personality = 'vip' | 'runner' | 'tourist' | 'nervous'
 export type Guest = ReturnType<typeof actor> &
   Pick<ReturnType<typeof tourist>, 'nearStart' | 'middleCount'> &
   Point & {
+    life: GuestLife
     dissolve: Vector4
     feet: GuestStride
     id: number
@@ -263,7 +267,12 @@ export class Crowd {
   guests: Guest[] = []
   nav: EscapeFlow
   private routes: EscapeFlow[]
+  readonly sound: CrowdSound
+  readonly hats: LostHats
   constructor(private game: Game) {
+    this.sound = new CrowdSound(game)
+    this.hats = new LostHats(game)
+    const prints = guestPrints(game.scene)
     this.nav = new EscapeFlow(game.town)
     // One static reverse route per district. All routes share walkability
     // and a temporary queue with the dynamic escape field.
@@ -278,6 +287,10 @@ export class Crowd {
       const feet = new GuestStride()
       const skin = new Array<number>(33 * 4).fill(0)
       const dissolve = new Vector4(0, 0, 0, 0)
+      const life = new GuestLife(i, figure.outfit.female, figure.outfit.width * figure.outfit.deep)
+      person.mat.setTexture('prints', prints)
+      person.mat.setVector4('acting', life.acting)
+      person.mat.setVector4('wear', life.wear)
       person.mat.setVector4('dissolve', dissolve)
       person.mat.setArray4('doll', skin)
       person.mat.setVector4('leftLeg', feet.left.angles)
@@ -288,6 +301,7 @@ export class Crowd {
       const style = personality[i % 10]
       this.guests.push({
         ...person,
+        life,
         dissolve,
         skin,
         feet,
@@ -334,6 +348,8 @@ export class Crowd {
     }
   }
   reset() {
+    this.sound.reset()
+    this.hats.reset()
     this.nav.last = -1
     this.nav.tick = 0
     for (const n of this.guests) n.mode = 'gone'
@@ -378,6 +394,10 @@ export class Crowd {
     n.x = x
     n.z = z
     n.mode = 'free'
+    n.life.reset()
+    // Some tourists are already looking for company when the round opens.
+    if (start && n.id % 5 === 4) n.life.visit = 0
+    n.skin[129] = n.skin[130] = n.skin[131] = 0
     n.dissolve.w = 0
     n.step = n.id === 2 ? 2.45 : n.id * 2.15
     n.stride = n.aim = n.angle = start ? (startYaw[n.id] ?? rand() * tau) : rand() * tau
@@ -400,7 +420,8 @@ export class Crowd {
     n.scan = rand() * 0.1
     n.delay = rand() * 0.18
     n.alert = false
-    n.cruise = 1.47 + rand() * 0.58
+    n.cruise = n.personality === 'runner' ? 1.91 + rand() * 0.31 : 0.71 + rand() * 0.61
+    if (!start && n.life.nerve < 0.32) n.pause = 0.56 + rand() * 1.34
     n.speed = n.cruise
     n.vx = sin(n.angle) * n.speed
     n.vz = cos(n.angle) * n.speed
@@ -415,21 +436,79 @@ export class Crowd {
     n.pose.set(n.step, 1, 0, n.gait)
     n.motion.set(0, 0, 0, g.clock)
   }
-  private shout(n: Guest, d: number) {
-    const g = this.game,
-      p = g.player
-    if (n.cry > 0 || g.cry > 0 || d > 7.23) return
-    const pan = ((n.x - p.x) * cos(g.yaw) - (n.z - p.z) * sin(g.yaw)) / Math.max(d, 0.2)
-    const high = (n.id + Math.floor(n.id / 10)) % 2 === 1,
-      pitch = 1.025 + (n.id % 7) * 0.043 - (high ? 0.16 : 0)
-    g.sound.play(
-      'panic' + (high ? 3 + (n.id % 2) : n.id % 3),
-      (0.26 + 0.36 * clamp(1 - d / 6.81)) * (high ? 0.8 : 1),
-      pitch,
-      pan * 0.88,
-    )
-    n.cry = 3.73 + g.rng() * 2.4
-    g.cry = 0.5 + g.rng() * 0.52
+  // A crash in another part of the plaza is a local threat. Guests should
+  // flee away from what they witnessed, even when the player was far away.
+  incident(at: Point, intensity: number, bloody = false) {
+    const g = this.game
+    const radius = 3.15 + intensity * 4.08
+    for (const n of this.guests) {
+      if (n.mode !== 'free' && n.mode !== 'ragdoll') continue
+      const d = dist(at, n)
+      if (d >= radius || !g.town.sight(at, n, 0.69, n.lift + 0.53)) continue
+      const force = 1 - d / radius
+      if (bloody && d < 2.82) n.life.coat(n, at, clamp(1 - d / 2.82) * intensity)
+      if (n.mode !== 'free') continue
+      const toward = ((at.x - n.x) * sin(n.angle) + (at.z - n.z) * cos(n.angle)) / Math.max(0.05, d)
+      const delay = 0.035 + 0.031 * d + (toward < -0.1 ? 0.159 : 0) + 0.09 * n.life.nerve
+      n.life.witness(n, at, (0.52 + force) * intensity, delay)
+    }
+  }
+  private flinch(n: Guest, strength: number, dir: number, fall = false, pushX = 0, pushZ = 0) {
+    const l = n.life,
+      g = this.game
+    if (l.footing > 0 || n.mode !== 'free' || n.magnet > 0.03 || g.smoke || g.finished) return
+    n.sidestep = dir < 0 ? -1 : 1
+    n.fear = Math.max(1.46, n.fear)
+    n.delay = 0
+    n.pause = 0
+    l.footing = 1.14 + 0.68 * l.nerve
+    l.wear.w = clamp(l.wear.w + (fall ? 0.64 : 0.2))
+    this.sound.step(n, true)
+    this.sound.call(n, 'hit')
+    if (fall && g.ragdolls.active.size < 16) {
+      const vx = n.vx,
+        vz = n.vz
+      if (pushX || pushZ) g.ragdolls.knock(n, pushX, 0.49, pushZ, 0.81)
+      else g.ragdolls.knock(n, -vx * 0.56 + dir * 0.53, 0.31, -vz * 0.56, 0.37)
+      return
+    }
+    l.trip = 0.55
+    n.bump = 0.266
+    const drag = clamp(1 - strength * 0.054, 0.49, 0.87)
+    n.vx *= drag
+    n.vz *= drag
+  }
+  private trouble(n: Guest, dt: number) {
+    const l = n.life,
+      g = this.game
+    if (l.response > 0) {
+      l.response -= dt
+      if (l.response <= 0) {
+        if (!n.fear) n.pause = 0.062 + 0.17 * (1 - l.nerve)
+        n.startle = Math.max(n.startle, 0.46 + 0.12 * clamp(l.alarm))
+        n.fear = Math.max(n.fear, 1.28 + l.alarm)
+        n.delay = 0
+        n.dodge = 0
+        this.sound.call(n, l.alarm > 0.8 ? 'scream' : 'alarm')
+      }
+    } else l.alarm = Math.max(0, l.alarm - dt * 0.72)
+    if (l.breath < 0 && n.fear <= 0.24 && l.acting.z > 0.51) {
+      l.breath = 3.73 + g.rng() * 2.9
+      if (dist(n, g.player) < 6.6) this.sound.call(n, 'winded')
+    }
+    if (n.fear <= 0 || n.magnet > 0 || l.footing > 0 || n.speed < 1.6 || g.smoke) return
+    // A fallen guest obstructs the runner's shins. Never trip on somebody
+    // still flying overhead, behind a wall, or already getting back up.
+    for (const a of g.ragdolls.active.values()) {
+      const b = a.n
+      if (b.mode !== 'ragdoll' || a.stand > 0 || a.age < 0.12 || b.lift > 0.13) continue
+      const x = b.x - n.x,
+        z = b.z - n.z,
+        proj = x * n.vx + z * n.vz
+      if (proj <= 0 || x * x + z * z > 0.245 || !g.town.sight(n, b, 0.18)) continue
+      this.flinch(n, n.speed, x * n.vz - z * n.vx > 0 ? -1 : 1, n.speed > 2.56 + l.nerve)
+      break
+    }
   }
   private sense(n: Guest, d: number, dt: number) {
     const g = this.game,
@@ -449,7 +528,7 @@ export class Crowd {
         const impulse = (1.61 + g.difficulty * 0.86) / Math.max(0.1, r)
         n.vx = n.vx * 0.48 + dx * impulse
         n.vz = n.vz * 0.48 + dz * impulse
-        this.shout(n, d)
+        this.sound.call(n, 'scream')
       }
     }
     n.scan -= dt
@@ -470,13 +549,16 @@ export class Crowd {
     }
     if (n.alert && !g.smoke) {
       if (n.fear <= 0.25) {
+        n.life.guard =
+          (sin(n.angle) * (n.z - p.z) - cos(n.angle) * (n.x - p.x) < 0 ? -1 : 1) *
+          (0.51 + 0.49 * (1 - n.life.nerve))
         n.pause = onset[n.personality] * (g.difficulty === 0 ? 1.31 : g.difficulty === 2 ? 0.62 : 1)
         n.startle = 0.58
         n.delay = 0
         n.sidestep = g.rng() < 0.5 ? 1 : -1
-        this.shout(n, d)
+        this.sound.call(n, d < 3.6 || g.reign.castPose > 0 ? 'scream' : 'alarm')
       }
-      n.fear = n.personality === 'nervous' ? 2.2 : 1.55
+      n.fear = Math.max(n.fear, n.personality === 'nervous' ? 2.2 : 1.55)
     }
     if (g.smoke && !g.roll.active && (dist(stage, n) < 2.13 || Math.hypot(n.x, n.z - 1.33) < 1.76)) {
       n.fear = 1.1
@@ -486,7 +568,7 @@ export class Crowd {
   private plan(n: Guest, d: number) {
     const g = this.game,
       p = g.player
-    const anxious = n.fear > 0
+    let anxious = n.fear > 0
     const district = homeDistrict[n.id],
       home = districts[district]
     const homeDistance = home ? Math.hypot(n.x - home.x, n.z - home.z) : 0
@@ -504,11 +586,18 @@ export class Crowd {
           !anxious &&
           n.personality !== 'vip' &&
           b.startle > 0.23 &&
-          d < 7.5 &&
+          n.life.response <= 0 &&
+          (d < 8.7 || b.life.alarm > 0.47) &&
           r2 < 3.51 &&
           g.town.sight(n, b, 1)
         ) {
-          n.fear = 0.86
+          anxious = true
+          n.fear = 1.06
+          n.life.danger.x = b.x
+          n.life.danger.z = b.z
+          n.life.alarm = 0.34
+          n.life.guard = n.sidestep * 0.57
+          n.startle = 0.22
           n.pause = 0.069
           n.delay = 0.036
         }
@@ -516,7 +605,8 @@ export class Crowd {
           zz = dz + (n.vz - b.vz) * 0.21,
           dd = xx * xx + zz * zz
         if (dd < 1.75) {
-          const w = ((1.75 - dd) * 0.46) / Math.max(0.18, Math.sqrt(dd))
+          const w =
+            ((1.75 - dd) * (anxious ? 0.16 + 0.22 * n.life.nerve : 0.49)) / Math.max(0.18, Math.sqrt(dd))
           pushX += xx * w
           pushZ += zz * w
         }
@@ -527,6 +617,10 @@ export class Crowd {
         tz = g.smoke && !g.roll.active ? stage.z : p.z + p.vz * ahead
       let away =
         n.scatter > 0 ? Math.atan2(n.x - g.waveOrigin.x, n.z - g.waveOrigin.z) : Math.atan2(n.x - tx, n.z - tz)
+      if (n.life.response <= 0 && n.life.alarm > 0) {
+        const awayFromScene = Math.atan2(n.x - n.life.danger.x, n.z - n.life.danger.z)
+        away = turn(away, awayFromScene, clamp(n.life.alarm * (d < 2.3 ? 0.39 : d < 5 ? 0.8 : 2.99)))
+      }
       const clever = n.personality === 'runner' || n.personality === 'vip'
       if (n.scatter <= 0 && clever && d < 3.62 && n.dodge <= 0 && n.stun <= 0 && g.difficulty > 0) {
         n.dodge = 1.27 + g.rng() * 0.6
@@ -562,8 +656,8 @@ export class Crowd {
           }
         }
         n.aim = Math.atan2(target[0] - n.x, target[1] - n.z)
-        const jogging = g.time < 4.2 || n.personality === 'runner' || g.rng() > 0.39
-        n.cruise = jogging ? 1.24 + g.rng() * 0.91 : 0.42 + g.rng() * 0.29
+        const jogging = n.personality === 'runner' || g.rng() > 0.76
+        n.cruise = jogging ? 1.24 + g.rng() * 0.91 : 0.59 + g.rng() * 0.44
         if (!jogging && g.rng() < 0.21) n.pause = 0.63 + g.rng() * 1.04
       }
     }
@@ -571,11 +665,61 @@ export class Crowd {
     n.stride = g.town.steer(n, a, n.angle, p, anxious)
     n.delay = (anxious ? 0.078 : d > 22 ? 0.38 : 0.199) + g.rng() * 0.082
   }
+  private idle(n: Guest, dt: number, d: number) {
+    const l = n.life,
+      g = this.game
+    // Meet nearby pedestrians, turn toward them and take turns gesturing.
+    // Nobody waits for a partner once either of them notices danger.
+    const safe = !n.fear && !n.alert && l.response <= 0 && !n.stun && n.escape <= 0 && d > 2.25
+    if (
+      l.friend &&
+      (!safe || l.friend.mode !== 'free' || l.friend.fear || l.friend.life.friend !== n || n.pause <= 0)
+    ) {
+      l.friend = undefined
+      n.pause = n.startle > 0 ? Math.min(0.16, n.pause) : 0
+      n.delay = 0
+      n.wander = 0
+    }
+    if (safe && d > 3.5 && !l.friend && l.visit <= 0 && n.personality !== 'runner') {
+      l.visit = 6 + g.rng() * 11
+      for (const b of this.guests) {
+        if (
+          b === n ||
+          b.mode !== 'free' ||
+          b.personality === 'runner' ||
+          b.life.friend ||
+          b.fear ||
+          b.alert ||
+          b.life.response > 0 ||
+          b.escape > 0 ||
+          b.stun ||
+          b.life.visit > 6
+        )
+          continue
+        const range = dist(n, b)
+        if (range < 0.68 || range > 1.63 || dist(b, g.player) < 3.5 || !g.town.sight(n, b, 0.49)) continue
+        b.life.friend = n
+        l.friend = b
+        b.life.visit = l.visit
+        b.pause = n.pause = 2.57 + g.rng() * 2.13
+        break
+      }
+      if (!l.friend && l.nerve < 0.33) n.pause = 1.36 + g.rng() * 1.41
+    }
+    if (l.friend) {
+      n.stride = Math.atan2(l.friend.x - n.x, l.friend.z - n.z)
+      n.delay = 0.14
+    }
+    const chatting = l.friend
+      ? 0.5 + (l.friend.id < n.id ? 0.5 : -0.5) * sin(3.84 * g.clock + Math.min(n.id, l.friend.id) * 1.71)
+      : 0
+    const gesture = safe && n.pause > 0.12 ? (l.friend ? chatting : -0.84) : 0
+    n.skin[130] += (gesture - n.skin[130]) * (1 - Math.exp(-dt * 6.4))
+  }
   private move(n: Guest, dt: number, menu: boolean) {
     const g = this.game,
       p = g.player,
       d = dist(n, p)
-    n.cry -= dt
     n.fear = Math.max(0, n.fear - dt)
     n.delay -= dt
     n.wander -= dt
@@ -584,7 +728,12 @@ export class Crowd {
     n.dodge -= dt
     n.pause -= dt
     n.escape -= dt
-    if (!menu) this.sense(n, d, dt)
+    if (!menu) {
+      this.trouble(n, dt)
+      if (n.mode !== 'free') return
+      this.sense(n, d, dt)
+      this.idle(n, dt, d)
+    }
     if (n.delay <= 0) this.plan(n, d)
     // The title camera looks past a stationary model. Curve the passing
     // runners away from that foreground before they reach the crop.
@@ -599,6 +748,8 @@ export class Crowd {
         : n.fear > 0
           ? n.pace * (0.77 + 0.23 * g.difficulty) * (n.dodge > 0.91 ? 1.18 : 1)
           : n.cruise
+    if (n.life.trip > 0) speed *= 1 - 0.69 * Math.abs(n.life.acting.y)
+    if (n.fear > 0) speed *= 1 - 0.17 * clamp(Math.abs(wrap(n.stride - n.angle)) / 1.8)
     let fx = sin(n.angle) * speed,
       fz = cos(n.angle) * speed,
       response = 1 - Math.exp(-dt * (n.fear > 0 ? 11 : 6.6))
@@ -610,6 +761,7 @@ export class Crowd {
       dist(field, n) < field.radius &&
       g.town.sight(field, n, 0.89, n.lift + 0.51)
     n.magnet = clamp(n.magnet + (trapped && !field.leaf ? dt * 4.85 : -dt * 3.09))
+    n.skin[131] += (Number(!!trapped) - n.skin[131]) * (1 - Math.exp(-dt * 10))
     if (trapped) {
       const r = dist(field, n)
       const spiral = Math.atan2(field.x - n.x, field.z - n.z) + 0.68
@@ -632,6 +784,8 @@ export class Crowd {
     n.z += n.vz * dt
     const bump = g.town.resolve(n, 0.237, 0, n, 0.056)
     if (bump > 1.82 && n.stun <= 0) {
+      if (!menu && n.fear > 0 && !trapped && bump > 2.55) this.flinch(n, bump, n.sidestep, bump > 4.91)
+      if (n.mode !== 'free') return
       n.delay = 0
       n.escape = 0.36
     }
@@ -646,13 +800,26 @@ export class Crowd {
     // glances back at the pursuer are independent of the footstep clock.
     const blend = 1 - Math.exp(-dt * 13)
     n.gait += (Math.min(11.25, n.speed / n.size) - n.gait) * blend
-    n.step += dt * pi * cadence(n.gait) * clamp(n.gait * 2.35)
+    n.step +=
+      dt * pi * cadence(n.gait) * n.life.rhythm * clamp(n.gait * 2.35) * (1 + 0.23 * Math.abs(n.life.acting.y))
     n.bank +=
       (clamp(wrap(n.angle - oldYaw) / Math.max(0.0001, dt * 5.91), -1, 1) * clamp(n.speed * 0.75) - n.bank) *
       blend
-    const glance = clamp(wrap(Math.atan2(p.x - n.x, p.z - n.z) - n.angle), -1.04, 1.04)
-    const alert = panic * clamp(2.4 * sin(g.clock * 3.92 + n.id) - 1.2)
-    n.glance += (glance * alert + 0.134 * sin(g.clock * 1.87 + n.id) - n.glance) * (1 - Math.exp(-dt * 7.61))
+    const l = n.life
+    l.look -= dt
+    const target = l.alarm > 0.31 && l.response <= 0 ? l.danger : p
+    if (l.look <= 0) {
+      l.look = (panic ? 0.58 : 1.75) + g.rng() * (panic ? 0.96 : 2.43)
+      const bearing = wrap(Math.atan2(target.x - n.x, target.z - n.z) - n.angle)
+      l.gaze = panic ? clamp(bearing, -1.23, 1.23) : (0.5 - g.rng()) * 1.12
+    }
+    const turnHead = l.gaze * clamp(1.47 * (sin(g.clock * 0.97 + n.id) + 0.72)) * (panic ? 0.96 : 0.71)
+    const focus = n.startle > 0.23 ? target : l.friend
+    const glance = focus
+      ? clamp(wrap(Math.atan2(focus.x - n.x, focus.z - n.z) - n.angle), -1, 1) +
+        (l.friend ? turnHead * 0.19 : 0)
+      : turnHead
+    n.glance += (glance - n.glance) * (1 - Math.exp(-dt * 8.73))
     n.mesh.rotation.y = turn(
       n.mesh.rotation.y,
       trapped && !field.leaf ? n.angle + g.clock * 6 : n.angle,
@@ -690,17 +857,43 @@ export class Crowd {
         b.z -= nz * overlap
         const hit = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz
         if (hit > 0) {
-          a.vx += nx * hit * 0.57
-          a.vz += nz * hit * 0.57
-          b.vx -= nx * hit * 0.57
-          b.vz -= nz * hit * 0.57
-          if (hit > 3.1) {
+          const massA = a.life.build * a.size ** 3,
+            massB = b.life.build * b.size ** 3
+          const impulse = (hit * 1.08) / (massA + massB)
+          const intoA = Math.max(0, -a.vx * nx - a.vz * nz)
+          const intoB = Math.max(0, b.vx * nx + b.vz * nz)
+          a.vx += nx * impulse * massB
+          a.vz += nz * impulse * massB
+          b.vx -= nx * impulse * massA
+          b.vz -= nz * impulse * massA
+          if (hit > 1.92) {
             a.delay = b.delay = 0
             a.bump = b.bump = 0.266
-            if (hit > 6.36 && !menu && !this.game.smoke) {
-              this.game.ragdolls.knock(a, nx * hit * 0.39, 0.42, nz * hit * 0.39)
-              this.game.ragdolls.knock(b, -nx * hit * 0.39, 0.42, -nz * hit * 0.39)
-              break
+            if (!menu && !this.game.smoke && (a.fear > 0 || b.fear > 0) && !a.magnet && !b.magnet) {
+              // A shoulder check unbalances the lighter runner. Only a
+              // sufficiently hard, head-on impact drops both people.
+              const both = hit > 5.28 && Math.min(intoA, intoB) > 1.65
+              const balanceA = massA * (0.7 + a.life.nerve * 0.4) * (0.78 + intoA * 0.18)
+              const balanceB = massB * (0.7 + b.life.nerve * 0.4) * (0.78 + intoB * 0.18)
+              const side = nx * cos(a.angle) - nz * sin(a.angle) > 0 ? 1 : -1
+              this.flinch(
+                a,
+                hit,
+                side,
+                both || (hit > 3.32 && balanceA < balanceB),
+                nx * hit * 0.29,
+                nz * hit * 0.29,
+              )
+              this.flinch(
+                b,
+                hit,
+                -side,
+                both || (hit > 3.32 && balanceB <= balanceA),
+                -nx * hit * 0.29,
+                -nz * hit * 0.29,
+              )
+              if (a.mode !== 'free') break
+              if (b.mode !== 'free') continue
             }
           }
         }
@@ -720,14 +913,23 @@ export class Crowd {
         this.spawn(n)
       if (n.mode === 'splashed' && n.dissolve.w && n.mesh.isEnabled()) {
         // Freeze the last animation pose while its material flakes off.
-        n.dissolve.w += dt * 2.03
-        n.mesh.position.y += dt * (0.32 + n.dissolve.w * 0.71)
+        const recoil = dt * (1 - n.dissolve.w)
+        n.mesh.position.x += n.vx * recoil
+        n.mesh.position.z += n.vz * recoil
+        n.mesh.position.y += recoil * 0.87
+        n.dissolve.w += dt * 3.17
         if (n.dissolve.w >= 1) n.mesh.setEnabled(false)
       }
+      if (n.mode === 'free' || n.mode === 'caught' || n.mode === 'ragdoll' || n.mode === 'thrown')
+        n.life.update(n, dt)
       if (n.mode !== 'free') continue
       if (!menu || n.z >= stageBoundary) this.move(n, dt, menu)
     }
     this.separate(menu)
+    if (!menu) {
+      this.sound.update(dt)
+      this.hats.update(dt)
+    }
   }
   draw(n: Guest, menu: boolean) {
     const g = this.game,
@@ -764,7 +966,22 @@ export class Crowd {
     n.mesh.scaling.setAll(n.size)
     if (d > 30 && !menu) return
     g.fx.shadow(n.x, n.z, n.size, n.lift)
-    n.feet.update(n.pose, n.motion.x, n.rig)
+    n.feet.update(n.pose, n.motion.x, n.rig, n.life.acting.y, n.life.rhythm)
+    const foot = n.feet.left.contact ? -1 : n.feet.right.contact ? 1 : 0
+    if (!menu && n.lift < 0.041 && foot && foot !== n.life.foot && n.speed > 0.58) {
+      this.sound.step(n, false)
+      const heel = foot < 0 ? n.feet.left : n.feet.right
+      const c = cos(n.mesh.rotation.y),
+        s = sin(n.mesh.rotation.y)
+      const offset = foot * 0.044 * n.size
+      g.throws.impacts.footprint(
+        n,
+        n.x + c * offset + s * heel.sole * n.size,
+        n.z - s * offset + c * heel.sole * n.size,
+        foot,
+      )
+    }
+    n.life.foot = foot
     if (d < 17 && n.lift < 0.105 && topple < 0.34) {
       const yaw = n.mesh.rotation.y
       for (const side of [-1, 1]) {

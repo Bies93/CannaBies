@@ -2,6 +2,7 @@ import type { Game } from './game'
 import { Geo, shader, rng, sin, cos, clamp, type P, type Mesh } from './geo'
 import { light } from './lighting'
 import { gravity } from './gameplayMotion'
+import { GuestDebris } from './guestDebris'
 
 type Chip = {
   mesh: Mesh
@@ -19,10 +20,12 @@ const dark: P = [0.068, 0.011, 0.025]
 
 // A fixed number of irregular pieces share four geometries and one wet material.
 export class Fragments {
+  readonly debris: GuestDebris
   private pieces: Chip[] = []
   private cursor = 0
   constructor(private g: Game) {
     const material = shader(g.scene, 'Blut und Splitter', 'FRAGMENT')
+    this.debris = new GuestDebris(g, material)
     const rand = rng(1996)
     for (let i = 0; i < 56; i++) {
       let m: Mesh
@@ -57,28 +60,30 @@ export class Fragments {
     }
   }
   reset() {
+    this.debris.reset()
     this.cursor = 0
     for (const c of this.pieces) {
       c.mesh.setEnabled(false)
       c.life = 0
     }
   }
-  emit(x: number, y: number, z: number, n: P, energy: number) {
+  emit(x: number, y: number, z: number, n: P, energy: number, vx: number, vz: number, magic: boolean) {
     const r = Math.random
     const cap = light.z >= 3 ? 56 : light.z === 2 ? 32 : 16
-    for (let i = 0; i < (light.z >= 3 ? 14 : 7); i++) {
+    const total = magic ? (light.z === 3 ? 4 : 2) : light.z >= 3 ? 13 : 7
+    for (let i = 0; i < total; i++) {
       const c = this.pieces[this.cursor++ % cap],
         a = i * 2.4 + r() * 0.63
       const k = (1.34 + r() * 4.62) * energy
       c.x = x + n[0] * 0.15
       c.y = Math.max(0.15, y + n[1] * 0.135)
       c.z = z + n[2] * 0.15
-      c.vx = cos(a) * k + n[0] * 3
-      c.vz = sin(a) * k + n[2] * 3
+      c.vx = cos(a) * k + n[0] * 3 + vx * 0.133
+      c.vz = sin(a) * k + n[2] * 3 + vz * 0.133
       c.vy = (1.2 + r() * 5.4) * energy
       c.spin = (r() - 0.5) * 32
       c.life = 3.7 + 2.6 * r()
-      c.scale = 0.45 + 0.94 * r()
+      c.scale = (magic ? 0.62 : 1) * (0.64 + 1.12 * r())
       c.mesh.setEnabled(true)
       c.mesh.rotation.set(3 * r(), a, 3 * r())
       c.mesh.position.set(c.x, c.y, c.z)
@@ -111,7 +116,7 @@ export class Fragments {
       mesh.position.set(c.x, c.y, c.z)
       mesh.rotation.x += dt * c.spin
       mesh.rotation.z += dt * c.spin * 0.62
-      mesh.scaling.setAll(size)
+      mesh.scaling.set(size * (1.08 + 0.31 * sin(c.spin)), size * 0.84, size)
       if (c.y < 0.46)
         g.fx.quad(c.x, 0.019, c.z, [0.145 * size, 0, 0], [0, 0, 0.104 * size], dark, 0.64 * (1 - c.y / 0.46))
     }

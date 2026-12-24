@@ -2,12 +2,13 @@ import type Jolt from 'jolt-physics'
 import type { Game } from './game'
 import type { Guest } from './gameplayCrowd'
 import { clamp, cos, sin, type P } from './geo'
+import { gravity } from './gameplayMotion'
 import { bowlAxis, bowlLip } from './cityBong'
 import { palette } from './ragRig'
 import { RagWorld, type Skeleton } from './ragWorld'
 
 type Speed = { vx: number; vy: number; vz: number }
-export type Flight = { aimed: boolean; value: number; bounty: boolean; distance: number }
+export type Flight = { charge?: number; aimed: boolean; value: number; bounty: boolean; distance: number }
 type Hit = { point: P; normal: P; velocity: P; delay: number; surface: boolean; rim?: boolean }
 type Active = {
   n: Guest
@@ -16,6 +17,7 @@ type Active = {
   blend: number
   stand: number
   ground: boolean
+  launched: boolean
   flight?: Flight
   basket?: boolean
   hits: Set<number>
@@ -69,6 +71,7 @@ export class Ragdolls {
           }
       } else if (tag === 1) {
         if (velocity[1] < -2.65) this.noise = Math.max(this.noise, -velocity[1])
+        if (a.age > 0.06) a.launched = false
         a.ground = true
       }
     }
@@ -101,6 +104,7 @@ export class Ragdolls {
         blend: 0,
         stand: 0,
         ground: false,
+        launched: false,
 
         hits: new Set(),
       }
@@ -129,15 +133,25 @@ export class Ragdolls {
     for (const a of this.active.values()) this.stop(a.n)
     this.debt = this.noise = 0
   }
+  airborne(n: Guest) {
+    // A real launch is required. Dropping and grabbing the same guest
+    // repeatedly must never charge a throw.
+    const a = this.active.get(n.id)
+    return !!a?.launched && n.mode === 'ragdoll' && n.lift > 0.045 && !a.stand
+  }
   hold(n: Guest) {
     const a = this.wake(n)
     if (a.stand) a.blend = 0.068 * (1 - clamp(a.stand / 0.56))
     a.age = a.stand = 0
     a.ground = false
+    n.life.breath = 0.96 + 0.43 * n.life.nerve
+    a.launched = false
     a.hits.clear()
     a.impact = undefined
     this.pin = a
     this.world.attach(a.rig)
+    const chest = a.rig.bodies[2].GetPosition()
+    return [chest.GetX(), chest.GetY(), chest.GetZ()] as P
   }
   release(n: Guest, velocity: Speed, flight?: Flight) {
     const a = this.pin
@@ -171,6 +185,8 @@ export class Ragdolls {
       const a = this.active.get(n.id)
       if (!a) return
       a.age = a.stand = 0
+      a.ground = false
+      a.launched = vy >= 1.8
       for (const [i, b] of a.rig.bodies.entries()) {
         const m = a.rig.parts[i].mass
         this.world.push(b, m * vx, m * vy, m * vz)
@@ -180,12 +196,100 @@ export class Ragdolls {
     if (n.mode !== 'free') return
     const a = this.wake(n)
     n.mode = 'ragdoll'
+    if (vy > 2.42 || Math.hypot(vx, vz) > 3.4)
+      this.g.crowd.hats.release(n, n.x, n.lift + 1.077 * n.size, n.z, vx, vz)
+    n.life.wear.w = clamp(n.life.wear.w + 0.23)
+    this.g.crowd.sound.call(n, 'hit')
+    a.launched = vy >= 1.8
     const i = height > 0.99 ? 3 : height > 0.71 ? 2 : height > 0.48 ? 0 : 7 + (n.id % 2) * 6
     // Apply most of the momentum through the skeleton, then the local
     // impulse at the struck segment. A trip and a shoulder hit topple differently.
     for (const b of a.rig.bodies) this.world.speed(b, n.vx + 0.62 * vx, vy * 0.7, n.vz + 0.62 * vz)
     const mass = a.rig.parts[i].mass
     this.world.push(a.rig.bodies[i], vx * mass * 1.82, vy * mass * 1.4, vz * mass * 1.82)
+  }
+  // A point constraint alone leaves all three axes free. On a fast pull
+  // the pelvis can orbit the glove for seconds. Damp motion relative to
+  // the collar, applying bounded impulses instead of setting joint poses.
+  private steadyGrip(a: Active) {
+    const { bodies, parts } = a.rig,
+      chest = bodies[2]
+    const anchor = chest.GetPosition(),
+      v = chest.GetLinearVelocity()
+    const size = a.n.size
+    const life = a.n.life,
+      age = a.age
+    const cycle = age * (10.3 + life.nerve * 3.47) + 0.87 * sin(age * 4.3) + a.n.id * 2.39
+    // Kicks come in short, increasingly breathless bursts. They act on
+    // separate masses and never replace the collar joint or velocity at release.
+    const strain = clamp(0.24 + 0.69 * sin(3.43 * age + a.n.id) + 0.56 * cos(1.27 * age))
+    const struggle = clamp(0.25 + 0.58 * strain + 0.62 * Math.exp(-age * 1.1) + 0.4 * this.g.havoc.squeeze)
+    const q = chest.GetRotation()
+    const yaw = Math.atan2(
+      2 * (q.GetW() * q.GetY() + q.GetX() * q.GetZ()),
+      1 - 2 * (q.GetY() ** 2 + q.GetX() ** 2),
+    )
+    const c = cos(yaw),
+      s = sin(yaw)
+    // Twist towards the captor without locking pitch and roll. Limbs
+    // have to move in the torso's frame, not across each other.
+    const desired = this.g.yaw + Math.PI + 0.41 + 0.37 * struggle * sin(cycle * 0.38)
+    const angle = Math.atan2(sin(desired - yaw), cos(desired - yaw))
+    const av = chest.GetAngularVelocity()
+    this.world.spin(chest, av.GetX(), av.GetY() + (clamp(angle * 6.8, -6.1, 6.1) - av.GetY()) * 0.28, av.GetZ())
+    // The guest tries to look up at the captor. A bounded neck drive lets
+    // the head recoil and keeps its limits in force during a sharp turn.
+    const headBody = bodies[3],
+      headQ = headBody.GetRotation(),
+      omega = headBody.GetAngularVelocity()
+    const forwardY = 2 * (headQ.GetY() * headQ.GetZ() - headQ.GetW() * headQ.GetX())
+    const up = clamp(
+      0.33 + (this.g.at.mesh.layerMask ? 0 : this.g.look * 0.43) + 0.19 * struggle * sin(cycle * 0.57),
+      0.23,
+      0.68,
+    )
+    const tilt = (clamp((forwardY - up) * 14, -6, 6) - (omega.GetX() * c - omega.GetZ() * s)) * 0.38
+    this.world.spin(headBody, omega.GetX() + c * tilt, omega.GetY(), omega.GetZ() - s * tilt)
+    life.acting.z = 0.41 + 0.59 * struggle
+    life.acting.w = Math.max(life.acting.w, 0.57 * strain + 0.18 * Math.max(0, sin(cycle)))
+    for (const i of [0, 3, 6, 7, 9, 12, 13, 15]) {
+      const limb = bodies[i],
+        p = limb.GetPosition(),
+        speed = limb.GetLinearVelocity()
+      const head = i === 3,
+        torso = i === 0 || head,
+        foot = i === 9 || i === 15,
+        knee = i === 7 || i === 13
+      const side = i < 10 ? -1 : 1
+      const kick = side * sin(cycle)
+      const pullUp = 0.5 + 0.5 * cos(cycle * 0.82 + 0.6 * side)
+      const reach = 0.5 + 0.5 * sin(cycle * 0.71 + side * 1.36)
+      let dx, dy, dz
+      if (torso) {
+        dx = (head ? 0.039 : -0.051) * struggle * sin(cycle * 0.47)
+        dy = head ? 0.226 : -0.242
+        dz = head ? -0.036 + 0.041 * struggle * cos(cycle * 0.51) : 0.016
+      } else if (knee || foot) {
+        dx = side * ((foot ? 0.113 : 0.067) + 0.082 * struggle * pullUp)
+        dy = foot ? -0.74 + 0.31 * struggle * (0.5 + 0.5 * kick) : -0.42 + 0.128 * Math.max(0, kick) * struggle
+        dz = struggle * (foot ? 0.39 * kick - 0.03 : 0.16 + 0.12 * kick)
+      } else {
+        dx = side * (0.14 + struggle * (0.21 - 0.25 * reach))
+        dy = -0.216 + struggle * (0.423 * reach + 0.086 * pullUp)
+        dz = 0.092 + struggle * (0.123 + 0.12 * cos(cycle + side))
+      }
+      const pull = torso ? 251 : foot ? 118 : knee ? 75 : 165
+      const damping = torso ? 22 : foot ? 8 : knee ? 7 : 9
+      const assist = torso ? 0 : knee ? 3 : foot ? 7 : 13
+      const force = (error: number, dv: number) =>
+        clamp(pull * error - damping * dv, -48, 48) * step * parts[i].mass
+      this.world.push(
+        limb,
+        force(anchor.GetX() + (c * dx + s * dz) * size - p.GetX(), speed.GetX() - v.GetX()),
+        force(anchor.GetY() + dy * size + assist / pull - p.GetY(), speed.GetY() - v.GetY()),
+        force(anchor.GetZ() + (c * dz - s * dx) * size - p.GetZ(), speed.GetZ() - v.GetZ()),
+      )
+    }
   }
   private dynamicContacts(a: Active) {
     const g = this.g,
@@ -273,16 +377,23 @@ export class Ragdolls {
       [vx, vy, vz] = h.velocity
     g.splat(a.n, x, z, vx, vz, Math.hypot(vx, vy, vz), y, h.normal)
     g.throws.splats++
+    const charged = (a.flight?.charge ?? 0) >= 1
+    if (charged) g.throws.impacts.blast(x, y, z)
+    if (Math.hypot(g.player.x - x, g.player.z - z) < 11) g.combat.impact(charged ? 0.86 : 0.54)
     g.reign.impact(x, z)
-    const points = h.surface ? 150 : 100
+    const points = (h.surface ? 150 : 100) + (charged ? 75 : 0)
     g.points += points
-    g.say((h.surface ? 'Volltreffer!' : 'Bodenklatscher!') + '  +' + points, 0.89)
+    g.say((charged ? 'Kraftwurf!' : h.surface ? 'Volltreffer!' : 'Bodenklatscher!') + '  +' + points, 0.89)
     g.havoc.record('splat')
   }
   private pose(a: Active, dt: number) {
     const { n, rig } = a,
       g = this.g,
       held = a === this.pin
+    if (held && n.life.breath <= 0 && !g.smoke && !g.havoc.crushing) {
+      g.crowd.sound.call(n, 'struggle')
+      n.life.breath = 2.84 + g.rng() * 1.7
+    }
     const root = rig.bodies[0].GetPosition()
     const x = root.GetX(),
       y = root.GetY(),
@@ -302,16 +413,49 @@ export class Ragdolls {
       n.z = z
       g.town.resolve(n, 0.247)
       a.stand = 0.001
+      n.life.trip = 0
+      n.life.footing = 1.61
+      n.life.wear.w = clamp(n.life.wear.w + 0.26)
+      n.life.guard = n.sidestep * 0.72
+      g.crowd.sound.call(n, 'winded')
       n.pose.set(n.step, 0, 0.61, 0)
       n.motion.set(0, 0, 0, g.clock)
+    }
+    if (a.flight && !a.impact && a.age < 0.14 && a.age >= 0.092 && !n.skin[129] && speed > 10) {
+      const head = rig.bodies[3].GetPosition()
+      g.crowd.hats.release(n, head.GetX(), head.GetY(), head.GetZ(), vel.GetX(), vel.GetZ())
+    }
+    if (a.flight && !a.impact && speed > 5.5) {
+      const energy = a.flight.charge ?? 0
+      const hue: P = a.flight.aimed ? [0.56, 1, 0.26] : g.leaf ? [0.32, 0.93, 0.53] : [1, 0.46, 0.095]
+      const v: P = [vel.GetX(), vel.GetY(), vel.GetZ()]
+      const right: P = [cos(g.yaw) * 0.082, 0, -sin(g.yaw) * 0.082]
+      for (const side of [-1, 1]) {
+        const end: P = [x + side * right[0], y + 0.1 * side, z + side * right[2]]
+        const len = 0.042 + 0.065 * energy
+        const start: P = [
+          end[0] - v[0] * len,
+          end[1] - v[1] * len - 0.5 * gravity * len * len,
+          end[2] - v[2] * len,
+        ]
+        g.fx.strip(start, end, [0, 0.01, 0], [0, 0.13, 0], 0, 1, hue, 0.23 + 0.61 * energy, 22, g.clock)
+      }
     }
     if (!a.stand) {
       n.x = x
       n.z = z
     } else a.stand += dt
     const stand = ease(a.stand / 0.56)
-    n.mesh.position.set(x + (n.x - x) * stand, (y - 0.596 * n.size) * (1 - stand), z + (n.z - z) * stand)
-    n.lift = Math.max(0, y - 0.596 * n.size)
+    if (a.stand) {
+      n.life.acting.y = n.sidestep * sin(stand * Math.PI * 0.89)
+      n.pose.set(n.step + 0.56 * stand, 0.26 * (1 - stand), 0.7, 1.05)
+      n.motion.set(0, n.sidestep * (1 - stand) * 0.49, n.sidestep * 0.54, g.clock)
+    }
+    // The skin palette already accounts for the fallen pelvis. Keep the
+    // animated soles on the pavement while blending from the physical pose.
+    const bottom = y - 0.596 * n.size
+    n.lift = Math.max(0, bottom)
+    n.mesh.position.set(x + (n.x - x) * stand, a.stand ? n.lift * (1 - stand) : bottom, z + (n.z - z) * stand)
     if (!a.stand) {
       n.pose.set(g.clock * 6 + n.id, 0.38, 1, 0)
       n.motion.set(0, 0, 0, g.clock)
@@ -325,6 +469,8 @@ export class Ragdolls {
       n.angle = n.stride = n.mesh.rotation.y
       n.vx = n.vz = 0
       n.fear = 2.2
+      n.life.trip = 0.093
+      n.startle = 0.24
       n.escape = 0.41
       n.mesh.position.set(n.x, 0, n.z)
     }
@@ -338,9 +484,10 @@ export class Ragdolls {
     this.debt += dt
     const count = Math.floor(this.debt / step)
     if (count) this.world.movePlayer(g.player, count * step)
-    if (count && this.pin && !g.smoke) this.world.moveHook(hand, count * step)
+    if (count && this.pin && !g.smoke) this.world.moveHook(this.pin.rig, hand, count * step)
     for (let i = 0; i < count; i++) {
       this.debt -= step
+      if (this.pin && !g.smoke) this.steadyGrip(this.pin)
       this.world.step(step)
       for (const a of this.active.values()) {
         a.age += step

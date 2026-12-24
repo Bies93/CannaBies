@@ -1,0 +1,136 @@
+import type { Game } from './game'
+import type { Point } from './physics'
+import { Vector4, clamp, sin } from './geo'
+
+// The visible leading edge and the swept collision test use the same clock.
+export type Strike = Point & {
+  y: number
+  age: number
+  yaw: number
+  leaf: boolean
+  length: number
+  arc: number
+  targets: number
+  hits: number
+  empowered: boolean
+  jumps: number
+  beat: number
+}
+export function front(s: Strike, age = s.age) {
+  return s.beat === 3 ? (age - 0.185) / 0.338 : (age - 0.108) / 0.263
+}
+const ramp = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t))
+const pulse = (t: number, peak: number, end: number) => ramp(t / peak) * (1 - ramp((t - peak) / (end - peak)))
+
+// Shared by the body, the first person hands and the sun shadow.
+export class Combat {
+  // Torso twist, right and left strokes, weight on the knees.
+  readonly pose = new Vector4()
+  // Wetness on the gauntlet, boots, opposite glove and pattern seed.
+  readonly stains = new Vector4()
+  private freeze = 0
+  private recovery = 0
+  private landing = 0
+  private crush = 0
+  kick = 0
+  reset() {
+    this.pose.set(0, 0, 0, 0)
+    this.stains.set(0, 0, 0, 0)
+    this.freeze = this.recovery = this.kick = this.landing = this.crush = 0
+  }
+  impact(power: number) {
+    this.kick = Math.max(this.kick, power)
+    if (this.recovery <= 0) this.freeze = Math.max(this.freeze, 0.028 + 0.047 * power)
+  }
+  stomp(hits: number) {
+    this.landing = 1
+    if (hits) this.stains.y = Math.max(this.stains.y, 0.95)
+  }
+  squeeze() {
+    this.crush = 1
+    this.stains.x = 1
+  }
+  spray(amount: number) {
+    const s = this.stains
+    if (Math.max(s.x, s.y, s.z) < 0.06) s.w = Math.random() * 29
+    s.x = clamp(s.x + amount * 0.75)
+    s.y = clamp(s.y + amount * 0.84)
+    s.z = clamp(s.z + amount * 0.46)
+  }
+  advance(dt: number, g: Game) {
+    // No slow motion in timed runs. Several contacts in a crowd share a
+    // single accent. Apply it only to the part of this frame it occupies.
+    const hold = Math.min(this.freeze, dt)
+    if (hold > 0) this.recovery = 0.36
+    this.freeze -= hold
+    this.recovery -= dt
+    if (g.mode === 'free' && !g.smoke) dt -= hold * 0.77 * g.motionScale
+    this.kick *= Math.exp(-dt * 11)
+    this.crush = Math.max(0, this.crush - dt * 3.7)
+    this.landing = Math.max(0, this.landing - dt * 3.3)
+    const s = this.stains
+    s.x = Math.max(0, s.x - dt * 0.051)
+    s.y = Math.max(0, s.y - dt * 0.035)
+    s.z = Math.max(0, s.z - dt * 0.049)
+    return dt
+  }
+  animate(g: Game, s: Strike | undefined) {
+    const shape = this.pose
+    if (g.smoke) return shape.set(0, 0, 0, 0)
+    let twist = 0,
+      right = 0,
+      left = 0,
+      weight = 0
+    const f = g.reign.field
+    const moon = g.havoc.moonAge
+    if (s && !g.carried) {
+      const t = s.age
+      if (s.beat === 3) {
+        const wind = pulse(t, 0.157, 0.29)
+        const release = pulse(t - 0.155, 0.144, 0.49)
+        right = left = release - wind
+        twist = -0.42 * wind + 0.51 * release
+        weight = 0.78 * wind + 0.32 * release
+      } else {
+        const wind = pulse(t, 0.087, 0.19)
+        const strike = pulse(t - 0.079, 0.121, 0.38)
+        const hand = strike - wind * 0.76
+        const side = s.beat === 1 ? 1 : -1
+        twist = side * (0.66 * strike - 0.47 * wind)
+        right = side > 0 ? hand : -0.25 * hand
+        left = side < 0 ? hand : -0.25 * hand
+        weight = 0.42 * wind + 0.19 * strike
+      }
+    } else if (f) {
+      const wind = pulse(f.age, 0.14, 0.29)
+      const push = pulse(f.age - 0.116, 0.162, 0.49)
+      const fire = pulse(f.age - f.delay + 0.072, 0.17, 0.48)
+      const hold = ramp((f.age - 0.26) / 0.27) * (1 - ramp((f.age - f.delay) / 0.24))
+      right = 0.76 * push - wind - 0.33 * hold + 0.93 * fire
+      left = push - 0.58 * wind + hold * (0.53 + 0.065 * sin(f.age * 8)) - 0.35 * fire
+      twist = -0.27 * hold + 0.46 * fire
+      weight = 0.74 * wind + 0.23 * push + 0.34 * fire
+    }
+    if (moon < 0.68) {
+      const wind = pulse(moon, 0.15, 0.308)
+      const pulseOut = pulse(moon - 0.148, 0.16, 0.53)
+      left = right = pulseOut - wind
+      twist = 0.24 * (wind - pulseOut)
+      weight = 0.97 * wind
+    }
+    if (g.movement.diving) {
+      left = right = -0.92
+      weight = -1
+    }
+    if (this.landing > 0) {
+      weight = Math.max(weight, ramp(this.landing))
+      left = right = 0.68 * weight
+    }
+    if (this.crush > 0) right = 0.76 * ramp(this.crush)
+    if (g.carried || g.throws.swing) {
+      right = twist = weight = 0
+      left += 0.39 * g.throws.winding - 0.42 * g.throws.swing + 0.56 * g.havoc.squeeze
+    }
+    return shape.set(twist, clamp(right, -1, 1), clamp(left, -1, 1), weight)
+  }
+}

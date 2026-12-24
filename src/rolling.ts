@@ -232,8 +232,10 @@ export class Rolling {
       n.mesh.rotation.set(-0.14, Math.PI, Math.PI * 0.5 * k + 0.09 * sin(18 * t))
       n.mesh.scaling.setAll(scale)
       n.mesh.setEnabled(curl < 0.89)
-      n.pose.set(14 * t, 0.81, 1, 0)
-      n.motion.set(0.3, 0, 0, g.clock)
+      const beat = t * n.life.rhythm * 14 + n.id
+      n.life.acting.set(0, 0, 1, (0.51 + 0.34 * sin(beat * 0.66)) * (1 - curl))
+      n.pose.set(beat, 0.81 * (1 - curl), 1, -curl)
+      n.motion.set(0.3, 0, 0.67 * sin(beat * 0.49), g.clock)
     }
     // Slide the right hand clear when the ember catches.
     for (const hand of g.cam.handRig.hands) {

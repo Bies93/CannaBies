@@ -8,6 +8,7 @@ export const joint = {
   shoe: 2,
   arm: 3,
   head: 4,
+  hat: 4.25,
   hair: 5,
   pack: 6,
   digits: 7,

@@ -130,8 +130,11 @@ export class Bowl {
       }
       n.mesh.setEnabled(burn < 0.986)
       n.mesh.scaling.setAll(size)
-      n.pose.set(clock * 12 + angle, 0.76, 1, 0)
-      n.motion.set(0.52, 0.1, 0, clock)
+      const pulse = clock * n.life.rhythm + angle
+      const effort = (0.53 + 0.44 * sin(4.12 * pulse)) * (1 - burn)
+      n.life.acting.set(0, 0, 0.83, effort * (0.51 + 0.29 * sin(10 * pulse)))
+      n.pose.set(12 * pulse + sin(3.8 * pulse), 0.26 + 0.58 * effort, 1, -0.8)
+      n.motion.set(0.12 + 0.42 * effort, 0.1, 0.6 * sin(4.12 * pulse), clock)
     }
   }
 }

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#201531" />
-    <title>CannaBies · Bong Beach — Prototyp 03.1</title>
+    <title>CannaBies · Bong Beach — Prototyp 03.3</title>
     <link rel="icon" href="./leaf.svg" />
   </head>
   <body data-state="boot">
@@ -181,7 +181,7 @@
         <span id="moveHint"></span>
         <span id="skillNotice" hidden>Erst in der Runde mit R oder Rechtsklick auslösen.</span>
       </div>
-      <div class="version">PROTOTYP &nbsp;03.1</div>
+      <div class="version">PROTOTYP &nbsp;03.3</div>
     </div>
     <div id="hud" class="minimal">
       <div id="helpKey"><kbd>H</kbd> Hilfe</div>
@@ -354,7 +354,7 @@
                 <h3>Jagd und Kräfte</h3>
                 <div class="keys">
                   <kbd>E / Linksklick</kbd><span>Gast greifen</span> <kbd>X</kbd
-                  ><span id="helpAttack">Magie · halten für weitere Angriffe</span> <kbd>R / Rechtsklick</kbd
+                  ><span id="helpAttack">Halten für Dreierkombo</span> <kbd>R / Rechtsklick</kbd
                   ><span id="helpSkill">Figurenfähigkeit</span> <kbd>C</kbd
                   ><span>Blutmond auslösen · ab vier Treffern</span> <kbd>1 / 2 / 3</kbd
                   ><span>Relikt wechseln ab Stufe II</span>
@@ -418,14 +418,34 @@
                 <details name="guideTopic">
                   <summary>Magie und Blutmond</summary>
                   <p>
-                    Halte <b>X</b> für Glutsicheln oder Dornenfächer. Mit <b>R</b> saugt der Joint Gäste in den
-                    Höllenschlund. Das Blatt fängt sie im Dornenkäfig. Schnapp dir noch einen, bevor die Dornen
-                    zuschlagen.
+                    Halte <b>X</b> oder drücke die Taste im Takt. Auf zwei Schwünge folgt ein Rundschlag, der
+                    auch Gäste hinter dir trifft. Der Joint schlägt breiter zu, das Blatt reicht weiter.
+                  </p>
+                  <p>
+                    Mit <b>R</b> zieht der Joint Gäste in den Höllenschlund. Das Blatt hält sie im Dornenkäfig
+                    fest. Visiere einen Gast im Feld an und zieh ihn mit <b>E</b> zu dir. Drück <b>R</b> erneut,
+                    um die Magie vorzeitig auszulösen.
                   </p>
                   <p>
                     Vier Treffer laden den <b>Blutmond</b>. Drück <b>C</b>, um alle in Reichweite zu treffen.
                     Die roten Steine am Handschuh zeigen die Ladung. Die Blattgravur leuchtet, wenn
                     <b>R</b> bereit ist.
+                  </p>
+                </details>
+                <details name="guideTopic">
+                  <summary>Kraftwurf und Folgegriff</summary>
+                  <p>
+                    Halte mit einem Gast in der Hand die linke Maustaste bis zur vollen Ladung. Ein Aufprall auf
+                    dem Boden oder an einem Hindernis bringt dann 75 Extrapunkte und schleudert Gäste in der
+                    Nähe weg.
+                  </p>
+                  <p>
+                    Greif mit <b>E</b> nach einem umgeworfenen Gast. Solange er taumelt oder am Boden liegt,
+                    reicht dein Arm 2,45 Meter weiter. Das klappt auch nach Stampfern und der Blutfaust.
+                  </p>
+                  <p>
+                    <b>Flugfang</b> · Der goldene Ring zeigt deine Chance. Greif den Gast noch in der Luft und
+                    der nächste Wurf ist sofort voll aufgeladen. Ein Linksklick genügt.
                   </p>
                 </details>
                 <details name="guideTopic">

@@ -85,13 +85,15 @@ function thornRing() {
         g.bone = 64
         g.rod(j % 2 ? '445327' : '364829', p[j - 1], tip, 0.027 * (1.13 - t), 0.027 * (1.03 - t), 7)
         if (j > 2 && j < 8) {
-          const s = j % 2 ? 1 : -1
-          g.bone = 63
-          g.rod(light, tip, [tip[0] + s * 0.05, tip[1] + 0.09, tip[2] - 0.03], 0.013, 0.001, 5)
+          const side = j % 2 ? 1 : -1
+          g.bone = 65
+          const root: P = [tip[0] + side * 0.023, tip[1] + 0.034, tip[2] - 0.014]
+          g.rod('929f38', tip, root, 0.014, 0.009, 8)
+          g.rod('c1b86d', root, [tip[0] + side * 0.04, tip[1] + 0.105, tip[2] - 0.035], 0.009, 0.0003, 8)
         }
       }
-      g.bone = 63
-      g.rod(gold, p[8], p[9], 0.012, 0, 6)
+      g.bone = 65
+      g.rod('bba453', p[8], p[9], 0.012, 0, 8)
     })
   }
   return g
@@ -134,7 +136,10 @@ export class Regalia {
     this.crown.setEnabled(visible && power >= 0.49)
     if (this.crown.isEnabled()) {
       this.crown.position.copyFrom(h.position)
-      this.crown.position.y += lift + 0.045 * sin(t * 2.7)
+      const press = Math.max(0, g.combat.pose.w)
+      this.crown.position.y += lift + 0.045 * sin(t * 2.7) - press * 0.21
+      this.crown.position.x += 0.32 * press * sin(g.yaw)
+      this.crown.position.z += 0.32 * press * cos(g.yaw)
       this.crown.rotation.y = t * 0.483
       this.crown.scaling.setAll(g.leaf ? 0.83 : 1)
     }
@@ -143,7 +148,11 @@ export class Regalia {
       const m = this.wings[i],
         s = 2 * i - 1
       m.setEnabled(visible && power > 0.59 && g.cam.thirdStep < 3 && g.boom > 0.67)
-      const reach = (0.45 + 0.49 * unfurl) * (0.97 + 0.039 * sin(t * 2.16)) * (g.leaf ? 0.88 : 1)
+      const reach =
+        (1 + 0.19 * g.reign.castPose + 0.17 * g.combat.kick) *
+        (0.45 + 0.49 * unfurl) *
+        (0.97 + 0.039 * sin(t * 2.16)) *
+        (g.leaf ? 0.88 : 1)
       const x = s * (g.leaf ? 0.63 : 0.291),
         z = -0.116
       m.position.set(
@@ -153,7 +162,9 @@ export class Regalia {
       )
       m.rotation.set(
         -0.087,
-        g.yaw + s * (0.25 + 0.21 * sin(t * 2.37) + g.run * 0.28),
+        g.yaw -
+          0.56 * g.combat.pose.x +
+          s * (0.25 + 0.21 * sin(t * 2.37) + g.run * 0.28 - 0.37 * g.reign.castPose),
         s * (0.046 * sin(t * 3.71) - g.run * 0.16),
       )
       m.scaling.setAll(reach)

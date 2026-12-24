@@ -4,6 +4,7 @@
 // joint attach clothes, shoes, fingers, accessories and facial geometry too.
 export const skinMotion = `
 uniform vec4 doll[33];
+uniform vec4 acting,wear;
 void ragSkin(inout vec3 p,inout vec3 n,float id,float side,vec3 source){
  int arm=side<0.?4:10;
  int leg=arm+3;
@@ -46,11 +47,21 @@ export const actorMotion = `
  float carried=max(confined,(1.-step(.001,pose.w))*step(.02,move));
  float hips=stepMix.x,air=stepMix.y,jog=stepMix.z,effort=stepMix.w;
  float alarm=motion.x,bank=motion.y,look=motion.z;
+ float idle=doll[32].z, caught=doll[32].w;
+ float talk=max(0.,idle),wipe=max(0.,-idle);
+ float slip=abs(acting.y);
+ float guard=abs(acting.x);
+ float raised=max(0.,side*acting.x);
+ float exert=acting.z,voice=acting.w;
+ float uniqueBeat=t*(1.85+fract(wear.x*.471)*.711)+wear.x*1.73;
+ float blink=smoothstep(.988,.99971,cos(uniqueBeat+.11*sin(uniqueBeat*.6)));
+ blink=max(blink,.61*guard+.29*slip);
+ float cry=clamp(talk*(.118+.099*sin(uniqueBeat*9.3))+.09*panic+.139*exert+.47*alarm+.86*voice+.095*sin(uniqueBeat*5.)*exert,0.,1.);
  float phase=fract(pose.x/full);
  float hip=rig.x,knee=rig.y,ankle=.058;
  float gait=cos((phase+.08)*full)*move;
  float shoulderBeat=sin((phase+.03)*full)*move;
- float breathe=sin(t*2.7+.23*pose.x);
+ float breathe=sin(uniqueBeat+exert*.73*sin(t*4.3+wear.x));
  float lateral=.012*shoulderBeat*(1.-.6*jog)+.013*(1.-move)*sin(.87*t+pose.x);
  if(id>.5&&id<2.5){
    vec4 joint=side<0.?leftLeg:rightLeg;
@@ -79,11 +90,14 @@ export const actorMotion = `
    bool fingers=abs(id-7.)<.45;
    bool arm=abs(id-3.)<.45||fingers;
    bool head=(id>3.5&&id<5.5)||id>8.5;
-   float lean=.021+move*(.075+.127*jog+.074*effort+.056*panic)-.078*alarm-.094*confined;
+   float lean=.021+.54*slip-.167*guard+.074*exert*(1.-move)+move*(.075+.127*jog+.074*effort+.056*panic)-.078*alarm-.094*confined;
    if(arm){
      float beat=gait*side;
+     float chat=talk*(side>0.?1.:.28);
+     float shadeEyes=side<0.?wipe:0.;
+     float waveArm=.5+.5*sin(t*(9.3+fract(wear.x*.34)*3.1)+side*1.63+wear.x);
      if(fingers){
-        float grip=clamp(.19+.067*breathe+move*(.42+.41*jog)-.73*alarm-.56*carried,.0,1.);
+        float grip=clamp(.19+.067*breathe+move*(.42+.41*jog)-.73*alarm-.56*carried-.74*slip-.94*guard,.0,1.);
         float curl=-side*grip*(1.+.117*beat);
         vec2 base=vec2(side*(rig.w+.021),.49);
         float hinge=1.-smoothstep(.461,.479,position.y);
@@ -98,6 +112,11 @@ export const actorMotion = `
      vec3 shoulder=vec3(side*rig.w,rig.z,-.004);
      vec3 elbow=vec3(side*(rig.w+.016),.717,-.01);
      float flex=-.15-.127*move-jog*move*(.993-.252*beat)-.59*alarm-.41*carried;
+     flex=mix(flex,-1.17-.52*sin(uniqueBeat*3.1),chat);
+     flex=mix(flex,-2.14,shadeEyes);
+     flex=mix(flex,-1.48-.57*waveArm,caught);
+     flex=mix(flex,-1.98,raised);
+     flex=mix(flex,-.32,slip);
      float wave=.5+.5*sin(pose.x+side*1.489);
      flex=mix(flex,-1.52+.16*wave,confined);
      float weight=1.-smoothstep(.681,.756,position.y);
@@ -115,15 +134,21 @@ export const actorMotion = `
      float root=smoothstep(.807,.949,position.y);
      float outside=smoothstep(rig.w-.039,rig.w+.019,abs(position.x));
      float freedom=1.-root*(1.-.362*outside);
-     float raise=.037+.044*move+.048*jog+.174*alarm+.268*carried;
+     float raise=.037+slip*(1.19+.19*side)+guard*.42+exert*.063+.044*move+.048*jog+.174*alarm+.268*carried;
+     raise+=.47*chat+.29*shadeEyes+caught*(.39+.61*waveArm);
      mat2 lift=spin(side*mix(raise,.075+.051*wave,confined)*freedom);
      p.xy=lift*p.xy;n.xy=lift*n.xy;
      float pump=.033+.152*move+.169*jog*move+beat*(.358+.292*jog)-.88*alarm-.35*carried;
-     pump+=.022*breathe*(1.-move);
+     pump+=.022*breathe*(1.-move)+panic*.127*sin(uniqueBeat*3.+side*1.16);
+     pump-=.37*chat+1.36*shadeEyes;
+     pump=mix(pump,-.66-1.11*waveArm,caught);
+     pump=mix(pump,-1.12,raised);
+     pump=mix(pump,-1.04+.48*side*acting.y,slip);
      pump=mix(pump,-.415-.923*wave,confined);
      mat2 swing=spin(pump*freedom);
      p.yz=swing*p.yz;n.yz=swing*n.yz;
-     float sweep=side*(.041+.232*jog*move+.176*confined)*weight;
+     float sweep=side*(.041+.42*raised+.232*jog*move+.176*confined)*weight;
+     sweep+=side*.49*shadeEyes;
      p.xz=spin(sweep)*p.xz;n.xz=spin(sweep)*n.xz;
      p+=shoulder;
      float seam=root*(1.-outside);
@@ -138,15 +163,14 @@ export const actorMotion = `
      // Shape key displacements occupy the original colour channels of
      // the face shell. The sign selects the lid closure or panic pose.
      if(id>10.9){
-       float blink=smoothstep(.988,.99971,cos(1.96*t+.029*pose.x+complexion.r*17.));
-       float cry=panic*clamp(.342+.841*alarm+.219*sin(13.*t+pose.x*.103),0.,1.);
        p+=color.rgb*(side>0.?cry:blink);
        C=complexion.rgb*(.43+2.301*(id-11.));
      }
      float h=id>8.5?smoothstep(.929,.986,position.y):1.;
-     float yaw=h*(look+.061*shoulderBeat);
+     float yaw=h*(look*.86+.061*shoulderBeat+.032*exert*sin(uniqueBeat*3.1));
      p.xz=spin(-yaw)*p.xz;n.xz=spin(-yaw)*n.xz;
-     float nod=h*(-lean*.61+.03*air*move-.085*alarm+.013*breathe);
+     float nod=h*(-lean*.61-.145*guard-.13*voice+.19*slip+.03*air*move-.085*alarm+.013*breathe);
+     nod+=h*(.071*talk*sin(uniqueBeat*4.4)-.11*wipe-.18*caught);
      nod-=h*confined*(.224+.239*sin(pose.x*.43));
      p.yz=vec2(.954,0.)+spin(nod)*(p.yz-vec2(.954,0.));n.yz=spin(nod)*n.yz;
    }else if(id>5.5&&id<6.5){
@@ -155,20 +179,28 @@ export const actorMotion = `
      p.z-=.006*jog*move;
    }
    float upper=arm?1.:smoothstep(hip-.034,hip+.183,position.y);
-   float twist=upper*(.084+.09*jog)*gait;
+   float twist=upper*(.22*caught*sin(8.*t+wear.x)+.11*talk+(.084+.09*jog+.044*exert)*gait-.24*look+.22*acting.x-.18*acting.y);
    p.xz=spin(twist)*p.xz;n.xz=spin(twist)*n.xz;
    mat2 forward=spin(lean*upper);
    p.yz=vec2(hip,0.)+forward*(p.yz-vec2(hip,0.));n.yz=forward*n.yz;
-   mat2 turn=spin(upper*(-bank*.234+(1.-jog)*.033*shoulderBeat));
+   mat2 turn=spin(upper*(acting.y*.32+.13*acting.x-bank*.234+(1.-jog)*.033*shoulderBeat));
    p.xy=vec2(0.,hip)+turn*(p.xy-vec2(0.,hip));n.xy=turn*n.xy;
-   p.y+=upper*breathe*(1.-move)*.0039;
+   p.y+=upper*breathe*(1.-move)*(.0059+.01*exert);
+   p.y+=upper*guard*.026;
+   if(id<.5)p.z+=.0031*breathe*(1.+exert)*smoothstep(.69,.86,position.y)*sign(position.z);
  }
  p.y+=hips;p.x+=lateral;
  if(doll[32].x>.0001){
    vec3 source=position;
-   if(id>10.9)source+=color.rgb*(side>0.?.77:.32);
+   if(id>10.9)source+=color.rgb*(side>0.?cry:blink);
+   if(abs(id-7.)<.45){
+     float pinch=smoothstep(.0,.046,.493-source.y)*(.43+.48*sin(uniqueBeat*4.1+side))*exert;
+     source.x-=side*.031*pinch;
+     source.z+=.012*pinch;
+   }
    ragSkin(p,n,id,side,source);
  }
+ if(abs(id-4.25)<.01 && doll[32].y>.5)p=vec3(0.);
 }
 `
 
@@ -214,11 +246,23 @@ export const actorSurface = `
       float tash=(1.-smoothstep(.014,.021,x))*smoothstep(1.002,1.008,rest.y+.31*x)*(1.-smoothstep(1.011,1.014,rest.y+.31*x));
       float bristles=hash21(floor(rest.xy*2718.));
       lit*=1.-.395*complexion.w*max(jaw,.94*tash)*(.763+.328*bristles);
+      if(fine>.01){
+        float band=exp(-abs(rest.y-1.042)*88.)*smoothstep(.032,.052,rest.z);
+        float heat=acting.z*.59+acting.w*.41;
+        vec2 st=(rest.xy+rest.z*vec2(.42,.78))*271.;
+        float sweat=smoothstep(.71,.95,valueNoise(st));
+        float furrow=sin(1672.*rest.y+2.6*sin(rest.x*111.));
+        float age=1.-step(.12,min(abs(mod(wear.x-1.,13.)-4.),abs(mod(wear.x-1.,17.)-7.)));
+        float lines=smoothstep(1.047,1.061,rest.y)*(1.-smoothstep(1.067,1.089,rest.y));
+        lit*=1.-.093*band-.11*age*lines*max(.0,furrow);
+        lit+=fine*heat*(vec3(.081,.007,.002)*cheeks+vec3(.94,.83,.68)*(.19*sharp+.32*sweat*(.05+soft+edge)));
+      }
    }else if(part<18.5)lit*=.315;
    else if(part<19.5){
       float wet=pow(max(0.,dot(reflected,normalize(vec3(-.413,.614,-.712)))),66.);
       lit*=.88+.113*skyView;
       lit+=vec3(.392,.391,.377)*(.69*sharp+wet)+sky*.067;
+      lit+=vec3(.97,.89,.82)*fine*(.035+.16*acting.z)*pow(max(0.,dot(n,normalize(sun+v))),118.);
    }else if(part>21.5){
       lit*=.952+.051*fine*(hash21(floor(rest.xy*4217.))-.5);
       lit+=vec3(.967,.843,.711)*(.056*soft+.023*edge+.031*sharp);
@@ -249,6 +293,17 @@ export const actorSurface = `
    lit*=.92+fine*.041*sin(307.*u+2.*sin(h*27.))+.058*fleck;
    lit+=vec3(.87,.75,.66)*(.046*soft+.018*edge);
  }else if(part<8.5){
+   if(region<.5 && rest.y>.696 && abs(rest.z)>.034 && (part<2.5 || abs(part-7.)<.48)){
+     float number=mod(wear.x-1.,8.);
+     vec2 local=vec2(-sign(rest.z)*rest.x,.801-rest.y);
+     if(rest.z<.0 && mod(wear.x,3.)<.5)number=6.;
+     if(rest.z>.0 && mod(wear.x,4.)>2.5)local=(local+vec2(.048,.038))*2.43;
+     vec2 badge=local*5.69+.5;
+     if(max(abs(badge.x-.5),abs(badge.y-.5))<.5){
+        vec4 art=texture2D(prints,(vec2(mod(number,4.),floor(number*.25))+badge)/vec2(4.,2.));
+        lit=mix(lit,art.rgb*illumination,art.a*.92);
+     }
+   }
    float crinkle=sin(panel.x*1.73+sin(panel.y*.79)*1.33)*sin(panel.y*1.7);
    float thread=part>5.?fiber+fleck:fiber*.45+fleck*.54;
    lit*=1.061+.074*crinkle*closeUp+.067*thread;
@@ -308,6 +363,31 @@ export const actorSurface = `
  }else if(part<13.5){
    lit*=.944+.083*fiber+.124*fleck;
    lit+=.037*soft;
+ }
+ // Contact dirt follows the knees, elbows, hips and jacket of a fallen
+ // visitor. A wet, directional spatter remains attached when they get up.
+ if(wear.w>.01 && closeUp>.0){
+    float grime=exp(-abs(rest.y-.318)*15.)+exp(-abs(rest.y-.718)*17.)+.62*exp(-abs(rest.y-.554)*17.);
+    float dust=valueNoise(rest.xy*44.+rest.z*13.+wear.x);
+    lit=mix(lit,vec3(.344,.239,.167)*illumination,.74*wear.w*grime*smoothstep(.29,.77,dust)*closeUp);
+ }
+ if(wear.y>.009){
+   vec3 incident=vec3(sin(wear.z),0.,cos(wear.z));
+   vec2 st=vec2(dot(rest,vec3(incident.z,.12,-incident.x))+.33*rest.z,rest.y-.29*rest.x)*39.+wear.x;
+   float facing=.45+.55*smoothstep(-.062,.037,dot(incident,rest));
+   float wet=wear.y*facing;
+   float spread=valueNoise(st*.26)*.46+valueNoise(st*.84)*.34+valueNoise(st*2.7)*.2;
+   vec2 cell=st*1.14;
+   float droplet=length((fract(cell)-.5)*vec2(1.,.79));
+   float speck=step(.78,hash21(floor(cell)))*(1.-smoothstep(.027,.052+.16*wet,droplet));
+   float boundary=.855-.26*wet;
+   float scar=smoothstep(boundary-.052,boundary+.042,spread);
+   float rim=exp(-abs(spread-boundary-.019)*67.);
+   float gloss=exp(-abs(spread-.736)*42.);
+   vec3 stain=vec3(.59,.014,.028)*(.32+.69*spread)*illumination;
+   stain+=wet*(sky*edge*.47+vec3(1.,.71,.56)*(sharp*.54+.12*gloss+.098*rim));
+   stain=mix(stain,lit,.14*(1.-speck));
+   lit=mix(lit,stain,max(scar,speck)*smoothstep(.0,.21,wet));
  }
 }
 `

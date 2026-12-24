@@ -140,11 +140,18 @@ export class Tags {
         }
     for (; j < this.stars.length; j++) this.stars[j].setEnabled(false)
     for (; k < this.panic.length; k++) this.panic[k].setEnabled(false)
-    this.focused.setEnabled(!!focused && !inMenu && !g.smoke && !g.minimal)
+    this.focused.setEnabled(!!focused && !inMenu && !g.smoke)
+
     if (focused) {
+      if (g.ragdolls.airborne(focused)) {
+        const r = 0.41 + 0.038 * sin(g.clock * 17)
+        g.fx.quad(focused.x, 0.042, focused.z, [r, 0, 0], [0, 0, r], [1, 0.55, 0.09], 0.94, 8, 1)
+      }
       this.focused.position.set(focused.x, 0.037, focused.z)
-      this.focused.rotation.y = g.clock * 1.45
-      this.focused.scaling.setAll(0.716 + 0.041 * cos(g.clock * 8.15))
+      this.focused.rotation.y = g.minimal ? g.yaw : g.clock * 1.45
+      this.focused.scaling.setAll(
+        g.minimal ? (dist(focused, g.player) > 3.2 ? 0.62 : 0.43) : 0.716 + 0.041 * cos(g.clock * 8.15),
+      )
     }
   }
 }
@@ -158,6 +165,7 @@ export class CameraRig {
   thirdStep = 0
   private zoom = 0
   private mantle = 0
+  private carry = 0
   firstMix = 0
   wallMix = 0
   wallClose = false
@@ -176,7 +184,7 @@ export class CameraRig {
     this.wallClose = false
     this.firstMix = this.g.first ? 1 : 0
     this.zoom = this.thirdStep / (eyeStep - 1)
-    this.mantle = 0
+    this.carry = this.mantle = 0
   }
   view(menu: boolean, dt: number) {
     const g = this.g,
@@ -212,7 +220,10 @@ export class CameraRig {
     this.bob += (Math.cos(g.step * 2) * 0.023 * g.run - this.bob) * lag
     const shake = this.shake * g.motionScale
     const viewHeight = 1.636 + p.y + (this.bob * fp - 0.083 * g.landing) * g.motionScale
-    const shoulder = (g.leaf ? 0.858 : 0.993) + 0.33 * this.velocity * (1 - 0.66 * nearShoulder)
+    this.carry += ((g.carried ? 1 : 0) - this.carry) * (1 - Math.exp(-dt * (g.carried ? 9 : 5)))
+    const room = clamp((g.scene.getEngine().getAspectRatio(c) - 0.65) / 0.88)
+    const aside = this.carry * (g.leaf ? 0.87 : 0.34) * (0.49 + 0.51 * room) * (1 - 0.32 * nearShoulder)
+    const shoulder = (g.leaf ? 0.858 : 0.993) + 0.33 * this.velocity * (1 - 0.66 * nearShoulder) + aside
     const far = (g.leaf ? 3.84 : 4.93) + 0.52 * this.velocity + this.mantle * (g.leaf ? 1.57 : 1.16),
       back = far + ((g.leaf ? 1.94 : 1.72) - far) * nearShoulder,
       flat = cos(g.look) * back
@@ -240,7 +251,13 @@ export class CameraRig {
     this.wallMix = clamp(this.wallMix + (this.wallClose ? 1 : -1) * dt * 7.9)
     const offset = clearance * (1 - fp) * (1 - smooth(this.wallMix))
     this.aimOffset = shoulder * offset * 0.367
-    const speedFov = 0.045 * this.velocity ** 2 + 0.048 * g.reign.castPose
+    const speedFov =
+      0.045 * this.velocity ** 2 +
+      0.027 * g.reign.castPose -
+      0.082 * g.combat.kick -
+      0.052 * g.throws.power +
+      0.037 * g.throws.swing -
+      0.042 * g.havoc.squeeze
     c.fov = 0.98 + 0.255 * fp + (0.069 * this.velocity + speedFov) * g.motionScale
     c.position.set(p.x + dx * offset, Math.max(0.314, viewHeight + up * offset), p.z + dz * offset)
     c.rotation.set(
@@ -248,9 +265,9 @@ export class CameraRig {
         (0.056 + this.rise * 0.137 + 0.134 * this.velocity) * offset +
         0.016 * shake * sin(g.clock * 43.2),
       g.yaw -
-        shoulder * ((g.leaf ? 0.109 : 0.092) + 0.038 * nearShoulder) * offset +
+        (shoulder - aside * 1.27) * ((g.leaf ? 0.109 : 0.092) + 0.038 * nearShoulder) * offset +
         shake * 0.014 * cos(g.clock * 37.2),
-      this.bank * g.motionScale,
+      (this.bank + 0.014 * g.combat.pose.x) * g.motionScale,
     )
     const tight = offset < threshold
     if (tight) g.at.mesh.layerMask = 0

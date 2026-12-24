@@ -120,9 +120,12 @@ export class GuestStride {
   right = new Leg()
   body = new Vector4()
   private prior = new Vector4(NaN, 0, 0, 0)
-  update(pose: Vector4, hop: number, rig: Vector4) {
+  private trip = 0
+  update(pose: Vector4, hop: number, rig: Vector4, trip = 0, rhythm = 1) {
     const prev = this.prior
-    if (prev.x === pose.x && prev.y === pose.y && prev.z === pose.w && prev.w === hop) return
+    if (prev.x === pose.x && prev.y === pose.y && prev.z === pose.w && prev.w === hop && trip === this.trip)
+      return
+    this.trip = trip
     prev.set(pose.x, pose.y, pose.w, hop)
     const move = sat(pose.y),
       speed = pose.w < 0.001 && move >= 0.02 ? 2.4 : max(0, pose.w)
@@ -130,11 +133,20 @@ export class GuestStride {
       effort = smooth(2.75, 6.6, speed)
     const phase = pose.x / tau - Math.floor(pose.x / tau)
     const stroke = 0.126 + 0.105 * smooth(0.43, 2.1, speed) + 0.012 * effort
-    const support = max(0.103, min(0.598, (stroke * cadence(speed)) / max(0.23, speed)))
+    const support = max(0.103, min(0.598, (stroke * cadence(speed) * rhythm) / max(0.23, speed)))
     this.left.target((phase + 0.5) % 1, stroke, support, move, jog, effort, hop)
     this.right.target(phase, stroke, support, move, jog, effort, hop)
+    if (trip) {
+      const shoe = trip < 0 ? this.left : this.right
+      if (!shoe.contact) {
+        shoe.forward -= 0.14 * Math.abs(trip)
+        shoe.height = ankle + (shoe.height - ankle) * (1 - 0.59 * Math.abs(trip))
+        shoe.pitch += 0.33 * Math.abs(trip)
+      }
+    }
     const air = cos((phase - support * 0.5) * tau * 2)
     let hips = (-0.029 - 0.008 * jog - (0.011 + 0.024 * jog) * air) * move
+    hips -= 0.117 * Math.abs(trip)
     // Lower the common pelvis when a straight leg would otherwise lose
     // contact. Ease off the constraint once both shoes leave the ground.
     const reach = rig.x - ankle - 0.0003

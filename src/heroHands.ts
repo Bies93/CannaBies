@@ -81,6 +81,7 @@ export class FirstPersonHands {
     for (const leaf of [false, true])
       for (const s of [-1, 1]) {
         const h = makeHand(g.scene, s, leaf)
+        h.mat.setVector4('stains', g.combat.stains)
         h.base.parent = g.camera
         h.base.setEnabled(false)
         this.hands.push(h)
@@ -99,7 +100,7 @@ export class FirstPersonHands {
       base.setEnabled(on)
       if (!on) continue
       pose.set(pull, rush, 1 - g.cooldown / g.cooldownMax, 0)
-      motion.set(drop, rush, g.lateral, g.clock)
+      motion.set(drop, rush, s, g.clock)
       const t = g.clock,
         arm = s * sin(g.step),
         front = 0.5 + 0.5 * arm
@@ -115,6 +116,16 @@ export class FirstPersonHands {
         -s * (0.537 - 0.203 * reach),
         s * (0.48 + 0.131 * arm * sway + 0.211 * reach),
       )
+      const stroke = g.combat.pose
+      const drive = s > 0 ? stroke.y : stroke.z
+      const draw = Math.max(0, -drive),
+        slash = Math.max(0, drive)
+      base.position.x += s * (0.116 * draw - 0.31 * slash)
+      base.position.y += 0.117 * draw + 0.094 * slash - 0.068 * stroke.w
+      base.position.z += 0.32 * slash - 0.086 * draw
+      base.rotation.y += s * (0.31 * draw - 0.62 * slash)
+      base.rotation.z += s * (0.73 * draw - 1.24 * slash)
+      base.rotation.x -= 0.31 * draw + 0.18 * slash
       if (s > 0) {
         const wind = g.throws.winding,
           swing = g.throws.swing
@@ -122,15 +133,12 @@ export class FirstPersonHands {
         base.position.y += g.havoc.squeeze * 0.123 + wind * 0.062 + swing * 0.087
         base.position.z += swing * 0.176 - wind * 0.056
         base.rotation.x -= wind * 0.41 + swing * 0.24
-        const cast = g.reign.castPose
-        base.position.x -= cast * 0.17
-        base.position.y += cast * 0.086
-        base.position.z += cast * 0.27
-        base.rotation.z -= cast * 1.15
+        base.rotation.z -= g.havoc.squeeze * 0.64
       }
       // The fingers anticipate contact and close as the hand is withdrawn.
       const close = clamp((catchPhase - 0.529) * 4.84) * grab
       knuckles.rotation.x = -0.089 + 0.077 * breathe - 0.879 * reach + 1.197 * close
+      knuckles.rotation.x -= Math.abs(drive) * 0.61
       if (s > 0) knuckles.rotation.x -= 0.94 * g.havoc.squeeze
       knuckles.rotation.y = s * 0.107 * reach
     }

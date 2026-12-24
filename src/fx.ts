@@ -1,4 +1,5 @@
 import { Scene, Geo, ShaderMaterial, type P, sin, cos, tau, clamp, Mesh } from './geo'
+import { ribbons, wetSurface } from './fxMaterial'
 import { light } from './lighting'
 type Particle = {
   x: number
@@ -21,13 +22,14 @@ const corners = [
   [1, 1],
   [-1, 1],
 ]
-const pool = 2900
+const pool = 4352
 const dark: P = [0.066, 0.045, 0.049],
   mint: P = [0.56, 1, 0.2],
   amber: P = [1, 0.72, 0.098]
 const shader = `
 precision highp float;
-varying vec2 U;varying vec4 C;varying vec3 fx;
+varying vec2 U;varying vec4 C;varying vec3 fx,worldPos;
+uniform vec3 eye;
 float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float vapor(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 void main(){
@@ -62,6 +64,7 @@ void main(){
    float dist=length(U);
    a=(.039/(dist*dist+.04)-.035)*(1.-smoothstep(.87,1.,dist));
    c=1.28*c+.195*a;
+ }else ${ribbons}
  }else if(fx.x>20.5){
    // A cooling scorch with thin fractures radiating from the impact.
    float radius=length(U);
@@ -74,13 +77,19 @@ void main(){
    a=(1.-smoothstep(.701,1.095,edge))*(.49+.44*fuel);
    c=vec3(.113,.064,.071)*(.49+.76*fuel)+c*heat*(lava*2.53+.207);
  }else if(fx.x>16.5){
-   // Each fire plume has an eroded silhouette and independently moving filaments.
-   vec2 q=vec2(U.x,U.y*.67)*3.1+vec2(fx.z,-fx.y*3.4);
-   float fuel=.59*vapor(q)+.29*vapor(q*2.7)+.12*vapor(q*6.21);
-   float stem=(1.-p.x)*(.68-.36*U.y);
-   float heat=stem+fuel*.68-.41*U.y-.558;
-   a=smoothstep(.119,.376,heat)*smoothstep(-1.,-.74,U.y)*(1.-smoothstep(.61,.99,U.y))*(1.-smoothstep(.65,1.,p.x));
-   c=mix(c*.58,c*1.39+.29,smoothstep(.23,.71,heat));
+   // Rising fuel breaks into separate tongues. The base rolls off
+   // radially so the bottom of a floating flame never reveals the quad.
+   float h=U.y*.5+.5;
+   vec2 q=vec2(U.x*1.52,U.y*1.24)+vec2(fx.z,-fx.y*3.1);
+   float twist=vapor(q*1.7);
+   q.x+=.66*twist+.11*sin(q.y*4.+fx.z);
+   float fuel=.58*vapor(q*2.7)+.29*vapor(q*5.7)+.13*vapor(q*12.);
+   float shape=length(vec2(U.x+.44*(twist-.5),U.y+.18));
+   float heat=.68*fuel-.66*shape+.39-.36*h;
+   float lick=smoothstep(.03,.38,heat);
+   a=lick*(1.-smoothstep(.59,.99,d))*(.62+.38*fuel);
+   c=mix(c*vec3(.78,.28,.18),c*1.14+vec3(.16,.29,.12),smoothstep(.07,.53,heat));
+   c+=vec3(.08,.31,.25)*smoothstep(.47,.69,heat);
  }else if(fx.x>14.5){
    float strip=abs(U.y+.16*sin(U.x*3.14159));
    float line=exp(-strip*11.);
@@ -109,28 +118,7 @@ void main(){
    a=1.-smoothstep(.76,.97,edge);
    c=c*(1.15-.65*edge)+vec3(.47,.27,.25)*exp(-25.*dot(U+vec2(.31,-.34),U+vec2(.31,-.34)));
  }else if(fx.x>9.5){
-   // Directional spray, separate beads and a wet rim which darkens as it sets.
-   vec2 q=U+vec2(0.,-.075);
-   float r=length(q);
-   float angle=atan(q.y,q.x);
-   float streak=pow(vapor(vec2(angle*14.,fx.z)),3.);
-   float tide=.51+.29*(vapor(U*5.2+fx.z)-.5)+.086*vapor(U*19.+fx.z)+.31*streak;
-   float pool=r-tide;
-   vec2 cell=q*14.;
-   float bead=length(fract(cell)-.5)-.28*pow(hash(floor(cell)+fx.z),5.);
-   float spots=(1.-smoothstep(-.03,.024,bead))*step(.74,hash(floor(cell)+fx.z));
-   a=max(1.-smoothstep(-.007,.014,pool),spots)*(1.-smoothstep(.87,.99,r));
-   if(fx.x>11.5){
-     float f=hash(vec2(floor(U.x*32.),fx.z));
-     float drips=abs(fract(U.x*32.)-.5);
-     float reach=.37+(.22+.39*f)*(1.-exp(-fx.y*(.69+.66*f)));
-     a=max(a,(1.-smoothstep(.015,.108,drips))*step(.63,f)*step(-reach,U.y)*step(U.y,-.19)*step(abs(U.x),.43));
-   }
-   float wet=exp(-.067*fx.y);
-   float ridges=vapor(q*43.+fx.z)*.46+vapor(q*106.)*.26+vapor(q*10.+fx.z)*.28;
-   c*=.39+.38*ridges+.23*wet+.25*smoothstep(-.06,.02,pool);
-   c+=vec3(.31,.23,.21)*wet*smoothstep(.71,.86,ridges);
-   c+=vec3(.38,.22,.21)*wet*(1.-smoothstep(.0,.015,abs(pool+.019)))*smoothstep(.27,.75,vapor(24.*q));
+${wetSurface}
  }else if(fx.x>8.5){
    a=1.-smoothstep(.85,1.,max(p.x,p.y));
    c+=.17*U.x;
@@ -153,6 +141,10 @@ void main(){
    float line=abs(r-.566+.28*(cloud-.5));
    a=(1.-smoothstep(.063,.359,line))*smoothstep(.203,.74,cloud)*.55;
  }
+ if(fx.x>21.5 || (fx.x>10.5 && fx.x<11.5)){
+   float nearPlane=distance(eye,worldPos);
+   a*=smoothstep(.17,fx.x>24.5?.92:.52,nearPlane);
+ }
  gl_FragColor=vec4(c,C.a*a);
 }`
 export class FX {
@@ -172,16 +164,17 @@ export class FX {
         vertexSource: `
     precision highp float;
     attribute vec3 position,normal;attribute vec4 color;attribute vec2 uv;uniform mat4 viewProjection;
-    varying vec2 U;varying vec4 C;varying vec3 fx;
-    void main(){gl_Position=viewProjection*vec4(position,1.);U=uv;C=color;fx=normal;}`,
+    varying vec2 U;varying vec4 C;varying vec3 fx,worldPos;
+    void main(){gl_Position=viewProjection*vec4(position,1.);U=uv;C=color;fx=normal;worldPos=position;}`,
         fragmentSource: shader,
       },
       {
         attributes: ['position', 'normal', 'color', 'uv'],
-        uniforms: ['viewProjection'],
+        uniforms: ['viewProjection', 'eye'],
         needAlphaBlending: true,
       },
     )
+    m.setVector3('eye', scene.activeCamera!.position)
     m.backFaceCulling = false
     m.disableDepthWrite = true
     const g = new Geo()
@@ -218,6 +211,27 @@ export class FX {
       this.attr[k * 3] = style
       this.attr[k * 3 + 1] = age
       this.attr[k * 3 + 2] = seed
+    }
+    this.count++
+  }
+  // Share each pair of edges exactly, including depth and UVs. This avoids
+  // gaps and the bright seams produced by overlapping individual sprites.
+  strip(a: P, b: P, x: P, y: P, start: number, end: number, c: P, opacity: number, style: number, age: number) {
+    if (this.count >= pool || opacity < 0.006) return
+    for (let i = 0; i < 4; i++) {
+      const k = this.count * 4 + i,
+        atEnd = i === 1 || i === 2,
+        side = i < 2 ? -1 : 1
+      const center = atEnd ? b : a,
+        span = atEnd ? y : x
+      for (let j = 0; j < 3; j++) {
+        this.data[k * 3 + j] = center[j] + span[j] * side
+        this.colors[k * 4 + j] = c[j]
+      }
+      this.colors[k * 4 + 3] = opacity
+      this.attr[k * 3] = style
+      this.attr[k * 3 + 1] = age
+      this.attr[k * 3 + 2] = atEnd ? end : start
     }
     this.count++
   }
@@ -269,7 +283,7 @@ export class FX {
     life: number,
     a = 1,
   ) {
-    if (this.particles.length >= pool * 0.77) return
+    if (this.particles.length >= pool * 0.5) return
     this.particles.push({ x, y, z, vx, vy, vz, r, c, life, age: 0, a, style, spin: Math.random() * 10 - 5 })
   }
   smoke(x: number, y: number, z: number, r = 0.25, green = false) {
@@ -391,7 +405,9 @@ export class FX {
         p.y += p.vy * dt
         p.z += p.vz * dt
       }
-      const r = p.r * (p.style <= 1 ? 0.37 + t * 1.77 : p.style === 6 ? 0.26 + t * 0.99 : 1 - t * 0.37)
+      const r =
+        p.r *
+        (p.style <= 1 || p.style === 25 ? 0.37 + t * 1.77 : p.style === 6 ? 0.26 + t * 0.99 : 1 - t * 0.37)
       const angle = p.style === 2 ? Math.atan2(p.vy, p.vx * u + p.vz * w) : p.spin * (0.31 + t * 0.75),
         b = r * cos(angle),
         a = r * sin(angle)

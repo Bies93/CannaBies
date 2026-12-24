@@ -8,18 +8,24 @@ import { smooth } from './gameplayView'
 export class Grip {
   target = new Vector4()
   weight = 0
+  airCatch = false
   private start: P = [0, 0, 0]
   private elapsed = 0
   private pull = false
+  private duration = 0.265
+  get inTransit() {
+    return this.elapsed < this.duration * 0.88 && this.pull
+  }
   private palm = new V()
   clear() {
     this.weight = this.target.w = this.elapsed = 0
-    this.pull = false
+    this.pull = this.airCatch = false
   }
-  begin(n: Guest, pull = false) {
+  begin(n: Guest, pull = false, chest?: P, distance = 0) {
     this.elapsed = 0
     this.pull = pull
-    this.start = [n.x, n.mesh.position.y + 0.88 * n.size, n.z]
+    this.duration = pull ? Math.max(0.385, 0.075 + distance / 16) : 0.248
+    this.start = chest ?? [n.x, n.mesh.position.y + 0.88 * n.size, n.z]
   }
   prepare(g: Game, dt: number) {
     if (!g.carried || g.smoke) {
@@ -27,7 +33,7 @@ export class Grip {
       return
     }
     this.elapsed += dt
-    const t = smooth(this.elapsed / 0.26),
+    const t = smooth(this.elapsed / this.duration),
       p = g.player,
       c = cos(g.yaw),
       s = sin(g.yaw)
@@ -36,12 +42,17 @@ export class Grip {
     const y = g.leaf ? 1.14 : 1.58
     const px = clamp(dx * c - dz * s, -0.18, 0.74),
       pz = clamp(dx * s + dz * c, 0.26, 0.77)
-    const height = y + 0.24 * g.havoc.squeeze - (g.leaf ? 0.026 : 0.237) + 0.035 * sin(g.step) * g.run
+    const lift = sin(t * Math.PI)
+    const height = y + 0.27 * g.havoc.squeeze - (g.leaf ? 0.026 : 0.237) + 0.035 * sin(g.step) * g.run
+    // Keep the captive beside the leaf silhouette, within a bent arm's
+    // reach. The joint has shorter arms and a narrower body.
+    const handX = g.leaf ? 1.14 : 0.713
+    const handZ = g.leaf ? 0.412 : 0.536
     this.weight = smooth(this.elapsed / 0.123)
     this.target.set(
-      px + (0.481 - px) * t,
-      Math.max(y - 0.43, this.start[1] - p.y) * (1 - t) + height * t,
-      pz + (0.618 - pz) * t,
+      px + (handX - px) * t + 0.05 * lift - 0.069 * g.havoc.squeeze,
+      Math.max(y - 0.43, this.start[1] - p.y) * (1 - t) + height * t + 0.135 * lift,
+      pz + (handZ - pz) * t + 0.035 * lift - 0.115 * g.havoc.squeeze,
       1 + smooth(this.elapsed / 0.142) + g.havoc.squeeze,
     )
   }
@@ -50,9 +61,13 @@ export class Grip {
     if (!n) return this.start
     const { x, y, z } = this.target,
       p = g.player
-    let hx = x + 0.054,
-      hy = y - 0.046,
-      hz = z + 0.164
+    const ux = x - g.at.rig.w,
+      uy = y - g.at.rig.z,
+      uz = z - (g.leaf ? 0.076 : 0)
+    const palmDepth = 0.167 / Math.max(0.19, Math.hypot(ux, uy, uz))
+    let hx = x + ux * palmDepth,
+      hy = y + uy * palmDepth - 0.016,
+      hz = z + uz * palmDepth
     // Match the forward lean, counter-rotation and bank of the animated torso.
     const cycle = sin(g.step),
       twist = g.run * 0.084 * cycle
@@ -62,6 +77,13 @@ export class Grip {
     ;[hy, hz] = [hip + (hy - hip) * cos(lean) - hz * sin(lean), (hy - hip) * sin(lean) + hz * cos(lean)]
     const bank = -g.lateral * 0.157 + 0.058 * cycle * g.run
     ;[hx, hy] = [hx * cos(bank) - (hy - hip) * sin(bank), hip + hx * sin(bank) + (hy - hip) * cos(bank)]
+    const pace = smooth((g.run - 0.35) / 0.65)
+    const air = smooth((Math.abs(cos(g.step)) - 0.193) / 0.783) * pace
+    hy +=
+      (hip - 0.195) *
+      g.run *
+      (-0.058 - 0.057 * pace + air * (0.149 + 0.048 * g.movement.sprint)) *
+      (1 - g.movement.jumpPose)
     const palm = this.palm
     palm.set(p.x + cos(g.yaw) * hx + sin(g.yaw) * hz, p.y + hy, p.z - sin(g.yaw) * hx + cos(g.yaw) * hz)
     if (!g.at.mesh.layerMask) {
@@ -70,10 +92,12 @@ export class Grip {
       V.TransformCoordinatesFromFloatsToRef(0.026, 0.013, 0.149, glove.computeWorldMatrix(true), palm)
       palm.y = Math.max(p.y + 0.57, palm.y)
     }
-    const t = smooth(this.elapsed / (this.pull ? 0.39 : 0.272))
-    if (this.pull && t < 1) g.reign.art.smokeGrip([palm.x, palm.y, palm.z], this.start, t)
+    const t = smooth(this.elapsed / this.duration)
+    const arc = sin(t * Math.PI) * (this.pull ? 0.46 : 0.12)
+    if ((this.pull || Math.hypot(this.start[0] - p.x, this.start[2] - p.z) > 1.77) && t < 1)
+      g.reign.art.smokeGrip([palm.x, palm.y, palm.z], this.start, t, arc)
     palm.x = this.start[0] + (palm.x - this.start[0]) * t
-    palm.y = this.start[1] + (palm.y - this.start[1]) * t
+    palm.y = this.start[1] + (palm.y - this.start[1]) * t + arc
     palm.z = this.start[2] + (palm.z - this.start[2]) * t
     // Retract on the player's side of the obstruction. A moving anchor must
     // not drag a shoulder through a wall, even during a very fast turn.

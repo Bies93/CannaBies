@@ -84,8 +84,11 @@ export function portrait(g: Figure, d: Outfit) {
       g.use(M.knit).rod(d.cloth, [0, 1.047, -0.064], [0, 1.048, -0.071], 0.023, 0.024, 10)
     }
   }
+  headwear(g, d)
+}
+export function headwear(g: Figure, d: Outfit) {
   const cap = d.cloth
-  g.use(d.hat === 'straw' ? M.straw : M.knit, B.head)
+  g.use(d.hat === 'straw' ? M.straw : M.knit, B.hat)
   if (d.hat === 'cap' || d.hat === 'visor') {
     if (d.hat === 'cap')
       g.skin(

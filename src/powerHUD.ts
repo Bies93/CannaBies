@@ -10,8 +10,8 @@ const label = (id: string, value: string) => {
 const keys = ['I', 'II', 'III', 'IV', 'V']
 export function helpStatus(g: Game, live: boolean) {
   const r = g.reign
-  label('helpAttack', r.attackName + ' · halten zum Wiederholen')
-  label('helpSkill', g.abilityName + ' · R auch mit Gast')
+  label('helpAttack', r.attackName + ' · halten für Dreierkombo')
+  label('helpSkill', g.abilityName + ' · erneut für Ausbruch')
   byId('livePower').hidden = !live
   if (!live) return
   const lines = [
@@ -92,7 +92,7 @@ export function powerHUD(g: Game) {
     hud.classList.toggle('awake', tier > 0)
     const cast = byId('cast')
     cast.hidden = !!g.carried || !!g.smoke
-    label('spellName', r.attackName)
+    label('spellName', r.strike?.beat === 3 ? 'Rundschlag' : r.attackName)
     label(
       'spellWait',
       r.wait > 0 ? (Math.ceil(r.wait * 10) / 10).toFixed(1).replace('.', ',') + ' s' : 'Halten',

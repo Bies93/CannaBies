@@ -380,6 +380,24 @@ export function arms(g: Figure, d: Outfit) {
       },
     )
     palm(g, d, s, w)
+    if (s < 0 && (d.i % 3 === 0 || d.cut === 'tech' || d.rare)) {
+      // Wristband and crystal. All parts move with the same forearm.
+      g.use(M.leather, s * B.arm).rod('262327', [w, 0.536, 0.004], [w, 0.556, 0.003], 0.021, 0.022, 10)
+      g.use(M.metal).ball(d.rare ? brass : '77716a', w - 0.019, 0.546, 0.004, 0.004, 0.014, 0.013, 9, 5)
+      g.use(M.lens).ball('263940', w - 0.023, 0.546, 0.004, 0.002, 0.011, 0.01, 8, 4)
+    } else if (s > 0 && d.i % 4 === 1) {
+      for (const row of [0, 1, 2]) {
+        const y = 0.527 + row * 0.009
+        g.use(M.knit, s * B.arm).rod(
+          [d.cloth, 'ddd1ac', d.top][row],
+          [w, y, 0.004],
+          [w, y + 0.006, 0.004],
+          0.021,
+          0.021,
+          10,
+        )
+      }
+    }
     if (d.tank) {
       if (!d.female && (d.i % 8 === 0 || d.i === 22 || d.i === 35)) {
         g.use(M.ink)
@@ -542,6 +560,18 @@ export function shirt(g: Figure, d: Outfit) {
     for (const y of [0.691, 0.763, 0.825, 0.881]) {
       g.use(M.metal).ball(brass, 0, y, g.fitted(0, y, 0.077, 0.006), 0.0031, 0.0031, 0.002, 6, 3)
     }
+  }
+  if (!collar && !d.bag && (d.tank || d.i % 5 === 1)) {
+    const chain: P[] = []
+    for (let i = 0; i < 19; i++) {
+      const a = i / 9 - 1
+      const x = a * 0.047,
+        y = 0.854 + 0.095 * Math.abs(a) ** 1.44
+      chain.push([x, y, g.fitted(x, y, 0.043, 0.005)])
+    }
+    const finish = d.rare ? brass : '9c9487'
+    g.use(M.metal, B.chest).seam(finish, chain, 0.0016)
+    g.box(finish, 0, 0.845, g.fitted(0, 0.845, 0.084, 0.006), 0.013, 0.023, 0.003)
   }
   if (d.tank) {
     // Woven banding at the armholes.

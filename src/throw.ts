@@ -21,9 +21,11 @@ export class Throws {
   private held?: Guest
   private age = 0
   private releaseTime = 0
+  private charge = 0
 
   private trigger = ''
   private follow = 0
+  private releasePower = 0
   constructor(private g: Game) {
     this.impacts = new Impacts(g)
   }
@@ -32,7 +34,7 @@ export class Throws {
   }
 
   get power() {
-    return clamp((this.age - this.releaseTime - 0.18) / 0.86)
+    return this.charge
   }
   get winding() {
     return this.held ? ease(this.age / 0.2) : 0
@@ -48,7 +50,7 @@ export class Throws {
   cancel() {
     this.held = undefined
     this.trigger = ''
-    this.age = this.releaseTime = 0
+    this.age = this.charge = this.releaseTime = 0
     this.locked = false
   }
   begin(key: string) {
@@ -62,6 +64,7 @@ export class Throws {
     this.held = n
     this.trigger = key
     this.age = this.follow = 0
+    this.charge = g.grip.airCatch ? 1 : 0
     g.grab = 0
     g.sound.play('latch', 0.53, 1.24)
   }
@@ -183,12 +186,17 @@ export class Throws {
     this.follow = Math.max(0, this.follow - dt)
     if (this.held) {
       this.age += dt
-      if (!this.trigger && this.age >= 0.108) this.releaseTime += dt
+      if (this.trigger && this.charge < 1) {
+        this.charge = clamp((this.age - 0.18) / 0.86)
+        if (this.charge >= 1) g.sound.play('latch', 0.67, 1.43)
+      }
+      if (!this.trigger && this.age >= 0.108 && !g.grip.inTransit) this.releaseTime += dt
       if (this.releaseTime >= 0.09) {
         const guest = this.held
         const shot = this.launch()
         const flight = {
           aimed: this.locked,
+          charge: this.charge,
           value: g.bongValue,
           bounty: g.bountyCarried,
           distance: Math.hypot(g.player.x - bowlLip[0], g.player.z - bowlLip[2]),
@@ -197,7 +205,8 @@ export class Throws {
         g.ragdolls.release(guest, shot, flight)
         this.thrown++
         g.sound.play('dash', 0.45, 1.23)
-        g.sound.play('panic' + (guest.id % 5), 0.65, 1.14)
+        g.crowd.sound.call(guest, 'throw')
+        this.releasePower = this.charge
         this.follow = 0.24
         this.cancel()
       }
@@ -207,18 +216,47 @@ export class Throws {
   pose() {
     const g = this.g,
       t = this.winding || this.swing
-    if (!t || g.smoke) return
+    if (!t || g.smoke || (!this.held && g.carried)) return
     const y = g.leaf ? 1.14 : 1.58
-    const extend = this.held ? ease(this.releaseTime / 0.09) : 1
-    const lift = (0.38 + 0.16 * this.power) * (1 - extend) - 0.18 * extend
-    g.grip.weight = t
-    g.grip.target.set(
-      0.68 - 0.35 * extend,
-      y + lift,
-      (0.37 - 0.21 * this.power) * (1 - extend) + 0.66 * extend,
-      1.78 - 0.69 * extend,
+    // Keep the launch point consistent with the arc. Follow through
+    // after release instead of moving the guest down through the preview.
+    const extend = this.held
+      ? 0.09 * ease(this.releaseTime / 0.09)
+      : 0.09 + 0.91 * ease((0.24 - this.follow) / 0.095)
+    const power = this.held ? this.power : this.releasePower
+    const lift = (0.38 + 0.16 * power) * (1 - extend) - 0.18 * extend
+    const target = g.grip.target
+    const weight = this.held ? t : 1
+    const x = g.leaf ? 1.02 - 0.13 * extend : 0.728 - 0.11 * extend
+    const z = (0.37 - 0.21 * power) * (1 - extend) + (g.leaf ? 0.757 : 0.666) * extend
+    g.grip.weight = Math.max(g.grip.weight, t)
+    target.set(
+      target.x + (x - target.x) * weight,
+      target.y + (y + lift - target.y) * weight,
+      target.z + (z - target.z) * weight,
+      1.96 - 0.91 * extend,
     )
     if (!this.held) return
-    if (this.trigger && this.age > 0.16) this.arc()
+    if (this.power > 0.25) {
+      const [x, y, z] = g.ragdolls.origin()
+      const a = g.clock * 9
+      const color: P = g.leaf ? [0.39, 1, 0.43] : [1, 0.49, 0.09]
+      for (let j = 0; j < 3; j++) {
+        const theta = a + 2.094 * j,
+          c = cos(theta),
+          s = sin(theta)
+        g.fx.quad(
+          x + 0.32 * c,
+          y + 0.21 * sin(a + theta),
+          z + 0.29 * s,
+          [0.13 * cos(g.yaw), 0, -0.13 * sin(g.yaw)],
+          [0, 0.17, 0],
+          color,
+          this.power * 0.82,
+          5,
+        )
+      }
+    }
+    if (this.trigger && this.age > 0.16 && !g.grip.inTransit) this.arc()
   }
 }

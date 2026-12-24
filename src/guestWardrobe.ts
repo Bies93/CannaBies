@@ -105,12 +105,21 @@ export function clothes(i: number) {
   const female = (i + Math.floor(i / 10)) % 2 === 1,
     rare = i % 10 === 7
   const rand = rng(75483 + i * 52439)
-  const [cut, top, lower, bottom, hat, cloth, bag] = designs[i % designs.length]
+  const [cut, baseTop, lower, baseBottom, hat, baseHat, bag] = designs[i % designs.length]
+  // Returning silhouettes get another colourway in the outlying districts.
+  const quay = i >= designs.length
+  const top = quay
+    ? ['62746a', 'b9ab89', '244355', 'a45543', '855054', '246156', 'c18346', '545864', '393036'][i % 9]
+    : baseTop
+  const bottom = quay ? ['384646', '8a7057', '475868', '3f3334', '505645'][i % 5] : baseBottom
+  const cloth = quay ? ['ddd0ad', '89452d', '473954', '3d4d52'][i % 4] : baseHat
   const skin = tones[(7 * i + 3) % tones.length]
-  const locks = hair[(i * 5 + 2) % hair.length]
-  const width = (female ? 0.927 : 1) * (0.948 + rand() * 0.106)
-  const shoulders = (female ? 0.128 : 0.139) * (0.975 + rand() * 0.05)
-  const deep = 0.948 + rand() * 0.099
+  const older = i % 13 === 4 || i % 17 === 7
+  const locks = older ? ['888079', '655e58', 'aba091'][i % 3] : hair[(i * 5 + 2) % hair.length]
+  const build = rand()
+  const width = (female ? 0.942 : 1) * (0.917 + build * 0.195)
+  const shoulders = (female ? 0.128 : 0.139) * (0.957 + 0.081 * build + 0.03 * rand())
+  const deep = 0.913 + 0.124 * build + rand() * 0.082
   const stud = rare || i % 8 === 0
   return {
     i,

@@ -56,6 +56,27 @@ export class Town {
     for (const o of this.query(x, z, r)) if (y < o.h && overlap(x, z, r, o)) return false
     return true
   }
+  // Choose the face entered by a spray particle, limiting the stain
+  // to the actual wall. Cylinders cannot receive a flat decal.
+  wallAt(p: Point & Velocity & { y: number }) {
+    for (const o of this.query(p.x, p.z, 0.014)) {
+      if (o.r || o.h <= p.y || !overlap(p.x, p.z, 0.014, o)) continue
+      const dx = p.x - o.x,
+        dz = p.z - o.z
+      const xFace = (o.w - Math.abs(dx)) * Math.abs(p.vz) < (o.d - Math.abs(dz)) * Math.abs(p.vx)
+      const nx = xFace ? Math.sign(dx) : 0,
+        nz = xFace ? 0 : Math.sign(dz)
+      const w = xFace ? o.d - Math.abs(dz) : o.w - Math.abs(dx)
+      if (w < 0.02 || nx * p.vx + nz * p.vz >= 0) continue
+      return {
+        x: xFace ? o.x + nx * (o.w + 0.015) : p.x,
+        z: xFace ? p.z : o.z + nz * (o.d + 0.015),
+        normal: [nx, 0, nz] as [number, number, number],
+        w,
+        h: Math.min(p.y, o.h - p.y),
+      }
+    }
+  }
   // Platforms support the player only while descending from above. Never snap to
   // a bench approached on foot, nor to a roof above a character.
   support(p: Point, r: number, y: number, all = false) {

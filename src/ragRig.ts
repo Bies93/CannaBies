@@ -164,12 +164,21 @@ export function joint(J: typeof Jolt, parts: Part[], i: number, scale: number) {
 export function startPose(n: Guest, parts: Part[]) {
   const q = Quaternion.RotationYawPitchRoll
   const yaw = n.mesh.rotation.y
-  const rot = [q(yaw, 0, 0), q(yaw, 0.05 * n.pose.y, 0), q(yaw, 0.16 * n.pose.y, 0), q(yaw, 0.04, 0)]
+  const { x: guard, y: trip } = n.life.acting
+  const forward = 0.16 * n.pose.y + 0.46 * Math.abs(trip)
+  const bank = -0.21 * n.motion.y + 0.24 * trip
+  const rot = [
+    q(yaw, 0, 0),
+    q(yaw, forward * 0.48, bank * 0.55),
+    q(yaw, forward, bank),
+    q(yaw + n.glance * 0.78, forward * 0.61 - 0.11 * guard, bank * 0.85),
+  ]
   for (const s of [-1, 1]) {
     const leg = (s < 0 ? n.feet.left : n.feet.right).angles
-    const arm = 0.18 + s * 0.55 * cos(n.pose.x + 0.5) * n.pose.y
-    const roll = 0.16 * s
-    const bend = 0.24 + n.feet.body.z * 0.91
+    const shield = Math.max(0, s * guard)
+    const arm = 0.18 + s * 0.55 * cos(n.pose.x + 0.5) * n.pose.y - 1.08 * shield - 0.59 * Math.abs(trip)
+    const roll = (0.16 + 0.65 * Math.abs(trip) + 0.3 * shield) * s
+    const bend = Math.min(2.12, 0.24 + n.feet.body.z * 0.91 + shield * 0.91)
     const thigh = clamp(leg.x, -1.1, 0.71)
     const knee = clamp(leg.y, thigh, thigh + 2.35)
     rot.push(

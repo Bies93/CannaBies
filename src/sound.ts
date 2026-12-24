@@ -27,6 +27,14 @@ const samples = [
   'panic2',
   'panic3',
   'panic4',
+  'screamF',
+  'screamM',
+  'gaspF',
+  'gaspM',
+  'struggleF',
+  'struggleM',
+  'startleF',
+  'startleM',
   ...songs,
 ]
 
@@ -219,7 +227,25 @@ export class Sound {
     }
     return buf
   }
-  play(n: string, level = 1, rate = 1, pan = 0) {
+  private envelopes = new WeakMap<AudioBuffer, Float32Array>()
+  // Estimate the opening of the jaw from the original mono performance.
+  // Cache a short envelope once per sample, also shared by pitched playback.
+  private envelope(b: AudioBuffer) {
+    const cached = this.envelopes.get(b)
+    if (cached) return cached
+    const pcm = b.getChannelData(0),
+      bins = new Float32Array(Math.ceil(b.duration * 50))
+    const span = Math.round(b.sampleRate / 50)
+    for (let i = 0; i < bins.length; i++) {
+      let total = 0
+      const end = Math.min(pcm.length, (i + 1) * span)
+      for (let j = i * span; j < end; j += 4) total += pcm[j] * pcm[j]
+      bins[i] = clamp(Math.sqrt((4 * total) / span) * 4.6)
+    }
+    this.envelopes.set(b, bins)
+    return bins
+  }
+  play(n: string, level = 1, rate = 1, pan = 0, track = false) {
     const ctx = this.ctx,
       b = this.bank.get(n)
     if (!ctx || !b || this.muted || !this.playing || this.fx <= 0) return
@@ -250,5 +276,28 @@ export class Sound {
       p.disconnect()
     }
     src.start()
+    if (!track) return
+    const amplitude = this.envelope(b)
+    let stopped = false
+    return {
+      get done() {
+        return stopped || ctx.currentTime - t >= b.duration / rate
+      },
+      get jaw() {
+        return amplitude[Math.floor((ctx.currentTime - t) * rate * 50)] ?? 0
+      },
+      move(volume: number, bearing: number) {
+        if (stopped) return
+        p.pan.setTargetAtTime(clamp(bearing, -1, 1), ctx.currentTime, 0.042)
+        gain.gain.setTargetAtTime(volume, ctx.currentTime, 0.048)
+      },
+      fade() {
+        if (stopped) return
+        stopped = true
+        gain.gain.cancelScheduledValues(ctx.currentTime)
+        gain.gain.setTargetAtTime(0, ctx.currentTime, 0.011)
+        src.stop(ctx.currentTime + 0.059)
+      },
+    }
   }
 }

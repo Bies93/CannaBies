@@ -4,6 +4,7 @@ import { bowlLip, glassRadius } from './cityBong'
 import type { World } from './world'
 import { heroGeometry, actor } from './actors'
 import { FX } from './fx'
+import { Combat } from './combat'
 import { Grip } from './grip'
 import type Jolt from 'jolt-physics'
 import { Havoc } from './havoc'
@@ -89,10 +90,11 @@ export class Game {
   leaf = false
   first = false
   finished = false
+  readonly combat = new Combat()
   grip = new Grip()
+  private bufferedGrab = 0
   grab = 0
   smoke = 0
-  cry = 0
   feedback = 0
   private bowlNoticeTime = 0
   puff = 0
@@ -155,7 +157,11 @@ export class Game {
     this.ritual = new Ritual(scene)
     this.bowl = new Bowl(scene)
     this.hero = [false, true].map((leaf) => actor(scene, heroGeometry(leaf), this.world.shade, true))
-    for (const h of this.hero) h.mat.setVector4('gripTarget', this.grip.target)
+    for (const h of this.hero) {
+      h.mat.setVector4('gripTarget', this.grip.target)
+      h.mat.setVector4('strokePose', this.combat.pose)
+      h.mat.setVector4('stains', this.combat.stains)
+    }
     this.crowd = new Crowd(this)
     this.guests = this.crowd.guests
     this.props = new LooseObjects(this)
@@ -205,6 +211,8 @@ export class Game {
     this.keys.clear()
     this.roll.close()
     this.roll.joints = 0
+    this.combat.reset()
+    this.bufferedGrab = 0
     this.bowl.empty()
     this.ragdolls.reset()
     this.grip.clear()
@@ -213,16 +221,7 @@ export class Game {
     this.waveOrigin = center
     this.carried = undefined
     this.finished = this.cancelSmoke = false
-    this.time =
-      this.smoke =
-      this.count =
-      this.yaw =
-      this.grab =
-      this.run =
-      this.feedback =
-      this.cry =
-      this.step =
-        0
+    this.time = this.smoke = this.count = this.yaw = this.grab = this.run = this.feedback = this.step = 0
     this.comboGuests.clear()
     this.points = this.combo = this.comboLeft = this.bestCombo = this.gold = this.propHits = 0
     this.cooldown = this.landing = this.lateral = this.switchDelay = 0
@@ -280,6 +279,8 @@ export class Game {
   }
   ability() {
     if (this.finished || this.smoke || this.havoc.crushing || this.throws.aiming || this.movement.diving) return
+    this.bufferedGrab = 0
+    if (this.reign.detonate()) return
     if (this.skillWait > 0 || this.reign.field) {
       this.say('Noch ' + Math.ceil(this.skillWait) + ' s', 0.52, true)
       return
@@ -299,14 +300,20 @@ export class Game {
     magic?: P,
   ) {
     if (n.mode === 'splashed' || n.mode === 'gone' || n.mode === 'packed') return
+    this.crowd.hats.release(n, x, Math.max(y, n.lift + 0.88 * n.size), z, vx, vz)
     const fade = magic && n.mode === 'free' && this.world.detail >= 2
     this.ragdolls.stop(n)
     n.mode = 'splashed'
-    if (fade) n.dissolve.set(...magic, 0.001)
-    else n.mesh.setEnabled(false)
+    this.crowd.sound.hush(n)
+    if (fade) {
+      n.dissolve.set(...magic, 0.001)
+      const k = 2.45 / Math.max(5, Math.hypot(vx, vz))
+      n.vx = vx * k
+      n.vz = vz * k
+    } else n.mesh.setEnabled(false)
     n.respawn = 4 + this.rng() * 2
     if (this.bountyTarget === n) this.newBounty()
-    this.throws.impacts.burst(x, z, vx, vz, speed, y, normal, magic)
+    this.throws.impacts.burst(n, x, z, vx, vz, speed, y, normal, magic)
     this.reign.eliminate()
   }
   // A captive only banks points when smoked. Releasing them forfeits the bounty.
@@ -334,10 +341,16 @@ export class Game {
     )
       return
     this.carried = n
-    const pull = this.reign.joint > 0 && dist(n, this.player) > this.grabRange
-    this.grip.begin(n, pull)
-    this.ragdolls.hold(n)
+    this.bufferedGrab = 0
+    const range = dist(n, this.player)
+    const pull = range > this.grabRange
+    this.grip.airCatch = this.ragdolls.airborne(n)
+    const chest = this.ragdolls.hold(n)
+    this.grip.begin(n, pull, chest, range)
+    if (pull) this.sound.play('dash', 0.54, 1.56)
     n.mode = 'caught'
+    this.crowd.sound.call(n, 'catch')
+    this.crowd.incident(n, 0.65)
     const vip = n.personality === 'vip'
     // Picking the same person up again neither builds nor extends a streak.
     if (!this.comboGuests.has(n.id)) {
@@ -357,7 +370,11 @@ export class Game {
     this.sound.play('pop', 0.852, 1.028)
     if (vip || (this.combo > 1 && this.combo % 4 === 0))
       this.sound.play('combo', 0.61, 1 + Math.min(0.3, this.combo * 0.019))
-    if (bounty) this.say('Kopfgeld!  +' + bountyBonus, 1.05)
+    if (this.grip.airCatch) {
+      this.reign.art.flare(chest, [1, 0.67, 0.085], 0.74)
+      this.sound.play('latch', 0.67, 1.43)
+      this.say('Flugfang · Kraftwurf bereit!', 1.08, true)
+    } else if (bounty) this.say('Kopfgeld!  +' + bountyBonus, 1.05)
     else if (vip) this.say('VIP!  +' + worth, 1)
     else this.say((this.combo > 1 ? this.combo + 'er-Kombo' : 'Erwischt!') + '  +' + worth, 0.758)
   }
@@ -365,7 +382,10 @@ export class Game {
     let best = Infinity,
       found: Guest | undefined
     const p = this.player,
-      reach = this.grabRange + this.reign.extraReach
+      reach = this.grabRange + this.reign.extraReach,
+      field = this.reign.field,
+      fwdX = sin(this.yaw),
+      fwdZ = cos(this.yaw)
     for (const n of this.guests) {
       if (n.mode !== 'free' && n.mode !== 'ragdoll') continue
       const dx = n.x - p.x,
@@ -373,16 +393,31 @@ export class Game {
         dy = (p.y - n.lift) * 0.92
       const d = Math.hypot(dx, dz),
         r = Math.hypot(dx, dz, dy)
-      if (r > reach) continue
-      const dir = (dx * sin(this.yaw) + dz * cos(this.yaw)) / (d || 1)
+      // A deliberately cast field or a tumbling victim opens a longer grab.
+      // Both still require line of sight from the actual hand.
+      const falling = n.mode === 'ragdoll'
+      const trapped =
+        field &&
+        field.age < field.delay &&
+        r < 14 &&
+        dist(field, n) <= field.radius &&
+        this.town.sight(field, n, 0.86, n.lift + 0.49)
+      if (!trapped && r > reach + (falling ? 2.45 : 0)) continue
+      const dir = (dx * fwdX + dz * fwdZ) / (d || 1)
       if ((dir < 0.47 && d > 1.08) || dir < -0.05) continue
       const pitch = Math.atan2(p.y + 1.12 - n.lift, Math.max(d, 0.01))
       const miss = Math.abs(pitch - this.look)
       if (miss > 1.26 && d > 1.36) continue
-      const right = dx * cos(this.yaw) - dz * sin(this.yaw) - this.cam.aimOffset
+      const right = dx * fwdZ - dz * fwdX - this.cam.aimOffset
       const forward = dir * d
       const aim = forward / (Math.hypot(right, forward) || 1)
-      const rank = r + (1 - aim) * 2.12 + miss * 0.296 - 0.073 * (n.personality === 'vip' ? 1 : 0)
+      if (r > reach && aim < 0.84) continue
+      const rank =
+        Math.min(5, r) * 0.47 +
+        (1 - aim) * 5.8 +
+        miss * 0.54 -
+        (falling && this.ragdolls.airborne(n) ? 1.24 : trapped ? 0.74 : falling ? 0.29 : 0) -
+        (n.personality === 'vip' ? 0.073 : 0)
       if (rank >= best || !this.town.sight(p, n, 1.24 + p.y, n.size * 0.85 + n.lift)) continue
       best = rank
       found = n
@@ -448,6 +483,9 @@ export class Game {
   private beginSmoke(joint: boolean) {
     if (joint ? !this.carried : !this.bowl.full) return
     this.throws.cancel()
+    if (this.carried) this.crowd.sound.hush(this.carried)
+    this.bufferedGrab = 0
+    this.reign.interruptStrike()
     this.smoke = 0.001
     this.cancelSmoke = false
     this.grab = this.run = this.landing = this.lateral = 0
@@ -482,6 +520,7 @@ export class Game {
     if (n) this.catch(n)
     else {
       this.grab = 0.238
+      this.bufferedGrab = 0.135
       if (dist(this.player, center) < 3.92) this.say('Greif einen Gast und füll ihn hier mit E ein.', 2, true)
       else this.say('Näher ran!', 0.49)
     }
@@ -571,7 +610,6 @@ export class Game {
     this.time = this.mode === 'rush' ? Math.min(rushSeconds, this.time + dt) : this.time + dt
     if (this.wave > 0) this.wave = this.wave >= 0.85 ? 0 : Math.min(0.85, this.wave + dt)
     this.grab = Math.max(0, this.grab - dt)
-    this.cry -= dt
     this.cooldown = Math.max(0, this.cooldown - dt)
     if (this.feedback > 0 && (this.feedback -= dt) <= 0) $('feedback').textContent = ''
     if (this.bowlNoticeTime > 0 && (this.bowlNoticeTime -= dt) <= 0) $('bowlNotice').hidden = true
@@ -597,8 +635,16 @@ export class Game {
     }
     this.reign.tick(dt)
     this.move(dt)
+    if (this.bufferedGrab > 0) {
+      this.bufferedGrab -= dt
+      if (!this.carried && !this.movement.diving) {
+        const n = this.pick()
+        if (n) this.catch(n)
+      }
+    }
   }
   update(dt: number, menu: boolean) {
+    if (!menu && !this.finished) dt = this.combat.advance(dt, this)
     this.clock += dt
     for (const mat of this.world.animated) mat.setFloat('clock', this.clock)
     if (!menu && !this.finished) this.tick(dt)
@@ -608,6 +654,7 @@ export class Game {
     for (const n of this.guests) if (n.mode === 'free') this.crowd.draw(n, menu)
     this.grip.prepare(this, dt)
     this.throws.pose()
+    if (!menu) this.combat.animate(this, this.reign.strike)
     this.drawHero(dt, menu)
     this.cameraView(menu, dt)
     if (!menu && !this.finished) {
@@ -655,12 +702,12 @@ export class Game {
       hero.motion.set(0, 0, 0, this.clock)
     } else {
       h.position.set(p.x, p.y + 0.001, p.z)
-      h.rotation.set(this.reign.castPose * 0.083, this.yaw, 0)
+      h.rotation.set(0, this.yaw, 0)
       hero.pose.set(
         this.step,
         this.run,
         p.vz * cos(this.yaw) + p.vx * sin(this.yaw) < -0.28 ? -1 : 1,
-        this.smoke ? 0 : this.grip.weight || Math.max(this.reign.castPose, sin(pi * clamp(this.grab / 0.33))),
+        this.smoke ? 0 : this.grip.weight || sin(pi * clamp(this.grab / 0.33)),
       )
       hero.motion.set(this.movement.jumpPose, this.movement.sprint, this.lateral, this.clock)
     }
@@ -751,9 +798,14 @@ export class Game {
     this.near = d < 3.92
     const delta = !this.minimal || n ? angle(Math.atan2(center.x - p.x, center.z - p.z) - this.yaw) : 0
     const arrow = Math.abs(delta) > 2.64 ? '↓' : Math.abs(delta) > 0.23 ? (delta < 0 ? '←' : '→') : '↑'
-    // A real grab always calls pick() itself. Only scan for a preview when a
-    // visible reticle or a ground marker can display it.
-    const preview = !this.minimal || this.first
+    // Show one small ground ring while pursuing a guest or lining up a follow-up.
+    const preview =
+      !this.minimal ||
+      this.first ||
+      this.run > 0.08 ||
+      !!this.reign.field ||
+      this.reign.joint > 0 ||
+      this.ragdolls.active.size > 0
     const focused =
       preview && !this.smoke && !this.movement.diving && !this.throws.aiming && !n ? this.pick() : undefined
     $('cross').classList.toggle('aim', !!focused || this.throws.locked)
@@ -769,7 +821,7 @@ export class Game {
       $('aimText').textContent = this.throws.locked
         ? 'Kopf im Visier · Loslassen!'
         : this.throws.power >= 1
-          ? 'Volle Kraft · Loslassen!'
+          ? 'Kraftwurf · Loslassen!'
           : 'Halten zum Aufladen'
     }
     const prompt = this.actionPrompt(focused, arrow)
