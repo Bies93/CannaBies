@@ -1,0 +1,120 @@
+#christmas {
+  font-weight: 800;
+  padding-inline: 0.87em 0.77em;
+  gap: 0.58em;
+}
+#christmas svg {
+  color: #ebf9ff;
+  stroke-width: 1.75;
+}
+#christmas i {
+  display: block;
+  width: 2.55em;
+  height: 1.38em;
+  background: #534d55;
+  border-radius: 1em;
+  box-shadow: inset 0 1px 3px #0005;
+  padding: 0.18em;
+}
+#christmas i::before {
+  display: block;
+  content: '';
+  width: 1.02em;
+  height: 1.02em;
+  background: white;
+  box-shadow: 0 0.09em 0.2em #12081677;
+  border-radius: 50%;
+  transition: transform 0.18s ease;
+}
+#christmas[aria-checked='true'] {
+  background: linear-gradient(125deg, #174441f7, #0a2b33fa);
+  box-shadow:
+    inset 0 0 0 1px #bde8d497,
+    0 0.15em 0.38em #170d314a;
+}
+#christmas[aria-checked='true'] i {
+  background: #62e1b5;
+}
+#christmas[aria-checked='true'] i::before {
+  transform: translateX(1.17em);
+  background: #103638;
+}
+#christmas:hover {
+  filter: brightness(1.29);
+}
+.christmas[data-state='menu'] #shade {
+  background:
+    linear-gradient(90deg, #08101aca, #0a19267c 31%, #16344a00 54%),
+    linear-gradient(0deg, #07101bec, transparent 31%),
+    radial-gradient(ellipse at 24% 73%, #081d2dd4, transparent 36%);
+}
+.christmas #menu,
+.christmas #loading {
+  --gold: #ffda8b;
+}
+.christmas #menu .menuLabel::after {
+  background: linear-gradient(90deg, #fbd68b8a, transparent);
+}
+.christmas #menu .heroes .chosen {
+  background: linear-gradient(116deg, #f9dfae, #fff5d8);
+  box-shadow:
+    0 0.136em #ae7638,
+    0 0.24em 0.44em #14181750;
+}
+.christmas #menu .heroes button:not(.chosen),
+.christmas #menu .choice,
+.christmas #menu .difficulty {
+  background: linear-gradient(101deg, #102f33f5, #0d1d2af7);
+}
+.christmas #start {
+  color: #fff9e8;
+  border-color: #ffdc95;
+  text-shadow: 0 0.07em 0.12em #5e0d19;
+  background: linear-gradient(170deg, #d3373e, #ac112e 82%);
+  box-shadow:
+    inset 0 -0.121em #7f0f27,
+    inset 0 0.08em #ff8a75,
+    0 0.16em 0.37em #040f1ba8;
+}
+.christmas #start svg {
+  color: #ffe49e;
+}
+.christmas #start:hover {
+  filter: brightness(1.22);
+}
+.christmas #loading #loadTrack::before {
+  background: #8ff0cd;
+}
+.christmas .panel {
+  background: linear-gradient(151deg, #193c40, #102534 51%, #151826);
+}
+@media (max-width: 730px) {
+  header .controls {
+    gap: 0.36em;
+  }
+  header .controls .label {
+    padding-inline: 0.65em;
+  }
+  header {
+    font-size: min(2.07vw, 13px);
+  }
+}
+@media (max-width: 490px) {
+  #christmas span {
+    display: none;
+  }
+  header {
+    font-size: clamp(8px, 2.4vw, 11px);
+  }
+}
+
+@media (min-width: 731px) {
+  #christmas {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  #christmas:hover {
+    transform: translate(-50%, -2px);
+  }
+}

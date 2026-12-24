@@ -2,7 +2,7 @@ import { rng, sin, cos, tau } from './geo'
 
 // Original one-shot travel-poster backdrop. The canvas is released at the
 // menu, before the first active frame, and needs no texture request.
-export function paintBeach(canvas: HTMLCanvasElement) {
+export function paintBeach(canvas: HTMLCanvasElement, winter = false) {
   const c = canvas.getContext('2d')!,
     r = rng(78446)
   canvas.width = 1800
@@ -208,4 +208,45 @@ export function paintBeach(canvas: HTMLCanvasElement) {
   fade.addColorStop(1, '#130f21')
   c.fillStyle = fade
   c.fillRect(0, 567, 1800, 423)
+  if (winter) {
+    c.fillStyle = '#1327454d'
+    c.fillRect(0, 0, 1800, 990)
+    for (let i = 0; i < 1192; i++) {
+      c.globalAlpha = 0.23 + r() * 0.72
+      c.fillStyle = '#fff9ed'
+      c.beginPath()
+      c.arc(r() * 1800, r() * 960, 0.79 + r() ** 4 * 3.1, 0, tau)
+      c.fill()
+    }
+    c.globalAlpha = 1
+    for (const side of [-1, 1]) {
+      for (let j = 0; j < 20; j++) {
+        const x = 900 + side * (900 - 26 * j),
+          y = 227 + 91 * sin(j * 0.182) - j * 6
+        if (j)
+          path(
+            [
+              [x + side * 26, 227 + 91 * sin((j - 1) * 0.182) - (j - 1) * 6],
+              [x, y],
+            ],
+            '#112028',
+            4,
+          )
+        path(
+          [
+            [x, y],
+            [x, y + 13],
+          ],
+          '#182837',
+          3,
+        )
+        c.shadowBlur = 22
+        c.fillStyle = c.shadowColor = ['#ffc369', '#f15047', '#fff1a7', '#53edc7'][j % 4]
+        c.beginPath()
+        c.ellipse(x, y + 21, 6, 9, 0, 0, tau)
+        c.fill()
+        c.shadowBlur = 0
+      }
+    }
+  }
 }

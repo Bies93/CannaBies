@@ -680,6 +680,7 @@ export class Game {
       }
     }
     this.tags.draw(menu, focus)
+    this.world.christmas.draw(this)
     this.fx.render(dt, this.camera.rotation.y)
   }
   private drawHero(dt: number, menu: boolean) {

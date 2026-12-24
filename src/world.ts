@@ -1,3 +1,4 @@
+import { Christmas } from './christmas'
 import { Glazing } from './glazing'
 import { Runoff } from './runoff'
 import { markets, partition, type Structure, type Break } from './fracture'
@@ -227,6 +228,8 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
   tags.prints
     .mesh(scene, 'Hafen • Aufkleber', shader(scene, 'Aufkleber', 'PRINT', tags.tex))
     .freezeWorldMatrix()
+  await step('Beleuchtung und Wetter vorbereiten …', 57)
+  const christmas = new Christmas(scene, streets, structures)
   let detail = 1
   function setDetail(level: number) {
     detail = level
@@ -237,6 +240,7 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
   return {
     town,
     structures,
+    christmas,
     panes,
     runoff,
     shade,

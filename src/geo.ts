@@ -235,6 +235,7 @@ attribute vec4 color;
 attribute vec2 uv;
 uniform mat4 world,viewProjection;
 uniform float localCapture;
+uniform vec4 omen;
 uniform vec4 lighting;
 varying float surface;
 ${sunProject}
@@ -371,6 +372,9 @@ ${actorMotion}
  }
  #endif
  #endif
+ #ifdef ACTOR
+ if(uv.x>=28.&&omen.w<.5)gl_Position=vec4(0.,0.,-2.,1.);
+ #endif
 }`
 const fs = `
 precision highp float;
@@ -401,7 +405,7 @@ void main(){
  float opacity=1.;
  #if defined(ACTOR) && !defined(HERO)
  float facePart=floor(U.x+.03);
- if(facePart>16.5){
+ if(facePart>16.5&&facePart<27.){
    vec4 line=texture2D(heroMap,vec2(fract(U.x)*1.333333,U.y));
    if(facePart<17.5){
     col*=clamp(line.rgb*1.987,vec3(.113),vec3(1.527));
@@ -492,6 +496,29 @@ ${equipmentSurface}
  #endif
 ${glassSurface}
 ${eventGrade}
+ #ifdef ACTOR
+ if(U.x>=28.){
+   float t=floor(U.x);
+   float thread=hash21(floor(vec2(fract(U.x)*560.,U.y*157.)));
+   vec3 cloth=col;
+   #ifdef HERO
+   if(t==28.&&col.r>.35){
+     float band=abs(fract(U.y*2.+.5)-.5);
+     float motif=abs(fract(U.x*46.)-.5)+band*1.94;
+     float stripe=step(.24,band)*step(band,.29);
+     float jacquard=max(stripe,1.-smoothstep(.277,.34,motif));
+     cloth=mix(col,vec3(.99,.859,.631),jacquard*.936);
+   }
+   #endif
+   lit=cloth*(illumination+.077)*(.836+thread*.302)+.126*fres;
+   if(t==30.)lit+=vec3(.941,.742,.237)*(.17+.85*pow(max(0.,dot(n,normalize(sun+v))),21.));
+   if(t==31.)lit=cloth*1.5+vec3(.113,.071,.043);
+ }
+ #endif
+ #ifdef HAND
+ if(omen.w>.5 && floor(U.x+.08)==9. && outfit<.5)
+   lit=mix(lit,lit*vec3(2.26,.53,.61)+vec3(.134,.011,.02)*(.48+key*mask),.85);
+ #endif
 ${lightFinish}
 }`
 export function shader(scene: Scene, name: string, mode = '', tex?: Texture, shade?: Texture) {

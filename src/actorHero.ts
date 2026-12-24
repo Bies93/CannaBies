@@ -1,3 +1,4 @@
+import { wrapped } from './winterClothes'
 import { armory } from './ascension'
 import { HeroModel } from './heroModel'
 import { arms } from './heroArms'
@@ -12,6 +13,7 @@ export function heroGeometry(leaf: boolean) {
   else rollBody(g)
   respirator(g)
   arms(g)
+  wrapped(g)
   g.tiers = armory(g)
   return g
 }

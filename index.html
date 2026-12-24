@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#201531" />
-    <title>CannaBies · Bong Beach — Prototyp 04.0</title>
+    <title>CannaBies · Bong Beach — Prototyp 04.1</title>
     <link rel="icon" href="./leaf.svg" />
   </head>
   <body data-state="boot">
@@ -80,6 +80,21 @@
           </button>
         </div>
         <div class="controls">
+          <button
+            id="christmas"
+            role="switch"
+            aria-checked="true"
+            aria-label="Weihnachtsmodus"
+            class="label"
+            title="Weihnachtsmodus umschalten"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 1v22M2.47 6.5l19.06 11M2.47 17.5l19.06-11M9 3.4l3 2.8 3-2.8M9 20.6l3-2.8 3 2.8M2.9 10.3l4-1.19L6 5.19M21.1 13.7l-4 1.19.9 3.92M6 18.81l.9-3.92-4-1.19M18 5.19l-.9 3.92 4 1.19"
+              />
+            </svg>
+            <span>Weihnachtsmodus</span><i aria-hidden="true"></i>
+          </button>
           <button id="sound" title="Ton (M)" aria-label="Ton umschalten">
             <svg viewBox="0 0 24 24">
               <path d="M3 9h4l5-5v16l-5-5H3z" fill="currentColor" stroke="none" />
@@ -196,7 +211,7 @@
         <span id="moveHint"></span>
         <span id="skillNotice" hidden>Erst in der Runde mit R oder Rechtsklick auslösen.</span>
       </div>
-      <div class="version">PROTOTYP &nbsp;04.0</div>
+      <div class="version">PROTOTYP &nbsp;04.1</div>
     </div>
     <div id="hud" class="minimal">
       <div id="helpKey"><kbd>H</kbd> Hilfe</div>
@@ -563,6 +578,7 @@
                   <option value="rush">Surf Ska</option>
                   <option value="night">Night Drive</option>
                   <option value="crown">Aschekrone</option>
+                  <option value="snow">Schnee am Pier</option>
                   <option value="surge">Flut der Verdammten</option>
                 </select></label
               >

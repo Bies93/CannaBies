@@ -29,7 +29,8 @@ export class SpellArt {
     this.eclipseTime = 0
     this.arcs.length = this.waves.length = 0
     this.regalia.reset()
-    for (const v of [omen, source, nova, sigil]) v.set(0, 0, 0, 0)
+    omen.set(0, 0, 0, omen.w)
+    for (const v of [source, nova, sigil]) v.set(0, 0, 0, 0)
   }
   private sprite(a: P, w: number, h: number, c: P, alpha: number, style = 5, age = 0, seed = 0) {
     const yaw = this.g.camera.rotation.y
@@ -202,7 +203,7 @@ export class SpellArt {
         r.castPose,
         r.bong && r.joint ? -1 : r.bong ? 2 : r.joint ? 1 : 0,
       )
-    omen.set(moon, power, t, 0)
+    omen.set(moon, power, t, omen.w)
     if (menu) source.set(0, 0, 0, 0)
     else source.set(p.x, p.y + 1.73, p.z, (g.leaf ? -1 : 1) * (0.18 + 0.29 * power + 0.43 * r.castPose))
     nova.w = Math.max(0, nova.w - dt * 4.25)

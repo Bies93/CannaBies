@@ -1,4 +1,5 @@
 import './style.css'
+import './christmas.css'
 import { Sound } from './sound'
 import { paintBeach } from './loadBeach'
 import './power.css'
@@ -51,7 +52,9 @@ function stage(name: string, percent: number) {
 }
 async function boot() {
   const beach = $('loadBeach') as HTMLCanvasElement
-  paintBeach(beach)
+  let winter = read('christmas', '1') !== '0'
+  document.body.classList.toggle('christmas', winter)
+  paintBeach(beach, winter)
   const tips = [
     'Halte <b>X</b> für zwei Schwünge und einen Rundschlag.',
     'Drücke im Sprung erneut die <b>Leertaste</b>, um Palmen und Fahrzeuge zu zerlegen.',
@@ -59,6 +62,11 @@ async function boot() {
     'Drücke nach einem Stampfer <b>E</b>, um jemanden aus der Luft zu fangen.',
     'Jeder besiegte Gast zählt. Mit <b>22 Siegen</b> erreichst du deine letzte Form.',
   ]
+  if (winter)
+    tips.push(
+      'Schau über den <b>Pier</b>. Hin und wieder fliegt dort ein Schlitten vorbei.',
+      'Im Hauptmenü kannst du den <b>Weihnachtsmodus</b> jederzeit umschalten.',
+    )
   $('loadTip').innerHTML = tips[Math.floor(Math.random() * tips.length)]
   const physics = initJolt()
   const surfaces = prepareSurfaces()
@@ -72,7 +80,7 @@ async function boot() {
   const sound = new Sound()
   sound.preload()
   const title = $('title') as HTMLCanvasElement
-  paintTitle(title)
+  paintTitle(title, winter)
   const logo = $('loadLogo') as HTMLCanvasElement
   logo.width = title.width
   logo.height = title.height
@@ -91,6 +99,7 @@ async function boot() {
   await surfaces
   const world = await makeWorld(scene, stage)
   await stage('Strandgäste und Figuren vorbereiten …', 61)
+  world.christmas.set(winter, world.detail)
   const game = new Game(scene, world, await physics, sound)
   for (let i = 0; i < game.guests.length; i += 20) {
     await stage('Körper und Gelenke vorbereiten …', 65 + Math.round((11 * i) / game.guests.length))
@@ -176,7 +185,7 @@ async function boot() {
   function music() {
     const song = field('song').value
     sound.adaptive = song === 'auto'
-    sound.song = song === 'auto' ? (game.mode === 'rush' ? 'rush' : 'beach') : song
+    sound.song = song === 'auto' ? (winter ? 'snow' : game.mode === 'rush' ? 'rush' : 'beach') : song
     sound.update()
   }
   function mute(muted: boolean) {
@@ -264,6 +273,18 @@ async function boot() {
   press('guideTab', () => optionsTab('guide'))
   press('optionTab', () => optionsTab('option'))
   press('back', () => change(previous))
+  const festive = $('christmas')
+  festive.setAttribute('aria-checked', String(winter))
+  press('christmas', () => {
+    winter = !winter
+    save('christmas', String(+winter))
+    festive.setAttribute('aria-checked', String(winter))
+    document.body.classList.toggle('christmas', winter)
+    paintTitle(title, winter)
+    world.christmas.set(winter, world.detail)
+    music()
+    cinema.refreshReflections()
+  })
   press('sound', () => mute(!sound.muted))
   press('fullscreen', fullscreen)
   press('records', () => {
@@ -493,6 +514,7 @@ async function boot() {
   await stage('Kamera ausrichten …', 93)
   await scene.whenReadyAsync()
   cinema.refreshReflections()
+  scene.render()
   await stage('Bereit', 100)
   beach.width = beach.height = 1
   logo.width = logo.height = 1

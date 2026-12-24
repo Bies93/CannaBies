@@ -5,6 +5,7 @@ import { Frustum } from '@babylonjs/core/Maths/math.frustum'
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
 import { Color4 } from '@babylonjs/core/Maths/math.color'
 import { ShaderMaterial, vertexProgram } from './geo'
+import { omen } from './eventLight'
 import { light } from './lighting'
 import type { Game } from './game'
 import { silhouette } from './guestSilhouette'
@@ -112,6 +113,7 @@ export class Cinema {
               'pose',
               'rig',
               'lighting',
+              'omen',
               'leftLeg',
               'rightLeg',
               'stepMix',
@@ -125,6 +127,7 @@ export class Cinema {
         )
         caster.backFaceCulling = false
         caster.setVector4('lighting', light)
+        caster.setVector4('omen', omen)
         if (person) {
           caster.setVector4('pose', person.pose)
           caster.setVector4('motion', person.motion)

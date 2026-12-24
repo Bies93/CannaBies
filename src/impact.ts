@@ -46,6 +46,34 @@ export class Impacts {
     side: number
     boot?: boolean
   }[] = []
+  private snow: { x: number; z: number; age: number; yaw: number; side: number; big: boolean }[] = []
+  private track(x: number, z: number, yaw: number, side: number, big = false) {
+    if (
+      !this.g.world.christmas.enabled ||
+      (!big && (x - this.g.player.x) ** 2 + (z - this.g.player.z) ** 2 > 72)
+    )
+      return
+    if (x * x + (z - 3) ** 2 < 9) return
+    if (this.snow.length >= (light.z === 3 ? 295 : 123)) this.snow.shift()
+    this.snow.push({ x, z, side, yaw, age: 0, big })
+    if (big) {
+      const p = this.g.player
+      for (let j = 0; j < 4; j++)
+        this.g.fx.spawn(
+          1,
+          x,
+          0.058,
+          z,
+          -p.vx * 0.12 + 0.37 * sin(j * 2.39),
+          0.52 + Math.random() * 0.54,
+          -p.vz * 0.12 + 0.42 * cos(j * 2.39),
+          0.119 + Math.random() * 0.1,
+          [0.83, 0.896, 1],
+          0.288,
+          0.53,
+        )
+    }
+  }
   private soles = [0, 0]
   private soundDelay = 0
   private cursor = 0
@@ -61,6 +89,7 @@ export class Impacts {
   reset() {
     this.beads.length = this.cursor = this.soundDelay = this.spots.length = this.drops.length = this.crushed = 0
     this.prints.length = 0
+    this.snow.length = 0
     this.soles.fill(0)
     this.g.world.runoff.reset()
     this.shock.age = 1
@@ -100,7 +129,7 @@ export class Impacts {
       if (this.prints.length >= 112) this.prints.shift()
       this.prints.push({ x, z, side, age: 0, angle: yaw + 0.073 * side, wet: this.soles[i], boot: true })
       this.soles[i] *= 0.73
-    }
+    } else this.track(x, z, yaw, side, true)
   }
   footprint(n: Guest, x: number, z: number, side: number) {
     const l = n.life
@@ -122,7 +151,7 @@ export class Impacts {
       l.shoe = Math.max(l.shoe, 0.97 - 0.029 * s.age)
       return
     }
-    if (l.shoe < 0.08) return
+    if (l.shoe < 0.08) return this.track(x, z, n.mesh.rotation.y, side)
     if (this.prints.length >= (light.z === 3 ? 112 : 52)) this.prints.shift()
     this.prints.push({ x, z, side, age: 0, angle: n.mesh.rotation.y + 0.117 * side, wet: l.shoe })
     l.shoe *= 0.718
@@ -359,7 +388,7 @@ export class Impacts {
         0.46 + Math.random(),
         z * 4,
         0.37,
-        [0.83, 0.72, 0.57],
+        g.world.christmas.enabled ? [0.83, 0.89, 0.98] : [0.83, 0.72, 0.57],
         0.42,
         0.78,
       )
@@ -525,6 +554,31 @@ export class Impacts {
           m.seed,
         )
       }
+    for (let i = this.snow.length - 1; i >= 0; i--) {
+      const m = this.snow[i]
+      m.age += dt
+      const life = m.big ? 7 : 3.3
+      if (m.age >= life) {
+        this.snow.splice(i, 1)
+        continue
+      }
+      const a = cos(m.yaw),
+        b = sin(m.yaw),
+        w = m.big ? 0.118 : 0.038,
+        h = m.big ? 0.228 : 0.075
+      fx.quad(
+        m.x,
+        0.014,
+        m.z,
+        [a * w * m.side, 0, -b * w * m.side],
+        [b * h, 0, a * h],
+        [0.23, 0.281, 0.39],
+        0.68 * clamp((life - m.age) * 0.63),
+        27,
+        m.age,
+        m.z,
+      )
+    }
     for (let i = this.prints.length - 1; i >= 0; i--) {
       const m = this.prints[i]
       m.age += dt

@@ -1,6 +1,6 @@
 import { clamp } from './geo'
 
-const songs = ['beach', 'night', 'rush', 'crown', 'surge']
+const songs = ['beach', 'night', 'rush', 'crown', 'surge', 'snow']
 const samples = [
   'pop',
   'latch',
@@ -60,7 +60,8 @@ export class Sound {
   private encoded = new Map<string, Promise<ArrayBuffer>>()
   private sample(name: string) {
     const data = (window as Window & { CB_CLIPS?: Record<string, string> }).CB_CLIPS
-    const src = data?.[name] || './audio/' + name + (['crown', 'surge'].includes(name) ? '.mp3' : '.wav')
+    const src =
+      data?.[name] || './audio/' + name + (['crown', 'surge', 'snow'].includes(name) ? '.mp3' : '.wav')
     return fetch(src).then((r) => {
       if (!r.ok) throw Error('Ton fehlt ' + name)
       return r.arrayBuffer()
@@ -155,7 +156,7 @@ export class Sound {
     const active = this.adaptive && this.finale && this.tracks.has('surge') ? 'surge' : this.song
     for (const [name, node] of this.tracks)
       node.gain.setTargetAtTime(
-        name === active ? (name === 'surge' ? 0.65 : name === 'crown' ? 0.86 : 1) : 0,
+        name === active ? (name === 'snow' ? 0.85 : name === 'surge' ? 0.65 : name === 'crown' ? 0.86 : 1) : 0,
         this.ctx.currentTime,
         0.37,
       )

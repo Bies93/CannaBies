@@ -14,7 +14,11 @@ export const ribbons = `
    float tread=smoothstep(.04,.17,abs(sin(U.y*24.+abs(U.x)*2.7)));
    float dirt=vapor(16.*U+fx.z);
    a=(1.-smoothstep(.76,1.,min(toe,heel)+.19*dirt))*(.36+.64*tread)*(.53+.59*dirt);
-   c*=.81+.21*dirt-.024*fx.y;
+   if(c.b>.24){
+     float border=min(toe,heel);
+     c=mix(c,vec3(.959,.972,1.),smoothstep(.549,.81,border)*(.5+.48*U.y));
+     a*=.923;
+   }else c*=.81+.21*dirt-.024*fx.y;
  }else if (fx.x>25.5) {
    // Coiling briar with a twisted bark ridge and gold capillaries.
    float u=fx.z,y=U.y;

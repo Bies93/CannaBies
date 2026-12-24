@@ -2,7 +2,7 @@ import { Vector4 } from '@babylonjs/core/Maths/math.vector'
 
 // Use a fixed light budget for the player, strongest hit and closest fire.
 // The short sky effect is driven exclusively by an explicit blood moon cast.
-export const omen = new Vector4() // blood moon, ascension, world time, unused
+export const omen = new Vector4() // blood moon, ascension, world time, winter
 export const source = new Vector4() // player position and signed class intensity
 export const nova = new Vector4() // strongest nearby impact
 export const fireLight = new Vector4()
@@ -83,7 +83,7 @@ export const eventGrade = `
    #endif
    #if defined(HERO) || defined(HAND)
    float gem=floor(U.x+.08);
-   if(gem>=20.){
+   if(gem>=20.&&gem<28.){
      float ready=gem<20.5?sigil.x:step(gem-20.,sigil.y);
      vec3 jewel=gem<20.5 ? flame : vec3(1.,.026,.061);
      float pulse=sin(omen.z*2.35);

@@ -1,3 +1,4 @@
+import { santa } from './winterClothes'
 import { equipment } from './guestTrades'
 import { type P, tone } from './geo'
 import { Figure, type Slice, joint as B, material as M, sides } from './guestForm'
@@ -190,5 +191,6 @@ export function silhouette(id: number) {
   else
     for (const s of sides)
       g.use(M.ink, B.head).box(tone(skin, 0.41), s * 0.021, 1.045, 0.064, 0.017, 0.009, 0.006)
+  santa(g, d, true)
   return g
 }

@@ -88,6 +88,19 @@ void main(){
    c=mix(c,tint,nearLine*.438);
    c+=vec3(.026,.017,.007)*exp(-202.*abs(edge-r.y))*cloud;
  }
+ if(omen.w>.5){
+   float blue=smoothstep(.02,.58,abs(r.y));
+   float luma=dot(c,vec3(.3,.56,.14));
+   c=c*mix(vec3(.82,.77,.876),vec3(.28,.365,.552),blue)+vec3(.04,.032,.082)*luma;
+   c+=vec3(.137,.042,.019)*exp(-abs(r.y-.11)*12.)*luma;
+   if(r.y>.135){
+     vec2 sky=r.xz*145./(1.+r.y);
+     vec2 cell=floor(sky);
+     float star=hash(cell);
+     float pulse=.69+.31*sin(clock*1.49+star*780.);
+     c+=vec3(.9,.91,1.)*pulse*step(.987,star)*smoothstep(.135,.43,r.y)*(1.-smoothstep(.045,.15,length(fract(sky)-.5)));
+   }
+ }
 ${eclipseSky}
  c+=(hash(gl_FragCoord.xy)-.5)*.0053;
  gl_FragColor=vec4(c,1.);

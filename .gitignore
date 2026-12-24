@@ -26,6 +26,7 @@
 !/public/audio/*.wav
 !/public/audio/crown.mp3
 !/public/audio/surge.mp3
+!/public/audio/snow.mp3
 !/public/models/
 !/public/models/visitors.bin
 !/public/textures/

@@ -97,6 +97,7 @@ export class Demolition {
       if (len > 0.66 && !g.town.sight(p, { x: p.x + dx1 * k, z: p.z + dz1 * k }, 1.06)) continue
       s.last = token
       s.damage += power
+      const snowy = g.world.christmas.enabled && s.kind === 'pot'
       const metal = s.kind === 'van' || s.kind === 'lamp'
       const crack = s.damage >= hardness[s.kind]
       const d = Math.hypot(o.x - g.player.x, o.z - g.player.z)
@@ -110,19 +111,25 @@ export class Demolition {
         )
         this.soundWait = crack ? 0.095 : 0.054
       }
-      const col = metal ? warm : s.kind === 'glass' ? glass : ([0.64, 0.414, 0.208] as P)
+      const col = snowy
+        ? ([0.883, 0.939, 1] as P)
+        : metal
+          ? warm
+          : s.kind === 'glass'
+            ? glass
+            : ([0.64, 0.414, 0.208] as P)
       for (let j = 0; j < (crack ? 21 : 8); j++) {
         const a = j * 2.4,
           r = 0.76 + Math.random() * 2.9
         g.fx.spawn(
-          metal || s.kind === 'glass' ? 2 : 3,
+          snowy ? 1 : metal || s.kind === 'glass' ? 2 : 3,
           p.x + dx1 * k,
           0.45 + Math.random() * 0.61,
           p.z + dz1 * k,
           sin(a) * r,
           1 + Math.random() * 3,
           cos(a) * r,
-          0.035 + Math.random() * 0.089,
+          snowy ? 0.123 + Math.random() * 0.13 : 0.035 + Math.random() * 0.089,
           col,
           0.48 + Math.random() * 0.79,
         )
@@ -134,7 +141,7 @@ export class Demolition {
       if (metal) g.sound.play('shatter', 0.43 / (1 + 0.012 * d * d), 1.29, pan)
       const angle = Math.atan2(dx, dz)
       this.collapse(s, angle, power)
-      this.scatter(s, angle)
+      if (!snowy) this.scatter(s, angle)
       this.ash.set(s, 0)
       for (const n of g.guests)
         if (

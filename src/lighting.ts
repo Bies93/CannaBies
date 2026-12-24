@@ -141,6 +141,10 @@ export const surfaceLighting = `
  vec3 amb=mix(vec3(.483,.418,.403),vec3(.647,.648,.703),lum);
  vec3 sunTint=vec3(1.,.813,.577);
  vec3 direct=sunTint*sunTint*1.79;
+ if(omen.w>.5){
+    amb*=vec3(.881,.941,1.103);
+    direct*=vec3(.89,.81,.82);
+ }
  vec3 illumination=sqrt(amb*amb+direct*key*mask);
  vec3 lit=col*illumination;
  #if defined(TOWN) || defined(FLOOR)
@@ -229,6 +233,21 @@ export const surfaceLighting = `
  float stone=smoothstep(3.92,4.04,length(city-vec2(0.,3.)))*(1.-wood)*(1.-road);
  lit*=mix(vec3(1.),vec3(.928,.898,.923),stone);
  lit*=.321+.679*floorAO;
+ if(omen.w>.5){
+    // Wind scours the central mosaic. Preserve the paving joints, shaded
+    // recesses and wet streaks under a broken layer of blue-white powder.
+    vec2 st=city+vec2(.6,-.18)*valueNoise(city*.76);
+    float drift=valueNoise(st*.26)*.55+valueNoise(st*.93)*.27+valueNoise(city*3.1)*.18;
+    float grit=valueNoise(city*31.);
+    float ring=smoothstep(2.6,4.7,length(city-vec2(0.,3.)));
+    float cover=smoothstep(.245,.618,drift+.145*(grit-.5)+.08*(1.-road)-.34*(1.-ring));
+    vec3 snow=mix(vec3(.435,.518,.688),vec3(.916,.827,.825),mask*.826);
+    snow*=.89+.107*grit+.18*col.g;
+    snow*=.48+.52*floorAO;
+    lit=mix(lit,snow,cover*.854);
+    lit+=vec3(.175,.137,.092)*cover*smoothstep(.87,.971,grit)*mask;
+    lit+=.097*streetGlow(W);
+ }
  // A single bilinear lookup supplies thickness, dried residue and the
  // surface slope for sunset reflections. No full-screen water pass.
  vec4 fluid=texture2D(filmMap,groundUV(city));
@@ -244,9 +263,30 @@ export const surfaceLighting = `
     vec3 stain=mix(vec3(.103,.018,.025),vec3(.385,.008,.021),fresh)*illumination*(.76+.28*grain);
     stain+=fresh*(.63*glimmer*sunTint*mask+sky*(.052+.41*grazing));
     stain+=fresh*vec3(.27,.088,.05)*exp(-abs(fluid.r-.31)*18.);
-    lit=mix(lit,stain,cover*.91);
+    lit=mix(lit,stain,cover*.854);
  }
 
+ #endif
+ #ifdef TOWN
+ if(omen.w>.5){
+    if(surface>44.5&&surface<45.5){
+      float glow=.9+.1*sin(1.82*clock+W.x*1.16+W.y*.93+W.z);
+      lit=col*glow*1.55+vec3(.105,.081,.047);
+    }else if(surface>45.5&&surface<46.5){
+      lit=vec3(.90,.947,1.)*illumination*.887;
+    }else if(surface>46.5&&surface<47.5){
+      float gl=pow(max(0.,dot(n,normalize(sun+v))),32.);
+      lit=col*(.084+illumination)+sky*.26*fres+gl*vec3(1.,.86,.51);
+    }else if(surface<40.5){
+      float up=trueN.y;
+      if(W.y>.13 && up>.31 && (surface<2.5||surface>4.5)){
+        float flakes=valueNoise(W.xz*6.38+W.y*.59);
+        float frosting=smoothstep(.61,.95,up+flakes*.39-.19);
+        vec3 snow=mix(vec3(.39,.481,.649),vec3(.979,.877,.834),mask)*(.892+.145*flakes);
+        lit=mix(lit,snow,frosting*(surface>39.5?.47:.79));
+      }
+    }
+ }
  #endif
  #ifdef PRINT
  lit=col*(illumination*.827+.14);
@@ -258,7 +298,7 @@ export const surfaceLighting = `
  #ifdef COAST
 ${skylineSurface}
  if((surface>1.5&&surface<3.5)||(surface>8.5&&surface<9.5)){
-  float carnival=.17+.75*omen.x;
+  float carnival=.17+.75*max(omen.x,omen.w*.81);
   float flash=surface>8.5?sin(clock*3.-W.y*.76):0.;
   lit=mix(lit*.646,col*(1.29+.17*flash)+vec3(.053,.081,.099),carnival);
  }
@@ -283,6 +323,10 @@ export const lightFinish = `
  else if(surface>40.5)fog*=.74;
  else if(W.z>41.&&W.x>7.5)fog*=.642;
  #endif
+ if(omen.w>.5){
+   mist=mix(mist,vec3(.63,.666,.812),.73);
+   fog=1.-(1.-fog)*exp(-max(0.,d-6.)*.0062);
+ }
  mist=mix(mist,vec3(.397,.149,.158),omen.x);
  fog=1.-(1.-fog)*exp(-omen.x*max(0.,d-6.)*.0125);
  lit=mix(lit,mist,fog);

@@ -2,7 +2,7 @@ import { rng, tau, sin } from './geo'
 
 // Screen-printed boardwalk sign. Retain the lettering as a single piece of
 // artwork at all viewport scales, including local file launches without a CDN.
-export function paintTitle(canvas: HTMLCanvasElement) {
+export function paintTitle(canvas: HTMLCanvasElement, winter = false) {
   const W = 1490,
     H = 884
   canvas.width = W
@@ -11,7 +11,7 @@ export function paintTitle(canvas: HTMLCanvasElement) {
   const rand = rng(28274)
   const ink = '#201b1a',
     bone = '#fff0ce',
-    honey = '#efb457'
+    honey = winter ? '#ffcd72' : '#efb457'
   function path(d: string, color = ink) {
     c.fillStyle = color
     c.fill(new Path2D(d))
@@ -55,7 +55,7 @@ export function paintTitle(canvas: HTMLCanvasElement) {
   c.arc(744, 359, 328, 0, tau)
   c.clip()
   const g = c.createLinearGradient(0, 31, 0, 623)
-  g.addColorStop(0, '#ffd57f')
+  g.addColorStop(0, winter ? '#ff794e' : '#ffd57f')
   g.addColorStop(0.51, '#f9a450')
   g.addColorStop(1, '#c45b33')
   c.fillStyle = g
@@ -129,4 +129,40 @@ export function paintTitle(canvas: HTMLCanvasElement) {
     c.restore()
   }
   c.restore()
+  if (winter) {
+    // A stitched Santa cap follows the tilt of the sign.
+    c.save()
+    c.translate(209, 337)
+    c.rotate(-0.27)
+    c.lineJoin = 'round'
+    c.lineWidth = 23
+    const cap = (d: string, color: string) => {
+      const p = new Path2D(d)
+      c.strokeStyle = ink
+      c.stroke(p)
+      c.fillStyle = color
+      c.fill(p)
+    }
+    cap('M-122 -49 Q19 -355 245 -92 Q165 -120 142 -92 L161 -36 Z', '#bc2034')
+    path('M-64 -92 Q47 -218 159 -139 Q43 -154 23 -81Z', '#eb4242')
+    cap(
+      'M-146 -60 Q-40 -95 147 -61 Q179 -54 170 -15 Q167 6 132 -3 Q-40 -29 -150 10 Q-179 6 -171 -29 Q-168 -54 -146 -60Z',
+      '#fff6da',
+    )
+    cap('M205 -104 Q225 -151 264 -124 Q295 -125 291 -86 Q298 -49 248 -48 Q204 -40 205 -104Z', '#fff7db')
+    c.restore()
+    for (const [x, y, size] of [
+      [1217, 126, 37],
+      [1087, 183, 16],
+      [1344, 181, 13],
+      [464, 189, 19],
+      [109, 87, 20],
+    ]) {
+      c.save()
+      c.translate(x, y)
+      c.scale(size / 24, size / 24)
+      path('M0 -33 Q3 -3 25 0 Q3 2 0 33 Q-3 3 -25 0 Q-3 -3 0 -33', '#fff5d6')
+      c.restore()
+    }
+  }
 }
