@@ -10,7 +10,7 @@ const label = (id: string, value: string) => {
 const keys = ['I', 'II', 'III', 'IV', 'V']
 export function helpStatus(g: Game, live: boolean) {
   const r = g.reign
-  label('helpAttack', r.attackName + ' · halten für Dreierkombo')
+  label('helpAttack', r.attackName + ' · halten für Kombo, mit Gast Blutfaust')
   label('helpSkill', g.abilityName + ' · erneut für Ausbruch')
   byId('livePower').hidden = !live
   if (!live) return
@@ -23,7 +23,7 @@ export function helpStatus(g: Game, live: boolean) {
     'Blutmond ' + (g.havoc.rage >= 4 ? 'bereit' : g.havoc.rage + '/4'),
     'Bong ' + g.bowl.count * 25 + ' %',
     r.joint ? 'Rauchgriff · +2,25 m · ' + Math.ceil(r.joint) + ' s' : '',
-    r.bong ? 'Königszug · X, R, C · ' + Math.ceil(r.bong) + ' s' : '',
+    r.bong ? 'Königszug · ' + Math.ceil(r.bong) + ' s' : '',
   ]
   label('livePower', lines.filter(Boolean).join('  ·  '))
 }

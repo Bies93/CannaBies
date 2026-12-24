@@ -197,6 +197,13 @@ export class CameraRig {
       const aspect = g.scene.getEngine().getAspectRatio(c)
       const f = clamp(1.48 / aspect, 1, 1.63)
       c.fov = 0.828
+      // In portrait the menu is below the character, so frame the showcase
+      // above the buttons rather than leaving the hero off the right edge.
+      if (aspect < 1 && document.body.classList.contains('touch')) {
+        c.position.set(1.15 - aspect * 1.14, 2.18 + 0.014 * cos(g.clock * 0.5), -17.72)
+        c.rotation.set(0.289, -0.015, 0)
+        return
+      }
       const shoulder = (g.leaf ? 0.838 : 0.928) * clamp(aspect * f, 1.22, 2.52)
       c.position.set(
         1.15 - shoulder + 0.044 * sin(g.clock * 0.36),
@@ -224,7 +231,9 @@ export class CameraRig {
     // widest prop. Smooth the offset when changing hands or releasing a shot.
     const carry = g.props.held ? (g.leaf ? 1.21 : 0.81) : g.carried ? (g.leaf ? 0.87 : 0.34) : 0
     this.carry += (carry - this.carry) * (1 - Math.exp(-dt * (g.holding ? 9 : 5)))
-    const room = clamp((g.scene.getEngine().getAspectRatio(c) - 0.65) / 0.88)
+    const aspect = g.scene.getEngine().getAspectRatio(c)
+    const room = clamp((aspect - 0.65) / 0.88)
+    const portrait = clamp((0.88 - aspect) * 2.3)
     const aside = this.carry * (0.49 + 0.51 * room) * (1 - 0.32 * nearShoulder)
     const shoulder = (g.leaf ? 0.858 : 0.993) + 0.33 * this.velocity * (1 - 0.66 * nearShoulder) + aside
     const far = (g.leaf ? 3.84 : 4.93) + 0.52 * this.velocity + this.mantle * (g.leaf ? 1.57 : 1.16),
@@ -261,7 +270,11 @@ export class CameraRig {
       0.052 * g.throws.power +
       0.037 * g.throws.swing -
       0.042 * g.havoc.squeeze
-    c.fov = 0.98 + 0.255 * fp + (0.069 * this.velocity + speedFov) * g.motionScale
+    c.fov =
+      0.98 +
+      0.255 * fp +
+      portrait * (g.leaf ? 0.24 : 0.156) +
+      (0.069 * this.velocity + speedFov) * g.motionScale
     c.position.set(p.x + dx * offset, Math.max(0.314, viewHeight + up * offset), p.z + dz * offset)
     c.rotation.set(
       g.look +

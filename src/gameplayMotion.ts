@@ -11,6 +11,9 @@ export class Movement {
   buffered = 0
   grounded = true
   diving = false
+  stickX = 0
+  stickZ = 0
+  private slam = false
   get canDive() {
     return !this.grounded && !this.diving && !this.g.throws.aiming && this.g.player.y - this.lastGround > 0.13
   }
@@ -25,7 +28,8 @@ export class Movement {
   reset() {
     this.coyote = 0.105
     this.grounded = true
-    this.diving = false
+    this.diving = this.slam = false
+    this.stickX = this.stickZ = 0
     this.height = 0
     this.buffered =
       this.jumpPose =
@@ -36,9 +40,18 @@ export class Movement {
       this.lastGround =
         0
   }
+  // A single press winds up a short leap. An airborne press dives immediately.
+  stomp() {
+    const g = this.g
+    if (g.finished || g.smoke || g.havoc.crushing || g.throws.aiming || this.diving) return
+    if (this.canDive) return this.jump()
+    if (this.grounded) this.jump()
+    this.slam = !this.grounded
+  }
   jump() {
     if (this.g.finished || this.g.smoke || this.diving) return
     if (this.canDive) {
+      this.slam = false
       this.diving = true
       this.buffered = 0
       this.g.player.vy = -9.8
@@ -70,6 +83,10 @@ export class Movement {
     const alpha = 1 - Math.exp(-dt * acceleration)
     p.vx += (desiredX - p.vx) * alpha
     p.vz += (desiredZ - p.vz) * alpha
+    if (this.slam) {
+      if (g.throws.aiming || g.havoc.crushing) this.slam = false
+      else if (this.canDive && p.vy <= 1.95) this.jump()
+    }
     const a = p.x,
       b = p.z
     p.x += p.vx * dt
@@ -106,6 +123,7 @@ export class Movement {
         this.diving = false
         g.throws.impacts.stomp(-p.vy)
       }
+      this.slam = false
       this.grounded = true
       this.lastGround = p.y
       this.coyote = 0.098
@@ -131,11 +149,11 @@ export class Movement {
     this.height = height
     g.yaw += (k('ArrowRight') - k('ArrowLeft')) * dt * 2.67
     g.look = clamp(g.look + (k('ArrowDown') - k('ArrowUp')) * dt * 1.72, -1.082, 1.135)
-    const x = k('KeyD') - k('KeyA'),
-      z = k('KeyW') - k('KeyS')
-    const quick = k('ShiftLeft') || k('ShiftRight')
+    const x = k('KeyD') - k('KeyA') + this.stickX,
+      z = k('KeyW') - k('KeyS') + this.stickZ
+    const quick = k('ShiftLeft') || k('ShiftRight') || Math.hypot(this.stickX, this.stickZ) > 0.9
     const speed = (quick ? 8.41 : 5.48) * (z < 0 ? 0.85 : 1) * g.reign.speed
-    const len = Math.hypot(x, z) || 1,
+    const len = Math.max(1, Math.hypot(x, z)),
       dir = sin(g.yaw),
       orth = cos(g.yaw)
     const targetX = ((x * orth + z * dir) * speed) / len,

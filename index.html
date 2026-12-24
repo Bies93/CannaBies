@@ -2,9 +2,9 @@
 <html lang="de">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#201531" />
-    <title>CannaBies · Bong Beach — Prototyp 04.2</title>
+    <title>CannaBies · Bong Beach — Prototyp 04.3</title>
     <link rel="icon" href="./leaf.svg" />
   </head>
   <body data-state="boot">
@@ -64,7 +64,7 @@
         >
           <span></span>
         </div>
-        <p id="loadTip">Halte <b>X</b> für zwei Schwünge und einen Rundschlag.</p>
+        <p id="loadTip">Halte <b>1</b> für zwei Schwünge und einen Rundschlag.</p>
         <small id="error"></small>
         <button id="retry" hidden>Erneut versuchen</button>
       </div>
@@ -109,7 +109,7 @@
               <circle cx="15" cy="17" r="2.5" />
             </svg>
           </button>
-          <button id="fullscreen" title="Vollbild (F)" aria-label="Vollbild umschalten">
+          <button id="fullscreen" title="Vollbild umschalten" aria-label="Vollbild umschalten">
             <svg viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" /></svg>
           </button>
         </div>
@@ -209,9 +209,32 @@
           <svg aria-hidden="true"><use id="menuSkillIcon" href="#i-flame" /></svg><b id="moveName"></b>
         </div>
         <span id="moveHint"></span>
-        <span id="skillNotice" hidden>Erst in der Runde mit R oder Rechtsklick auslösen.</span>
+        <span id="skillNotice" hidden>Erst in der Runde mit 2 oder Rechtsklick auslösen.</span>
       </div>
-      <div class="version">PROTOTYP &nbsp;04.2</div>
+      <div class="version">PROTOTYP &nbsp;04.3</div>
+    </div>
+    <div id="pad" aria-label="Touch-Steuerung">
+      <div id="padNav">
+        <button id="tapSwap" aria-label="Figur wechseln">⇄ Blatt</button>
+        <button id="tapView" aria-label="Perspektive wechseln">
+          <svg viewBox="0 0 24 24">
+            <path d="M2 12Q12 -3 22 12Q12 27 2 12Z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </button>
+        <button id="tapPause" aria-label="Pause">
+          <svg viewBox="0 0 24 24" stroke-width="4"><path d="M8 5v14m8-14v14" /></svg>
+        </button>
+      </div>
+      <div id="stick" aria-label="Laufen"><i id="nub"></i></div>
+      <div id="padActions">
+        <button id="tapGrab">Greifen</button>
+        <button id="tapHit">Kombo</button>
+        <button id="tapPower">Magie</button>
+        <button id="tapJump">Sprung</button>
+        <button id="tapDrop" hidden>Ablegen</button>
+        <button id="tapMoon" hidden>Blutmond</button>
+      </div>
     </div>
     <div id="hud" class="minimal">
       <div id="helpKey"><kbd>H</kbd> Hilfe</div>
@@ -291,7 +314,7 @@
         <div id="smokeGrip" hidden>Rauchgriff <b></b></div>
         <div id="royalDraw" hidden>Königszug <b></b></div>
       </div>
-      <div id="cast"><kbd>X</kbd> <b id="spellName"></b> <span id="spellWait"></span><i></i></div>
+      <div id="cast"><kbd>1</kbd> <b id="spellName"></b> <span id="spellWait"></span><i></i></div>
       <div id="speech" hidden></div>
       <canvas id="map" width="288" height="288"></canvas>
       <div id="prompt"></div>
@@ -301,7 +324,7 @@
           <path fill="currentColor" d="M22 2a14 14 0 1 0 8 20A13 13 0 0 1 22 2Z" />
           <path fill="currentColor" d="m22 7 1.6 5.2L29 14l-5.4 1.7L22 21l-1.6-5.3L15 14l5.4-1.8Z" />
         </svg>
-        <kbd>C</kbd> Blutmond <b id="moonCharge"></b>
+        <kbd>4</kbd> Blutmond <b id="moonCharge"></b>
       </div>
       <div id="ability">
         <div class="wheel">
@@ -311,13 +334,13 @@
         </div>
         <div class="abilityInfo">
           <b id="skill"></b>
-          <div><kbd>R</kbd> <span id="ready">Bereit</span></div>
+          <div><kbd>2</kbd> <span id="ready">Bereit</span></div>
         </div>
       </div>
       <div class="tips">
         <span><kbd>WASD</kbd> Laufen</span><span><kbd>Shift</kbd> Sprint</span><span><kbd>E</kbd> Greifen</span>
-        <span><kbd>X</kbd> Angriff halten</span><span><kbd>V / Rad</kbd> Kamera</span
-        ><span><kbd>Esc</kbd> Pause</span>
+        <span><kbd>1</kbd> Angriff halten</span><span><kbd>V / Rad</kbd> Kamera</span
+        ><span><kbd>P</kbd> Pause</span>
       </div>
       <div id="meter"><i></i></div>
     </div>
@@ -358,7 +381,7 @@
         </section>
         <section id="options">
           <div class="choice tabs" role="group" aria-label="Ansicht">
-            <button id="controlsTab">Tasten</button><button id="guideTab">Spielwelt</button
+            <button id="controlsTab">Steuerung</button><button id="guideTab">Spielwelt</button
             ><button id="optionTab">Optionen</button>
           </div>
           <div id="helpContent">
@@ -370,33 +393,53 @@
                   <kbd>WASD</kbd><span>Laufen</span> <kbd>Shift</kbd><span>Sprinten</span>
                   <kbd>Maus / Pfeile</kbd><span>Umsehen</span> <kbd>Leertaste</kbd
                   ><span>Springen · erneut zum Stampfen</span> <kbd>Rad / V</kbd
-                  ><span>Zoomen / Ego- und Außenansicht</span> <kbd>Q</kbd><span>Joint und Blatt wechseln</span>
+                  ><span>Zoomen / Perspektive wechseln</span> <kbd>Q</kbd><span>Joint und Blatt wechseln</span>
                 </div>
                 <h3>Greifen und werfen</h3>
                 <div class="keys">
-                  <kbd>Linksklick</kbd><span>Werfen · halten zum Zielen</span> <kbd>G / Mitteltaste</kbd
-                  ><span>Ebenfalls zielen und werfen</span> <kbd>Rechtsklick</kbd
-                  ><span>Blutfaust mit Gast</span> <kbd>F</kbd><span>Joint drehen und Gast rauchen</span>
-                  <kbd>E</kbd><span>Ablegen · Gast an der Bong einfüllen</span>
+                  <kbd>E</kbd><span>Greifen, ablegen oder Bong füllen</span> <kbd>F</kbd
+                  ><span>Joint drehen und Gast rauchen</span> <kbd>Linksklick</kbd
+                  ><span>Greifen / werfen · halten zum Zielen</span> <kbd>G / Mitteltaste</kbd
+                  ><span>Werfen · halten zum Zielen</span> <kbd>Rechtsklick</kbd
+                  ><span>Magie · mit Gast Blutfaust</span>
                 </div>
               </div>
               <div>
-                <h3>Jagd und Kräfte</h3>
+                <h3>Angriffe</h3>
                 <div class="keys">
-                  <kbd>E / Linksklick</kbd><span>Gast oder Gegenstand greifen</span> <kbd>X</kbd
-                  ><span id="helpAttack">Halten für Dreierkombo</span> <kbd>R / Rechtsklick</kbd
-                  ><span id="helpSkill">Figurenfähigkeit</span> <kbd>C</kbd
-                  ><span>Blutmond auslösen · ab vier Treffern</span> <kbd>1 / 2 / 3</kbd
-                  ><span>Relikt wechseln ab Stufe II</span>
+                  <kbd>1</kbd><span id="helpAttack">Halten für Dreierkombo</span> <kbd>2</kbd
+                  ><span id="helpSkill">Figurenfähigkeit</span> <kbd>3</kbd
+                  ><span>Stampfsprung · in der Luft direkt stampfen</span> <kbd>4</kbd
+                  ><span>Blutmond · ab vier Treffern</span> <kbd>R</kbd><span>Nächstes Relikt ab Stufe II</span>
                 </div>
                 <h3>Spiel und Kamera</h3>
                 <div class="keys">
-                  <kbd>H / Esc</kbd><span>Hilfe umschalten / Pause</span> <kbd>M</kbd
-                  ><span>Ton umschalten</span> <kbd>B</kbd><span>Fotomodus · dort H für Anzeige</span>
-                  <kbd>F</kbd><span>Mit leerer Hand Vollbild</span> <kbd>E / Leertaste</kbd
+                  <kbd>P</kbd><span>Pause / Weiterspielen</span> <kbd>Esc</kbd
+                  ><span>Vollbild verlassen und pausieren</span> <kbd>H</kbd
+                  ><span>Hilfe öffnen und schließen</span> <kbd>M / B</kbd
+                  ><span>Ton umschalten / Fotomodus</span> <kbd>E / Leertaste</kbd
                   ><span>Rauchszene überspringen</span>
                 </div>
               </div>
+            </div>
+            <div id="touchHelp">
+              <h3>Bewegen und zielen</h3>
+              <p>
+                Zieh den <b>linken Stick</b> zum Laufen. Am Rand sprintest du. Wisch über die freie Spielfläche
+                zum Umsehen. Oben wechselst du Figur und Kamera oder pausierst das Spiel.
+              </p>
+              <h3>Greifen und werfen</h3>
+              <p>
+                Tippe auf <b>Greifen</b>. Halte danach <b>Werfen</b>, zieh zum Zielen und lass los. Du kannst
+                den Gegenstand auch ablegen. Mit einem Gast kannst du <b>Rauchen</b> oder direkt an der Bong
+                <b>Füllen</b> wählen.
+              </p>
+              <h3>Angreifen</h3>
+              <p>
+                Halte <b>Kombo</b> oder tippe mit einem Gast auf <b>Faust</b>. Tippe auf <b>Magie</b> und erneut
+                auf <b>Zünden</b> für einen frühen Ausbruch. Drück im Sprung auf <b>Stampf</b>. Nach vier
+                Treffern erscheint <b>Blutmond</b>.
+              </p>
             </div>
             <div id="livePower" hidden></div>
           </div>
@@ -427,22 +470,23 @@
                   <summary>Freies Spiel</summary>
                   <p>
                     <b>Du bist der Endboss.</b> Alle Gäste sind wehrlos. Sie fliehen, stolpern und lassen sich
-                    mit <b>E</b> greifen. Drück <b>F</b>, um den Gast in deiner Hand als Joint zu rauchen. Im
-                    freien Spiel gibt es weder Zeitdruck noch Aufträge. Über <b>Esc → Runde beenden</b> kommst
-                    du zur Auswertung. Für mehr Anzeigen wähle <b>Optionen → Spielanzeige → Ausführlich</b>.
+                    mit <b data-touch="Greifen">E</b> greifen. Drück <b data-touch="Rauchen">F</b>, um den Gast
+                    in deiner Hand als Joint zu rauchen. Im freien Spiel gibt es weder Zeitdruck noch Aufträge.
+                    Über <b>Pause → Runde beenden</b> kommst du zur Auswertung. Für mehr Anzeigen wähle
+                    <b>Optionen → Spielanzeige → Ausführlich</b>.
                   </p>
                 </details>
                 <details name="guideTopic">
                   <summary>Vom Funken zum Endboss</summary>
                   <p>
                     Jeder besiegte oder gerauchte Gast zählt einmal. Bei <b>3, 7, 13 und 22</b> Siegen steigen
-                    Tempo und Reichweite. <b>R</b> lädt schneller. Danach füllen je zwölf Siege <b>C</b> und
-                    <b>R</b>. Jede Runde beginnt auf Stufe I.
+                    Tempo und Reichweite. Deine Magie lädt schneller. Danach füllen je zwölf Siege Blutmond und
+                    Magie. Jede Runde beginnt auf Stufe I.
                   </p>
                   <p>
-                    <b>1 Zunder</b> verkürzt die Pause zwischen X-Angriffen um 28 %. <b>2 Amboss</b> verstärkt
-                    Stampfer und lässt Würfe ein Beben auslösen. <b>3 Gewitter</b> lässt X auf ein zweites Ziel
-                    überspringen.
+                    Ab Stufe II wählst du im Pausenmenü ein Relikt. <b>Zunder</b> verkürzt die Pause zwischen
+                    Kombos um 28 %. <b>Amboss</b> verstärkt Stampfer und lässt Würfe ein Beben auslösen.
+                    <b>Gewitter</b> lässt die Kombo auf ein zweites Ziel überspringen.
                   </p>
                 </details>
                 <details name="guideTopic">
@@ -453,73 +497,79 @@
                     bricht sie sofort. Die Schäden bleiben bis zur nächsten Runde.
                   </p>
                   <p>
-                    <b>II · Armschienen</b> Beim ersten Treffer mit X zieht das Blatt Umstehende zusammen. Der
+                    <b>II · Armschienen</b> Beim ersten Kombotreffer zieht das Blatt Umstehende zusammen. Der
                     Joint sprengt die Gruppe auseinander.
                   </p>
                   <p>
-                    <b>III · Krone</b> Stampfe mit einem zweiten Druck auf die Leertaste im Sprung. Das Blatt
-                    zieht Gäste heran, der Joint schleudert sie höher. Fang sie mit E in der Luft.
+                    <b>III · Krone</b> Drück <b data-touch="Stampf">3</b> im Sprung, um sofort zu stampfen. Das
+                    Blatt zieht Gäste heran, der Joint schleudert sie höher. Fang sie mit
+                    <b data-touch="Greifen">E</b> in der Luft.
                   </p>
                   <p>
-                    <b>IV · Schwingen</b> Am Rand von R brechen Flammensäulen oder Fangranken hervor.
-                    <b>V · Siegel</b> Mit C wächst um den Blutmond ein weiterer Ring aus Feuer oder Dornen.
+                    <b>IV · Schwingen</b> Am Rand deines Zaubers brechen Flammensäulen oder Fangranken hervor.
+                    <b>V · Siegel</b> Mit <b data-touch="Blutmond">4</b> wächst um den Blutmond ein weiterer
+                    Ring aus Feuer oder Dornen.
                   </p>
                 </details>
                 <details name="guideTopic">
                   <summary>Magie und Blutmond</summary>
                   <p>
-                    Halte <b>X</b> oder drücke die Taste im Takt. Auf zwei Schwünge folgt ein Rundschlag, der
-                    auch Gäste hinter dir trifft. Der Joint schlägt breiter zu, das Blatt reicht weiter.
+                    Halte <b data-touch="Kombo">1</b> oder drücke die Taste im Takt. Auf zwei Schwünge folgt ein
+                    Rundschlag, der auch Gäste hinter dir trifft. Der Joint schlägt breiter zu, das Blatt reicht
+                    weiter.
                   </p>
                   <p>
-                    Mit <b>R</b> zieht der Joint Gäste in den Höllenschlund. Das Blatt hält sie im Dornenkäfig
-                    fest. Visiere einen Gast im Feld an und zieh ihn mit <b>E</b> zu dir. Drück <b>R</b> erneut,
-                    um die Magie vorzeitig auszulösen.
+                    Mit <b data-touch="Magie">2</b> zieht der Joint Gäste in den Höllenschlund. Das Blatt hält
+                    sie im Dornenkäfig fest. Visiere einen Gast im Feld an und zieh ihn mit
+                    <b data-touch="Greifen">E</b> zu dir. Drück <b data-touch="Zünden">2</b> erneut, um die
+                    Magie vorzeitig auszulösen.
                   </p>
                   <p>
-                    Vier Treffer laden den <b>Blutmond</b>. Drück <b>C</b>, um alle in Reichweite zu treffen.
-                    Die roten Steine am Handschuh zeigen die Ladung. Die Blattgravur leuchtet, wenn
-                    <b>R</b> bereit ist.
+                    Vier Treffer laden den <b>Blutmond</b>. Drück <b data-touch="Blutmond">4</b>, um alle in
+                    Reichweite zu treffen. Die roten Steine am Handschuh zeigen die Ladung. Die Blattgravur
+                    leuchtet, wenn <b data-touch="Magie">2</b> bereit ist.
                   </p>
                 </details>
                 <details name="guideTopic">
                   <summary>Kraftwurf und Folgegriff</summary>
                   <p>
-                    Halte mit einem Gast in der Hand die linke Maustaste bis zur vollen Ladung. Ein Aufprall auf
-                    dem Boden oder an einem Hindernis bringt dann 75 Extrapunkte und schleudert Gäste in der
-                    Nähe weg.
+                    Halte mit einem Gast in der Hand die linke Maustaste oder den Wurfknopf bis zur vollen
+                    Ladung. Ein Aufprall auf dem Boden oder an einem Hindernis bringt dann 75 Extrapunkte und
+                    schleudert Gäste in der Nähe weg.
                   </p>
                   <p>
-                    Greif mit <b>E</b> nach einem umgeworfenen Gast. Solange er taumelt oder am Boden liegt,
-                    reicht dein Arm 2,45 Meter weiter. Das klappt auch nach Stampfern und der Blutfaust.
+                    Greif mit <b data-touch="Greifen">E</b> nach einem umgeworfenen Gast. Solange er taumelt
+                    oder am Boden liegt, reicht dein Arm 2,45 Meter weiter. Das klappt auch nach Stampfern und
+                    der Blutfaust.
                   </p>
                   <p>
                     <b>Flugfang</b> · Der goldene Ring zeigt deine Chance. Greif den Gast noch in der Luft und
-                    der nächste Wurf ist sofort voll aufgeladen. Ein Linksklick genügt.
+                    der nächste Wurf ist sofort voll aufgeladen. Ein kurzer Wurf reicht.
                   </p>
                 </details>
                 <details name="guideTopic">
                   <summary>Bong oder Joint</summary>
                   <p>
-                    Mit <b>E</b> füllst du an der Bong ein Viertel des Kopfs. Oder wirf den Gast von der offenen
-                    Seite hinein. Ein Treffer bringt 200 Punkte plus 25 pro vollem Meter. Nach dem vierten Gast
-                    rauchst du den Kopf und bekommst den <b>Königszug</b>.
+                    Mit <b data-touch="Füllen">E</b> füllst du an der Bong ein Viertel des Kopfs. Oder wirf den
+                    Gast von der offenen Seite hinein. Ein Treffer bringt 200 Punkte plus 25 pro vollem Meter.
+                    Nach dem vierten Gast rauchst du den Kopf und bekommst den <b>Königszug</b>.
                   </p>
                   <p>
-                    Mit <b>F</b> drehst du unterwegs einen Joint und bekommst den <b>Rauchgriff</b>. Bereits
-                    eingefüllte Gäste bleiben im Bongkopf.
+                    Mit <b data-touch="Rauchen">F</b> drehst du unterwegs einen Joint und bekommst den
+                    <b>Rauchgriff</b>. Bereits eingefüllte Gäste bleiben im Bongkopf.
                   </p>
                 </details>
                 <details name="guideTopic">
                   <summary>Deine Kräfte nach dem Rauchen</summary>
                   <p>
-                    <b>Rauchgriff · 12 Sekunden</b> Du läufst schneller. Mit <b>E</b> oder Linksklick greifst du
-                    2,25 m weiter.
+                    <b>Rauchgriff · 12 Sekunden</b> Du läufst schneller. Mit
+                    <b data-touch="Greifen">E</b> greifst du 2,25 m weiter.
                   </p>
                   <p>
-                    <b>Königszug · 16 Sekunden</b> Deine Angriffe mit <b>X</b> und <b>R</b> treffen größere
-                    Gruppen. <b>C</b> ist sofort bereit und reicht weiter. Kombinierst du beide Kräfte, springt
-                    der erste Treffer mit <b>X</b> auf bis zu zwei weitere Gäste über.
+                    <b>Königszug · 16 Sekunden</b> Deine Angriffe mit <b data-touch="Kombo">1</b> und
+                    <b data-touch="Magie">2</b> treffen größere Gruppen. <b data-touch="Blutmond">4</b> ist
+                    sofort bereit und reicht weiter. Kombinierst du beide Kräfte, springt der erste Treffer mit
+                    <b data-touch="Kombo">1</b> auf bis zu zwei weitere Gäste über.
                   </p>
                 </details>
                 <details name="guideTopic">

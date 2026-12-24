@@ -3,6 +3,8 @@ import './christmas.css'
 import { Sound } from './sound'
 import { paintBeach } from './loadBeach'
 import './power.css'
+import './touch.css'
+import { TouchControls, coarse } from './touch'
 import initJolt from 'jolt-physics'
 import { paintTitle } from './title'
 import { Engine } from '@babylonjs/core/Engines/engine'
@@ -37,9 +39,14 @@ function pointer() {
     canvas.requestPointerLock()?.catch(() => {})
   } catch {}
 }
-function fullscreen() {
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
-  else document.documentElement.requestFullscreen?.().catch(() => {})
+function fullscreen(enter = !document.fullscreenElement) {
+  if (enter === !!document.fullscreenElement) return
+  try {
+    if (enter) document.documentElement.requestFullscreen?.()?.catch(() => {})
+    else document.exitFullscreen?.()?.catch(() => {})
+  } catch {
+    // Embedded pages and some mobile browsers only support windowed play.
+  }
 }
 // Give the browser a paint before each substantial synchronous build,
 // including when started from a file URL.
@@ -56,7 +63,7 @@ async function boot() {
   document.body.classList.toggle('christmas', winter)
   paintBeach(beach, winter)
   const tips = [
-    'Halte <b>X</b> für zwei Schwünge und einen Rundschlag.',
+    'Halte <b>1</b> für zwei Schwünge und einen Rundschlag.',
     'Drücke im Sprung erneut die <b>Leertaste</b>, um Palmen und Fahrzeuge zu zerlegen.',
     'Halte die <b>linke Maustaste</b> für einen Kraftwurf. Grün zeigt den Treffer in den Bongkopf an.',
     'Drücke nach einem Stampfer <b>E</b>, um jemanden aus der Luft zu fangen.',
@@ -67,7 +74,9 @@ async function boot() {
       'Schau über den <b>Pier</b>. Hin und wieder fliegt dort ein Schlitten vorbei.',
       'Im Hauptmenü kannst du den <b>Weihnachtsmodus</b> jederzeit umschalten.',
     )
-  $('loadTip').innerHTML = tips[Math.floor(Math.random() * tips.length)]
+  $('loadTip').innerHTML = coarse()
+    ? 'Links laufen, rechts umsehen. Halte <b>Werfen</b> und zieh zum Zielen.'
+    : tips[Math.floor(Math.random() * tips.length)]
   const physics = initJolt()
   const surfaces = prepareSurfaces()
   await stage('Gäste und Schriften laden …', 3)
@@ -118,9 +127,18 @@ async function boot() {
     fromPhoto: State = 'play'
   let sensitivity = 1,
     then = 0
+  const touch = new TouchControls(
+    game,
+    canvas,
+    () => state === 'play',
+    () => sensitivity,
+  )
   if (import.meta.env.DEV && location.search.includes('qa'))
     Object.assign(window, { qa: game, cinema, display })
+  let locked = false,
+    full = !!document.fullscreenElement
   function change(s: State) {
+    touch.clear()
     if (state === 'photo') photo.exit()
     if (s !== 'play') game.throws.cancel()
     state = s
@@ -134,8 +152,13 @@ async function boot() {
       canvas.focus()
       display.reset()
       void sound.init().catch((e) => console.warn('Ton konnte nicht starten', e))
-      pointer()
-    } else if (document.pointerLockElement) document.exitPointerLock()
+      if (!touch.enabled) pointer()
+      touch.draw()
+    } else if (document.pointerLockElement) {
+      // Ignore the delayed unlock event if the player resumes immediately.
+      locked = false
+      document.exitPointerLock()
+    }
     if (s === 'photo') {
       photo.enter()
       canvas.focus()
@@ -168,7 +191,10 @@ async function boot() {
   function chooseMode(mode: RunMode) {
     game.mode = mode
     for (const key of Object.keys(modes)) chosen(key, key === mode)
-    $('intro').innerHTML = modes[mode].goal
+    $('intro').innerHTML =
+      touch.enabled && mode === 'free'
+        ? 'Du bist der Endboss. Greif Gäste oder Gegenstände und wirf sie durch die Bucht.'
+        : modes[mode].goal
     music()
   }
   function difficulty(tier: number) {
@@ -217,7 +243,9 @@ async function boot() {
     game.reset()
     arcade.reset()
     banter.reset()
+    // Request pointer lock before fullscreen consumes the start gesture.
     change('play')
+    fullscreen(true)
   }
   function home() {
     sound.reset()
@@ -232,8 +260,15 @@ async function boot() {
     $('options').dataset.tab = tab
     document.querySelector('.panel')?.scrollTo(0, 0)
     if (tab === 'controls') helpStatus(game, previous === 'pause' || previous === 'play')
-    if (tab === 'guide') harbourGuide(game)
-    $('back').textContent = previous === 'play' ? 'Weiterspielen · H' : 'Zurück'
+    if (tab === 'guide') {
+      for (const el of document.querySelectorAll<HTMLElement>('#guideTopics [data-touch]')) {
+        el.dataset.key ??= el.textContent ?? ''
+        el.textContent = touch.enabled ? el.dataset.touch! : el.dataset.key
+      }
+      harbourGuide(game)
+    }
+    $('back').textContent =
+      previous === 'play' ? (touch.enabled ? 'Weiterspielen' : 'Weiterspielen · H') : 'Zurück'
   }
   function options(help: boolean) {
     previous = state
@@ -286,7 +321,14 @@ async function boot() {
     cinema.refreshReflections()
   })
   press('sound', () => mute(!sound.muted))
-  press('fullscreen', fullscreen)
+  press('fullscreen', () => fullscreen())
+  press('tapPause', () => change('pause'))
+  press('tapView', () => {
+    if (!game.smoke) setCamera(!game.first)
+  })
+  press('tapSwap', () => {
+    if (!game.smoke) select(!game.leaf)
+  })
   press('records', () => {
     records()
     change('book')
@@ -345,7 +387,20 @@ async function boot() {
   }
   window.addEventListener('resize', () => (display.pending = true))
   document.addEventListener('pointerlockchange', () => {
-    if (state === 'play' && document.pointerLockElement !== canvas) change('pause')
+    const wasLocked = locked
+    locked = document.pointerLockElement === canvas
+    if (locked && state !== 'play') document.exitPointerLock()
+    // Native Escape can be consumed before the page receives keydown.
+    if (wasLocked && !locked && state === 'play' && !touch.enabled) {
+      change('pause')
+      fullscreen(false)
+    }
+  })
+  document.addEventListener('fullscreenchange', () => {
+    const wasFull = full
+    full = !!document.fullscreenElement
+    display.pending = true
+    if (wasFull && !full && state === 'play') change('pause')
   })
   const blur = () => {
     game.keys.clear()
@@ -373,8 +428,10 @@ async function boot() {
     }
   })
 
+  // Physical codes keep Shift + number usable on both QWERTZ and QWERTY.
+  const keyCode = (e: KeyboardEvent) => e.code.replace(/^Numpad([1-4])$/, 'Digit$1')
   window.addEventListener('keydown', (e) => {
-    const k = e.code
+    const k = keyCode(e)
     if (e.ctrlKey || e.metaKey || e.altKey || state === 'boot' || !$('recover').hidden) return
     if (state === 'play' || state === 'photo') {
       if (state === 'photo' && e.target instanceof HTMLButtonElement && ['Enter', 'Space'].includes(k)) return
@@ -393,6 +450,13 @@ async function boot() {
       return
     }
     if (k === 'Escape' || k === 'KeyP') {
+      if (k === 'Escape' && (state === 'play' || state === 'pause')) {
+        // Browsers can send Escape, unlock the pointer, and leave fullscreen
+        // in any order. Never let a second event resume this same pause.
+        if (state === 'play') change('pause')
+        fullscreen(false)
+        return
+      }
       if (state === 'play') change('pause')
       else if (state === 'options') change(previous)
       else if (state === 'book') change('menu')
@@ -402,9 +466,7 @@ async function boot() {
       return
     }
     if (k === 'KeyF') {
-      if (state === 'play' && game.props.held) return
-      if (state === 'play' && (game.carried || game.smoke)) game.rollJoint()
-      else fullscreen()
+      if (state === 'play' && game.carried) game.rollJoint()
       return
     }
     if (k === 'KeyM') mute(!sound.muted)
@@ -419,7 +481,7 @@ async function boot() {
     }
     const canSwitch = state === 'menu' || (state === 'play' && !game.smoke)
     if (k === 'KeyV' && canSwitch) setCamera(!game.first)
-    if (k === 'KeyR' && state === 'menu') skillNotice(true)
+    if (k === 'Digit2' && state === 'menu') skillNotice(true)
     if (k === 'KeyQ' && canSwitch) {
       select(!game.leaf)
       if (state === 'play') game.say(game.leaf ? 'Blatt' : 'Joint', 0.72)
@@ -437,14 +499,12 @@ async function boot() {
     if (state !== 'play') return
     if (k === 'Space') game.smoke ? game.skip() : game.jump()
     if (k === 'KeyE') game.action()
-    if (k === 'KeyR') game.ability()
-    if (k === 'KeyC') game.havoc.cast()
-    if (k === 'KeyX') game.reign.attack()
-    if (['Digit1', 'Digit2', 'Digit3'].includes(k)) game.reign.choose(Number(k.slice(-1)))
+    if (/^Digit[1-4]$/.test(k)) game.attack(Number(k.slice(-1)))
+    if (k === 'KeyR') game.reign.choose((game.reign.relic % 3) + 1)
     if (k === 'KeyG') game.throws.begin(k)
   })
   window.addEventListener('keyup', (e) => {
-    game.keys.delete(e.code)
+    game.keys.delete(keyCode(e))
     if (state === 'play') game.throws.release(e.code)
   })
   let wheelSum = 0,
@@ -473,7 +533,7 @@ async function boot() {
     { passive: false },
   )
   canvas.addEventListener('mousedown', (e) => {
-    if (state !== 'play') return
+    if (state !== 'play' || touch.enabled) return
     game.drag = true
     if (e.button === 0) {
       if (game.holding && !game.smoke) game.throws.begin('Left')
@@ -496,7 +556,13 @@ async function boot() {
     game.drag = false
   })
   window.addEventListener('mousemove', (e) => {
-    if (state !== 'play' || game.smoke || (!game.drag && document.pointerLockElement !== canvas)) return
+    if (
+      state !== 'play' ||
+      touch.enabled ||
+      game.smoke ||
+      (!game.drag && document.pointerLockElement !== canvas)
+    )
+      return
     game.yaw += clamp(e.movementX, -240, 240) * 0.0027 * sensitivity
     game.look = clamp(game.look + clamp(e.movementY, -240, 240) * 0.0026 * sensitivity, -1.12, 1.17)
   })
@@ -542,7 +608,10 @@ async function boot() {
     if (won) victory.frame(dt)
     if (menu) wardrobe.update(dt)
     if (playing || menu) game.update(dt, menu)
-    if (playing) arcade.refresh()
+    if (playing) {
+      arcade.refresh()
+      touch.draw()
+    }
     if (photo.active) photo.update(dt)
     scene.render()
     if (playing) banter.draw()

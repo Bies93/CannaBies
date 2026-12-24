@@ -13,9 +13,9 @@ const titles = [
   ['Keimling', 'Dornenträger', 'Henkerskraut', 'Wurzelkönig', 'Die letzte Ernte'],
 ]
 export const relics = [
-  ['Zunder', '28 % kürzere Pause zwischen X-Angriffen'],
+  ['Zunder', '28 % kürzere Pause zwischen Kombos'],
   ['Amboss', 'Würfe lösen ein Beben aus. Größerer Stampfradius'],
-  ['Gewitter', 'X springt auf einen weiteren Gast über'],
+  ['Gewitter', 'Kombo trifft einen weiteren Gast'],
 ]
 export const vulnerable = (n: Guest) => n.mode === 'free' || n.mode === 'ragdoll'
 const point = (n: Guest): P => [n.x, n.lift + n.size * 0.63, n.z]
@@ -123,7 +123,7 @@ export class Reign {
         g.points += 1000
         g.havoc.refill()
         g.cooldown = this.wait = 0
-        this.announce('Serie · +1.000', 'C und R sind wieder bereit')
+        this.announce('Serie · +1.000', 'Blutmond und Magie wieder bereit')
       }
       return
     }
@@ -136,10 +136,10 @@ export class Reign {
       'Stufe ' + ['I', 'II', 'III', 'IV', 'V'][this.tier] + ' · ' + this.title,
       [
         '',
-        '1 · 2 · 3   Relikt wählen   /   Details in der Pause',
+        'Wähle dein Relikt im Pausenmenü',
         g.leaf ? 'Stampfen zieht Gäste an' : 'Stampfen schleudert Gäste höher',
-        g.leaf ? 'R lässt außen Fangranken wachsen' : 'R lässt außen Feuer ausbrechen',
-        'C löst eine zweite Welle aus · Alle 12 Siege laden R und C',
+        g.leaf ? 'Der Käfig lässt außen Fangranken wachsen' : 'Am Rand des Schlunds bricht Feuer aus',
+        'Zweite Blutmondwelle · Alle 12 Siege laden Blutmond und Magie',
       ][this.tier],
       2,
       3,
@@ -163,11 +163,11 @@ export class Reign {
     } else {
       this.bong = Math.min(32, this.bong + 16)
       g.havoc.refill()
-      this.announce('Königszug', 'Mehr Reichweite für X, R und C · Blutmond bereit', 3)
+      this.announce('Königszug', 'Mehr Reichweite für deine Angriffe · Blutmond bereit', 3)
     }
     if (this.bong && this.joint) {
       this.combined = true
-      this.announce('Doppelrausch', 'Dein erster X-Treffer löst einen Kettenblitz aus', 4)
+      this.announce('Doppelrausch', 'Der erste Kombotreffer löst einen Kettenblitz aus', 4)
     }
     g.sound.cue(joint ? 'spirit' : 'rise')
   }
@@ -197,7 +197,7 @@ export class Reign {
     g.cam.shake = 0.11
     this.art.bolt([p.x, p.y + 1.31, p.z], [x, 0.087, z], leaf ? jade : amber)
     g.sound.play('vortex', 0.83, leaf ? 1.32 : 0.74)
-    g.say(leaf ? 'Dornenkäfig · E zum Greifen' : 'Höllenschlund!', 0.99)
+    g.say(leaf ? 'Dornenkäfig · Greif dir einen Gast' : 'Höllenschlund!', 0.99)
   }
   detonate() {
     const f = this.field
@@ -411,7 +411,7 @@ export class Reign {
     this.chainTime -= dt
     this.sweep(dt)
     if (g.holding || g.movement.diving) this.queued = 0
-    if (g.keys.has('KeyX') || this.queued > 0) this.attack(false)
+    if (g.keys.has('Digit1') || g.keys.has('TouchStrike') || this.queued > 0) this.attack(false)
     this.queued = Math.max(0, this.queued - dt)
     if (this.field) this.erupt(dt)
   }

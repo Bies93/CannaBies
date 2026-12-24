@@ -276,6 +276,18 @@ export class Game {
     $('feedback').textContent = text
     this.feedback = t
   }
+  attack(slot: number) {
+    switch (slot) {
+      case 1:
+        return this.carried ? this.havoc.crush() : this.reign.attack()
+      case 2:
+        return this.ability()
+      case 3:
+        return this.movement.stomp()
+      case 4:
+        return this.havoc.cast()
+    }
+  }
   jump() {
     if (!this.havoc.crushing) this.movement.jump()
   }
@@ -537,7 +549,7 @@ export class Game {
     if (!this.tryGrab()) {
       this.grab = 0.238
       this.bufferedGrab = 0.135
-      if (dist(this.player, center) < 3.92) this.say('Greif einen Gast und füll ihn hier mit E ein.', 2, true)
+      if (dist(this.player, center) < 3.92) this.say('Greif einen Gast und setz ihn hier in die Bong.', 2, true)
       else this.say('Näher ran!', 0.49)
     }
   }
@@ -607,8 +619,8 @@ export class Game {
       // Only a brief explanation for a power the player has just activated.
       const perk = joint
         ? 'Rauchgriff · Weiter greifen und schneller laufen'
-        : 'Königszug · X, R und C verstärkt'
-      this.say(perk + (this.reign.bong && this.reign.joint ? ' · X mit Kettenblitz' : ''), 2.35, true)
+        : 'Königszug · Kombo, Magie und Blutmond verstärkt'
+      this.say(perk + (this.reign.bong && this.reign.joint ? ' · Kombo mit Kettenblitz' : ''), 2.35, true)
     } else {
       this.say(
         (joint ? 'Selbst gedreht!  +' : 'Vier auf einen Zug!  +') + total.toLocaleString('de-DE') + ' Punkte!',
@@ -798,7 +810,7 @@ export class Game {
     }
     if (this.havoc.crushing) return this.minimal ? '' : 'Blutfaust!'
     if (this.throws.aiming || this.movement.diving || this.props.held || this.props.focused) return ''
-    if (!this.minimal && this.movement.canDive) return '<kbd>Leertaste</kbd> Stampfattacke'
+    if (!this.minimal && this.movement.canDive) return '<kbd>3</kbd> Stampfattacke'
     if (this.carried) return this.carryPrompt(arrow)
     if (this.minimal) return ''
     if (focused) {

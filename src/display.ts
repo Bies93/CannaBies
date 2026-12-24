@@ -33,7 +33,7 @@ export class Display {
     if (q === this.quality) return
     this.quality = q
     this.slow = this.fast = 0
-    if (q === 0) this.auto = budgets.length - 1
+    if (q === 0) this.auto = matchMedia('(pointer:coarse)').matches ? 3 : budgets.length - 1
     this.pending = true
     this.reset()
   }
