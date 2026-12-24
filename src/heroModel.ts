@@ -70,6 +70,7 @@ export const curve = (a: P, b: P, c: P, d: P, t: number): P => {
 }
 
 export class HeroModel extends Form {
+  tiers: number[] = []
   constructor(public leaf: boolean) {
     super()
   }

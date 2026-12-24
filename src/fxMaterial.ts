@@ -1,7 +1,13 @@
 // Across a connected strip U.y is its local width, fx.z is continuous
 // along the path. World-space decals use fx.z for the per-impact seed.
 export const ribbons = `
- if(fx.x>26.5){
+ if(fx.x>27.5){
+   float x=U.x+.21*sin(worldPos.y*12.+fx.z);
+   float runoff=abs(x)*1.55;
+   float gap=vapor(vec2(fx.z,worldPos.y*23.));
+   a=(1.-smoothstep(.48,.84,runoff+gap*.39))*(1.-smoothstep(.93,1.,abs(U.y)));
+   c+=vec3(.46,.22,.21)*exp(-abs(x-.18)*22.);
+ }else if(fx.x>26.5){
    vec2 shoe=U+vec2(.09*sin(U.y*3.),0.);
    float toe=length((shoe-vec2(0.,.39))*vec2(1.48,1.97));
    float heel=length((shoe-vec2(.094,-.49))*vec2(1.76,2.77));
@@ -101,5 +107,5 @@ export const wetSurface = `
    vec3 dark=vec3(.125,.013,.028);
    vec3 red=mix(dark,c*(.36+.56*ridge),.21+.69*wet);
    c=red*(.84+.24*grain+.22*spray)+wet*vec3(.95,.61,.46)*(.013+.23*grazing+.42*gloss+.26*edge)*ridge;
-   c+=vec3(.41,.21,.17)*wet*spray*exp(-abs(bead+.048)*40.);
+   c+=vec3(.175,.081,.063)*wet*spray*exp(-abs(bead+.048)*40.);
 `

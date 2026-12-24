@@ -356,5 +356,5 @@ export function createSigns(scene: Scene, prints: Geo) {
         ),
       )
     }
-  return { tex, sign: writer(prints) }
+  return { tex, writer, sign: writer(prints) }
 }

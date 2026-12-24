@@ -174,6 +174,7 @@ export class Model extends Geo {
 
 export type Sign = (g: Geo, cell: number, x: number, y: number, z: number, w: number, h: number) => void
 export type Kit = {
+  panes: import('./glazing').Glazing
   g: Model
   mid: Model
   hi: Model

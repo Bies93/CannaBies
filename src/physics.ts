@@ -3,7 +3,7 @@ export { bounds } from './layout'
 import { clamp, cos, sin, tau } from './geo'
 
 export type Point = { x: number; z: number }
-export type Obstacle = Point & { w: number; d: number; h: number; r: number; kind: string }
+export type Obstacle = Point & { w: number; d: number; h: number; r: number; kind: string; fragile?: boolean }
 export type Velocity = { vx: number; vz: number }
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 export const wrap = (a: number) => Math.atan2(sin(a), cos(a))
@@ -24,6 +24,26 @@ export class Town {
   objects: Obstacle[] = []
   roofs: Obstacle[] = []
   private grid = Array.from({ length: stride * stride }, () => [] as Obstacle[])
+  version = 0
+  setSolid(walls: Obstacle[], solid: boolean) {
+    for (const o of walls) {
+      if (solid) {
+        if (o.kind === 'roof') this.roofs.push(o)
+        else this.add(o)
+      } else {
+        const remove = (arr: Obstacle[]) => {
+          const i = arr.indexOf(o)
+          if (i >= 0) arr.splice(i, 1)
+        }
+        if (o.kind === 'roof') remove(this.roofs)
+        else {
+          remove(this.objects)
+          for (const cell of this.grid) remove(cell)
+        }
+      }
+    }
+    this.version++
+  }
   private add(o: Obstacle) {
     this.objects.push(o)
     const w = padding + o.w + o.r,

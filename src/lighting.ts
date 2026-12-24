@@ -13,6 +13,9 @@ vec2 shadowUV(vec3 xyz){return groundUV(xyz.xz+sunOffset()*xyz.y);}
 export const lightingLibrary = `
 uniform vec4 lighting;
 uniform sampler2D sundial,architecture;
+#ifdef FLOOR
+uniform sampler2D filmMap;
+#endif
 ${districtLibrary}
 varying float surface;
 ${sunProject}
@@ -226,6 +229,24 @@ export const surfaceLighting = `
  float stone=smoothstep(3.92,4.04,length(city-vec2(0.,3.)))*(1.-wood)*(1.-road);
  lit*=mix(vec3(1.),vec3(.928,.898,.923),stone);
  lit*=.321+.679*floorAO;
+ // A single bilinear lookup supplies thickness, dried residue and the
+ // surface slope for sunset reflections. No full-screen water pass.
+ vec4 fluid=texture2D(filmMap,groundUV(city));
+ float coat=max(fluid.r,fluid.g);
+ if(coat>.032){
+    float grain=valueNoise(city*22.3);
+    float cover=smoothstep(.096,.26,coat+.15*(grain-.5));
+    float fresh=smoothstep(.04,.64,fluid.r);
+    vec2 slope=(fluid.ba-.502)*.31;
+    vec3 surfaceN=normalize(vec3(slope.x,1.,slope.y)+n*.24);
+    float glimmer=pow(max(0.,dot(reflect(-v,surfaceN),sun)),56.);
+    float grazing=pow(max(0.,1.-dot(surfaceN,v)),3.);
+    vec3 stain=mix(vec3(.103,.018,.025),vec3(.385,.008,.021),fresh)*illumination*(.76+.28*grain);
+    stain+=fresh*(.63*glimmer*sunTint*mask+sky*(.052+.41*grazing));
+    stain+=fresh*vec3(.27,.088,.05)*exp(-abs(fluid.r-.31)*18.);
+    lit=mix(lit,stain,cover*.91);
+ }
+
  #endif
  #ifdef PRINT
  lit=col*(illumination*.827+.14);
@@ -252,7 +273,10 @@ ${skylineSurface}
 export const lightFinish = `
  float d=length(W-eye);
  float fog=1.-exp(-max(0.,d-5.)*.0052-max(0.,d-33.)*.0075);
- vec3 mist=vec3(.868,.731,.661);
+ // Directional dusk haze, cooler above the roofline.
+ float towardSun=pow(max(0.,dot(-v,sun)),6.);
+ vec3 mist=mix(vec3(.854,.72,.687),vec3(.55,.617,.764),smoothstep(.05,.46,-v.y));
+ mist+=vec3(.173,.072,.013)*towardSun;
  #ifdef COAST
  if((surface>1.5&&surface<3.5)||(surface>8.5&&surface<9.5))fog*=.92-.51*omen.x;
  else if(surface>10.5&&surface<24.5)fog*=.361;

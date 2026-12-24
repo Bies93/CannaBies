@@ -147,7 +147,7 @@ export class Cinema {
         else staticSets.set(mode, caster)
         this.casters.push(caster)
       }
-      const fixed = mode === 'TOWN' && !mesh.name.startsWith('Platzpalme')
+      const fixed = mode === 'TOWN'
       const target = fixed ? this.permanent : this.map
       const body = shadows.get(mesh as (typeof game.guests)[number]['mesh']) ?? mesh
       target.renderList!.push(body)
@@ -199,7 +199,19 @@ export class Cinema {
       drawOrder.set(mesh, group)
     }
     scene.setRenderingOrder(0, (a, b) => (drawOrder.get(a.getMesh()) ?? 1) - (drawOrder.get(b.getMesh()) ?? 1))
+    // Rebuild only the shadow atlas after a collapse. Keep the six-sided
+    // dusk reflection cached during play to avoid a full-scene hitch.
+    let revision = game.town.version,
+      shadowAt = -1
     scene.onBeforeRenderObservable.add(() => {
+      if (revision !== game.town.version) {
+        revision = game.town.version
+        if (shadowAt < 0) shadowAt = performance.now() + 42
+      }
+      if (shadowAt >= 0 && performance.now() >= shadowAt) {
+        this.permanent.resetRefreshCounter()
+        shadowAt = -1
+      }
       if (this.detail > 1) for (const m of this.casters) m.setFloat('clock', game.clock)
       // Keep features that actually resolve on screen. Hysteresis prevents
       // frequent switches when a guest is near the pixel threshold.

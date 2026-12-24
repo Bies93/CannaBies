@@ -607,7 +607,7 @@ function cantina(kit: Kit, x: number, z: number) {
     for (let k = 0; k < 8; k++) mid.flat('594636', -0.542, 1.236 + k * 0.036, -2.046, 0.379, 0.014)
   })
 }
-export function vehicles(kit: Kit) {
-  pickup(kit, 11.21, -5.2)
-  cantina(kit, -7.7, -13.9)
+export function vehicles(make: import('./fracture').Break) {
+  make('van', (kit) => pickup(kit, 11.21, -5.2))
+  make('van', (kit) => cantina(kit, -7.7, -13.9))
 }

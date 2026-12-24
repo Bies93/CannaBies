@@ -142,7 +142,7 @@ export class Figure extends Geo {
     for (let i = 1; i < line.length; i++) this.rod(color, line[i - 1], line[i], r, r, 4, false)
   }
   // Tapered fabric tapes use flat faceted edges and stitched centre shading.
-  tape(color: string, path: P[], w: number, axis: P = [1, 0, 0]) {
+  tape(color: string, path: P[], w: number, axis: P = [1, 0, 0], layer = 0) {
     const first = this.pos.length / 3
     for (let i = 0; i < path.length; i++) {
       const p = path[i],
@@ -154,7 +154,7 @@ export class Figure extends Geo {
           y = p[1] + s * w * axis[1] + h * n[1],
           z = p[2] + s * w * axis[2] + h * n[2]
         const front = this.bone === joint.chest && z > 0.01
-        this.v([x, y, front ? this.fitted(x, y, z, 0.0039 + h) : z], n, color, (s + 1) * 0.5)
+        this.v([x, y, front ? this.fitted(x, y, z, 0.0039 + h + layer) : z], n, color, (s + 1) * 0.5)
         const b = this.col.length - 4
         if (s !== 0) {
           this.col[b] *= 0.69

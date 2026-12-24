@@ -1,6 +1,6 @@
 import { clamp } from './geo'
 
-const songs = ['beach', 'night', 'rush', 'crown']
+const songs = ['beach', 'night', 'rush', 'crown', 'surge']
 const samples = [
   'pop',
   'latch',
@@ -35,6 +35,11 @@ const samples = [
   'struggleM',
   'startleF',
   'startleM',
+  'timber',
+  'shatter',
+  'steel',
+  'fell',
+  'awaken',
   ...songs,
 ]
 
@@ -50,6 +55,32 @@ export class Sound {
   vol = 0.34
   fx = 0.74
   song = 'beach'
+  adaptive = true
+  private finale = false
+  private encoded = new Map<string, Promise<ArrayBuffer>>()
+  private sample(name: string) {
+    const data = (window as Window & { CB_CLIPS?: Record<string, string> }).CB_CLIPS
+    const src = data?.[name] || './audio/' + name + (['crown', 'surge'].includes(name) ? '.mp3' : '.wav')
+    return fetch(src).then((r) => {
+      if (!r.ok) throw Error('Ton fehlt ' + name)
+      return r.arrayBuffer()
+    })
+  }
+  // Prefetch without starting playback. Browsers unlock the actual mixer
+  // with the first user gesture. Keep optional audio out of the boot barrier.
+  preload() {
+    for (const n of samples) {
+      const request = this.sample(n)
+      this.encoded.set(n, request)
+      request.catch(() => this.encoded.delete(n))
+    }
+  }
+  evolve(tier: number, bong: boolean) {
+    const next = tier >= 3 || bong
+    if (next === this.finale) return
+    this.finale = next
+    this.mix()
+  }
   private foleyBank = new Map<string, AudioBuffer>()
   private count = 0
   private sources = new Set<AudioBufferSourceNode>()
@@ -80,16 +111,14 @@ export class Sound {
     this.sea = ctx.createGain()
     this.sea.gain.value = 0.04
     this.sea.connect(this.effects)
-    const data = (window as Window & { CB_CLIPS?: Record<string, string> }).CB_CLIPS
     this.update()
     await ctx.resume()
     await Promise.all(
       samples.map(async (n) => {
         try {
-          const src = data?.[n] || './audio/' + n + (n === 'crown' ? '.mp3' : '.wav')
-          const response = await fetch(src)
-          if (!response.ok) throw Error('Ton fehlt: ' + n)
-          const b = await ctx.decodeAudioData(await response.arrayBuffer())
+          const bytes = await (this.encoded.get(n) ?? this.sample(n))
+          this.encoded.delete(n)
+          const b = await ctx.decodeAudioData(bytes)
           this.bank.set(n, b)
           if (n === 'sea' || songs.includes(n)) {
             const track = ctx.createBufferSource()
@@ -123,11 +152,12 @@ export class Sound {
   }
   private mix() {
     if (!this.ctx) return
+    const active = this.adaptive && this.finale && this.tracks.has('surge') ? 'surge' : this.song
     for (const [name, node] of this.tracks)
       node.gain.setTargetAtTime(
-        name === this.song ? (name === 'crown' ? 0.86 : 1) : 0,
+        name === active ? (name === 'surge' ? 0.65 : name === 'crown' ? 0.86 : 1) : 0,
         this.ctx.currentTime,
-        0.21,
+        0.37,
       )
   }
   cue(kind: 'rise' | 'spirit' | 'eclipse' | 'cut' | 'briar') {
@@ -143,6 +173,7 @@ export class Sound {
         this.foley('paper', 1.31)
         break
       case 'rise':
+        this.play('awaken', 0.44, 1.22)
         this.play('combo', 0.79, 0.78)
         this.play('wave', 0.52, 1.24)
         break

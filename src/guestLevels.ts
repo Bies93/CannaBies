@@ -1,3 +1,4 @@
+import { details } from './portraitDetail'
 import type { Outfit } from './guestWardrobe'
 import type { Figure } from './guestForm'
 import { fittedHead, loadFaces } from './guestHeads'
@@ -37,11 +38,14 @@ export function attachPortrait(g: Figure, d: Outfit) {
     for (const i of levels[level]) simple.push(start + i)
   }
   add(0)
+  const first = g.pos.length / 3
   fittedHead(g, d)
+  const end = g.pos.length / 3
   if (d.hat === 'none') {
     add(1 + d.haircut)
     fittedHair(g, d)
   }
+  details(g, d, first, end)
   g.idx = simple.concat(g.idx)
   return { nearStart: simple.length, middleCount: simple.length + main }
 }

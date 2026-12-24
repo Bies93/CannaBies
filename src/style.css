@@ -165,31 +165,83 @@ section,
   text-align: center;
   padding: 2em;
 }
+#loadBeach {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#loading .sun {
+  position: relative;
+}
 #loadLogo {
-  width: min(48vw, 79vh, 620px);
+  position: absolute;
+  top: 34%;
+  transform: translateY(-50%);
+  width: min(43vw, 79vh, 724px);
   height: auto;
-  filter: drop-shadow(0 1.65vh 1.2vh #100c0976);
+  filter: drop-shadow(0 1.65vh 1.2vh #100c098f);
+}
+.loadPanel {
+  position: absolute;
+  width: min(79vw, 92vh, 640px);
+  bottom: 6.4vh;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: clamp(7px, 1.55vh, 17px);
+  justify-items: center;
+  text-shadow: 0 2px 6px #100c1e;
+}
+.loadStatus {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+#loadValue {
+  font: italic 900 clamp(18px, 3.8vh, 38px) var(--poster);
+  color: var(--lime);
+  font-variant-numeric: tabular-nums;
 }
 #loadTrack {
-  width: min(37vw, 53vh, 421px);
-  background: #fff2;
-  height: 0.19em;
+  width: 100%;
+  background: #fff3;
+  height: clamp(4px, 0.8vh, 9px);
   overflow: hidden;
-  border-radius: 0.125em;
+  border-radius: 1em;
 }
 #loadTrack span {
   display: block;
-  width: var(--step, 6%);
+  width: var(--step, 2%);
   height: 100%;
-  background: var(--lime);
-  transition: width 0.25s ease-out;
+  background: linear-gradient(90deg, #ffb750, #e5f477 56%, var(--lime));
+  transition: width 0.26s ease-out;
   border-radius: inherit;
 }
 #loading #phase {
-  font: 800 0.557em var(--copy);
-  letter-spacing: 0.025em;
+  font: 800 clamp(13px, 2.4vh, 23px) var(--copy);
+  letter-spacing: 0.009em;
   text-transform: none;
   color: var(--cream);
+}
+#loadTip {
+  margin: 0.28em 0 0;
+  color: #e7dcd7;
+  font: 700 clamp(12px, 2.1vh, 18px)/1.4 var(--copy);
+  text-wrap: balance;
+}
+#loadTip b {
+  color: #ffd492;
+  font-weight: 900;
+}
+@media (max-aspect-ratio: 11/10) {
+  #loadLogo {
+    width: 69vw;
+  }
+  #loadBeach {
+    object-fit: cover;
+  }
 }
 #loading #error:empty {
   display: none;

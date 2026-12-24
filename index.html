@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#201531" />
-    <title>CannaBies · Bong Beach — Prototyp 03.3</title>
+    <title>CannaBies · Bong Beach — Prototyp 04.0</title>
     <link rel="icon" href="./leaf.svg" />
   </head>
   <body data-state="boot">
@@ -47,12 +47,27 @@
     <div id="shade"></div>
     <div id="recover" role="status" hidden><span class="sun"></span>Grafik wird wiederhergestellt …</div>
     <div id="loading" role="status" aria-live="polite">
+      <canvas id="loadBeach" aria-hidden="true"></canvas>
       <span class="sun"></span>
       <canvas id="loadLogo" hidden aria-label="CannaBies · Bong Beach"></canvas>
-      <div id="loadTrack" aria-hidden="true"><span></span></div>
-      <small id="phase">Die Sonne geht auf …</small>
-      <small id="error"></small>
-      <button id="retry" hidden>Erneut versuchen</button>
+      <div class="loadPanel">
+        <div class="loadStatus">
+          <small id="phase">Abend am Hafen …</small><strong id="loadValue">2 %</strong>
+        </div>
+        <div
+          id="loadTrack"
+          role="progressbar"
+          aria-label="Ladefortschritt"
+          aria-valuenow="2"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        >
+          <span></span>
+        </div>
+        <p id="loadTip">Halte <b>X</b> für zwei Schwünge und einen Rundschlag.</p>
+        <small id="error"></small>
+        <button id="retry" hidden>Erneut versuchen</button>
+      </div>
     </div>
     <div id="menu" class="page">
       <header>
@@ -181,7 +196,7 @@
         <span id="moveHint"></span>
         <span id="skillNotice" hidden>Erst in der Runde mit R oder Rechtsklick auslösen.</span>
       </div>
-      <div class="version">PROTOTYP &nbsp;03.3</div>
+      <div class="version">PROTOTYP &nbsp;04.0</div>
     </div>
     <div id="hud" class="minimal">
       <div id="helpKey"><kbd>H</kbd> Hilfe</div>
@@ -416,6 +431,26 @@
                   </p>
                 </details>
                 <details name="guideTopic">
+                  <summary>Zerstörung und Verwandlung</summary>
+                  <p>
+                    Sprinte durch Kisten, zertrümmere Scheiben mit Würfen oder zerlege Marktstände, Laternen,
+                    Palmen und Fahrzeuge mit Angriffen. Schwere Objekte halten mehrere Schläge aus. Ein Stampfer
+                    bricht sie sofort. Die Schäden bleiben bis zur nächsten Runde.
+                  </p>
+                  <p>
+                    <b>II · Armschienen</b> Beim ersten Treffer mit X zieht das Blatt Umstehende zusammen. Der
+                    Joint sprengt die Gruppe auseinander.
+                  </p>
+                  <p>
+                    <b>III · Krone</b> Stampfe mit einem zweiten Druck auf die Leertaste im Sprung. Das Blatt
+                    zieht Gäste heran, der Joint schleudert sie höher. Fang sie mit E in der Luft.
+                  </p>
+                  <p>
+                    <b>IV · Schwingen</b> Am Rand von R brechen Flammensäulen oder Fangranken hervor.
+                    <b>V · Siegel</b> Mit C wächst um den Blutmond ein weiterer Ring aus Feuer oder Dornen.
+                  </p>
+                </details>
+                <details name="guideTopic">
                   <summary>Magie und Blutmond</summary>
                   <p>
                     Halte <b>X</b> oder drücke die Taste im Takt. Auf zwei Schwünge folgt ein Rundschlag, der
@@ -528,6 +563,7 @@
                   <option value="rush">Surf Ska</option>
                   <option value="night">Night Drive</option>
                   <option value="crown">Aschekrone</option>
+                  <option value="surge">Flut der Verdammten</option>
                 </select></label
               >
               <label>Musik<input type="range" min="0" max="100" id="music" value="34" /></label>

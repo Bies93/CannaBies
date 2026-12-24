@@ -2,7 +2,7 @@ import { glassLibrary, glassSurface } from './glassShader'
 import { bindDistrict } from './surfaces'
 import { light, sunProject, lightingLibrary, surfaceLighting, lightFinish } from './lighting'
 import { equipmentSurface } from './equipment'
-import { eventGrade, eventUniforms, omen, source, nova, sigil } from './eventLight'
+import { eventGrade, eventUniforms, omen, source, nova, fireLight, sigil } from './eventLight'
 import { actorMotion, actorSurface, skinMotion } from './actorShader'
 import { heroMotion, heroSurface } from './heroShader'
 import { cityMotion } from './cityShader'
@@ -526,6 +526,7 @@ export function shader(scene: Scene, name: string, mode = '', tex?: Texture, sha
         'omen',
         'sourceLight',
         'nova',
+        'fireLight',
         'sigil',
         'outfit',
       ],
@@ -536,6 +537,7 @@ export function shader(scene: Scene, name: string, mode = '', tex?: Texture, sha
         'architecture',
         'heroMap',
         'prints',
+        'filmMap',
         'district',
         'grain',
         'stone',
@@ -551,6 +553,7 @@ export function shader(scene: Scene, name: string, mode = '', tex?: Texture, sha
   m.setVector4('omen', omen)
   m.setVector4('sourceLight', source)
   m.setVector4('nova', nova)
+  m.setVector4('fireLight', fireLight)
   m.setVector4('sigil', sigil)
   m.metadata = { pass: mode, reflectionOrigin: null }
   if (mode === 'ACTOR') m.setFloat('localCapture', 0)

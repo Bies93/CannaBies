@@ -105,9 +105,31 @@ export function clothes(i: number) {
   const female = (i + Math.floor(i / 10)) % 2 === 1,
     rare = i % 10 === 7
   const rand = rng(75483 + i * 52439)
-  const [cut, baseTop, lower, baseBottom, hat, baseHat, bag] = designs[i % designs.length]
+  const role = [5, 18, 26, 38, 53, 60, 74].includes(i)
+    ? 'rescue'
+    : [3, 16, 22, 32, 49, 59, 68].includes(i)
+      ? 'photo'
+      : [11, 20, 35, 47, 62, 69, 76].includes(i)
+        ? 'dock'
+        : 'guest'
+  const uniform: Look | undefined =
+    role === 'rescue'
+      ? ['tank', i % 2 ? 'd39c2d' : 'c64226', 'running', 'a22c1e', 'visor', 'b93625']
+      : role === 'photo'
+        ? [
+            'camp',
+            i % 2 ? '306572' : 'ae6d3c',
+            'hike',
+            i % 3 ? '9d815c' : '404643',
+            i % 2 ? 'straw' : 'cap',
+            i % 2 ? 'cba779' : '37474b',
+          ]
+        : role === 'dock'
+          ? ['jacket', i % 2 ? '3b4751' : '434846', 'utility', '34414d', 'beanie', i % 2 ? 'ab5428' : '4d565d']
+          : undefined
+  const [cut, baseTop, lower, baseBottom, hat, baseHat, bag] = uniform ?? designs[i % designs.length]
   // Returning silhouettes get another colourway in the outlying districts.
-  const quay = i >= designs.length
+  const quay = !uniform && i >= designs.length
   const top = quay
     ? ['62746a', 'b9ab89', '244355', 'a45543', '855054', '246156', 'c18346', '545864', '393036'][i % 9]
     : baseTop
@@ -123,6 +145,7 @@ export function clothes(i: number) {
   const stud = rare || i % 8 === 0
   return {
     i,
+    role,
     cut,
     lower,
     hat,

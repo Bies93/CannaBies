@@ -71,6 +71,62 @@ function wing(s: number) {
   g.ball(light, s * 0.333, 0.197, -0.245, 0.071, 0.104, 0.056)
   return g
 }
+// Curving growths with paired barbs and a recessed, luminous central vein.
+function canopy(s: number) {
+  const g = new Geo()
+  for (let i = 0; i < 6; i++) {
+    const k = i / 5,
+      angle = 1.12 - 2.02 * k
+    const extent = 1.41 - 0.52 * k
+    const at = (t: number, u: number): P => {
+      const width = 0.16 * Math.pow(Math.sin(Math.PI * t), 0.78) * (1 + 0.12 * cos(t * tau * 7))
+      return [
+        s * (0.071 + extent * t * cos(angle) - u * width * sin(angle)),
+        0.14 + extent * t * sin(angle) + 0.244 * sin(t * 3.14) + u * width * cos(angle),
+        -0.09 - t * t * 0.36 + 0.052 * Math.abs(u) + 0.043 * sin(6 * t + k),
+      ]
+    }
+    for (let j = 1; j <= 16; j++) {
+      const a = (j - 1) / 16,
+        b = j / 16
+      g.bone = 64
+      for (const side of [-1, 1]) {
+        const c = side < 0 ? '354735' : '22392c'
+        g.face(c, [at(a, 0), at(a, side), at(b, side)])
+        g.face(c, [at(a, 0), at(b, side), at(b, 0)])
+        g.bone = 65
+        if (j % 2 === 0) g.rod('bba04e', at(a, 0), at(b, side), 0.008, 0.001, 4)
+        g.bone = 64
+      }
+      g.bone = 63
+      g.rod('51b34e', at(a, 0), at(b, 0), 0.023 - 0.019 * a, 0.023 - 0.019 * b, 6)
+    }
+    g.bone = 60
+    g.rod('74452e', [0, 0, 0], at(0.49, 0), 0.062, 0.019, 7)
+  }
+  return g
+}
+function eclipse(leaf: boolean) {
+  const g = new Geo()
+  // A broken backplate rotates behind the silhouette, leaving the centre open.
+  for (let i = 0; i < 18; i++)
+    g.at(0, 0, 0, 0, () => {
+      const at = (t: number, r: number, z = 0): P => [
+        r * cos(((i + t) * tau) / 18),
+        r * sin(((i + t) * tau) / 18),
+        z,
+      ]
+      const tip = leaf ? 1.31 + 0.146 * sin(i * 8.6) : i % 3 === 0 ? 1.4 : 1.215
+      g.bone = 60
+      g.rod(gold, at(0.06, 1.036), at(0.91, 1.036), 0.023, 0.023, 7)
+      g.face(leaf ? '304b31' : '4d3236', [at(0.08, 1.062), at(0.42, tip, -0.044), at(0.81, 1.062)])
+      g.bone = 63
+      g.rod(light, at(0.12, 1.012), at(0.82, 1.012), 0.013, 0.013, 6)
+      g.rod(light, at(0.46, 1.08, -0.013), at(0.42, tip, -0.047), 0.019, 0.001, 5)
+      g.ball(light, ...at(0.96, 1.036), 0.029, 0.029, 0.029, 7, 5)
+    })
+  return g
+}
 function thornRing() {
   const g = new Geo()
   for (let i = 0; i < 24; i++) {
@@ -101,18 +157,22 @@ function thornRing() {
 export class Regalia {
   crown: Mesh
   wings: Mesh[]
+  leaves: Mesh[]
+  suns: Mesh[]
   spikes: Mesh
   constructor(private g: Game) {
     const s = g.scene,
       m = shader(s, 'Schwarzes Gold', 'PROP')
     this.crown = diadem().mesh(s, 'Glutkrone', m)
     this.wings = [-1, 1].map((side) => wing(side).mesh(s, 'Schwingen der Ernte', m))
+    this.leaves = [-1, 1].map((sgn) => canopy(sgn).mesh(s, 'Fächer der Ernte', m))
+    this.suns = [false, true].map((leaf) => eclipse(leaf).mesh(s, 'Siegel der Flut', m))
     this.spikes = thornRing().mesh(s, 'Rosenkranz', m)
     this.reset()
   }
   reset() {
     this.crown.setEnabled(false)
-    this.wings.forEach((m) => m.setEnabled(false))
+    ;[...this.wings, ...this.leaves, ...this.suns].forEach((m) => m.setEnabled(false))
     this.spikes.setEnabled(false)
   }
   thorns(f?: Field) {
@@ -144,9 +204,23 @@ export class Regalia {
       this.crown.scaling.setAll(g.leaf ? 0.83 : 1)
     }
     const unfurl = clamp((power - 0.49) * 2)
+    const full = visible && power > 0.95 && g.cam.thirdStep < 3 && g.boom > 0.71
+    for (const [i, sun] of this.suns.entries()) {
+      sun.setEnabled(full && i === +g.leaf)
+      if (!sun.isEnabled()) continue
+      sun.position.set(
+        h.position.x - 0.187 * sin(g.yaw),
+        h.position.y + 1.47 + 0.053 * sin(t * 3.24),
+        h.position.z - 0.187 * cos(g.yaw),
+      )
+      sun.rotation.set(0, g.yaw, t * (i ? -0.33 : 0.27))
+      sun.scaling.setAll((i ? 1.03 : 0.93) + g.reign.castPose * 0.14)
+    }
     for (let i = 0; i < 2; i++) {
-      const m = this.wings[i],
+      const m = (g.leaf ? this.leaves : this.wings)[i],
         s = 2 * i - 1
+      const unused = (g.leaf ? this.wings : this.leaves)[i]
+      unused.setEnabled(false)
       m.setEnabled(visible && power > 0.59 && g.cam.thirdStep < 3 && g.boom > 0.67)
       const reach =
         (1 + 0.19 * g.reign.castPose + 0.17 * g.combat.kick) *

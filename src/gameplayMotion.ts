@@ -74,6 +74,16 @@ export class Movement {
       b = p.z
     p.x += p.vx * dt
     p.z += p.vz * dt
+    if (p.y < 0.34 && p.vx * p.vx + p.vz * p.vz > 46)
+      g.demolition.hit(
+        p,
+        bodyRadius + 0.051,
+        0.91 + 0.19 * g.reign.tier,
+        undefined,
+        Math.atan2(p.vx, p.vz),
+        1.25,
+        true,
+      )
     t.resolve(p, bodyRadius, p.y, p, 0, true, this.height)
     const cap = Math.max(0, t.ceiling(p, bodyRadius - 0.0001) - this.height)
     const floor = t.support(p, bodyRadius, p.y)
@@ -156,6 +166,7 @@ export class Movement {
       this.recent <= 0
     ) {
       this.recent = 0.101
+      g.throws.impacts.step(Math.abs(old) % 2 ? 1 : -1)
       g.sound.play(
         (p.z > 12.84 ? 'wood' : 'step') + Math.abs(old % 3),
         0.207 + 0.078 * this.sprint,

@@ -1,3 +1,6 @@
+import { Glazing } from './glazing'
+import { Runoff } from './runoff'
+import { markets, partition, type Structure, type Break } from './fracture'
 import { quays } from './quays'
 import { bounds, pierEdge, districtUV } from './layout'
 import { Geo, Scene, pi, tau, shader, type P, add } from './geo'
@@ -69,7 +72,7 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
   function pole(a: P, b: P, r: number) {
     polygon([add(a, [-r, 0, -r]), add(b, [-r, 0, -r]), add(b, [r, 0, r]), add(a, [r, 0, r])])
   }
-  const { tex: atlas, sign } = createSigns(scene, letters)
+  const { tex: atlas, writer, sign } = createSigns(scene, letters)
   await step('Promenade aufbauen …', 22)
   const streets = shader(scene, 'Fassaden', 'TOWN')
   const streetsInGlass = shader(scene, 'Fassaden im Spiegelbild', 'TOWN')
@@ -90,8 +93,10 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
       mesh.layerMask = x * x + z * z < draw * draw ? mask : 0
     }
   })
+  const panes = new Glazing()
   function construct(): Kit {
     return {
+      panes,
       g: new Model(),
       mid: new Model(),
       hi: new Model(),
@@ -100,7 +105,9 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
       town,
     }
   }
-  function bake(kit: Kit, name: string) {
+  const signs = shader(scene, 'Typografie', 'PRINT', atlas)
+  const structures: Structure[] = []
+  function bake(kit: Kit, name: string, structure?: Structure) {
     for (const [tier, source] of [
       [1, kit.g],
       [2, kit.mid],
@@ -108,9 +115,27 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
     ] as const) {
       if (source.pos.length === 0) continue
       const mesh = source.mesh(scene, name + ' ' + tier, streets)
+      structure?.meshes.push(mesh)
       mesh.freezeWorldMatrix()
       if (tier > 1) trim.push({ mesh, tier, mask: mesh.layerMask, range: tier === 3 ? 19.5 : 31 })
     }
+  }
+  const make: Break = (kind, draw) => {
+    const kit = construct(),
+      label = new Geo()
+    const begin = town.objects.length,
+      roofs = town.roofs.length
+    kit.sign = writer(label)
+    const noCast = () => {}
+    kit.shade = { base: noCast, disk: noCast, pole: noCast, polygon: noCast }
+    draw(kit)
+    const walls = [...town.objects.slice(begin), ...town.roofs.slice(roofs)]
+    const sections = partition(kit.g, kind, walls[0])
+    const structure: Structure = { kind, walls, sections, meshes: [], damage: 0, broken: false }
+    for (const o of walls) o.fragile = true
+    structures.push(structure)
+    bake(kit, 'Bruch · ' + kind, structure)
+    if (label.idx.length) structure.meshes.push(label.mesh(scene, 'Aufdruck · ' + kind, signs))
   }
   for (const s of pair) {
     for (let j = 0; j < 4; j += 2) {
@@ -142,29 +167,28 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
 
   await step('Palmen und Blumen pflanzen …', 38)
   // Keep small groups so a first-person view skips foliage behind the camera.
-  garden((name, draw) => {
-    const kit = construct()
-    draw(kit)
-    bake(kit, name)
-  })
+  garden((name, draw) => make(name.endsWith('palme') || name.endsWith('palmen') ? 'palm' : 'pot', draw))
   await step('Steg und Strandstraße einrichten …', 46)
   const pier = construct()
-  street(pier)
+  street(pier, make)
   bake(pier, 'Seebrücke')
-  const camper = construct()
-  shuttle(camper, -11.23, 5.9)
-  bake(camper, 'Surfbus')
+  make('van', (kit) => shuttle(kit, -11.23, 5.9))
   const bronze = construct()
   pedestal(bronze)
   bake(bronze, 'Glaskunst • Bronze')
-  quays(scene, (name, draw) => {
-    const kit = construct()
-    draw(kit)
-    bake(kit, name)
-  })
-  const cars = construct()
-  vehicles(cars)
-  bake(cars, 'Küstenflotte')
+  quays(
+    scene,
+    (name, draw) => {
+      const kit = construct()
+      draw(kit)
+      bake(kit, name)
+    },
+    make,
+  )
+  await step('Bruchstücke und Marktstände vorbereiten …', 50)
+  panes.build(scene, streets, town)
+  vehicles(make)
+  markets(make)
   const sculpture = construct()
   landmark(sculpture, glass)
   bake(sculpture, 'Glaskunst')
@@ -193,8 +217,9 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
     corners.flatMap(([x, , z]) => districtUV(x, z)),
   )
   const road = shader(scene, 'Belag', 'FLOOR', floorTex(scene), shade)
+  const runoff = new Runoff(scene, town)
+  road.setTexture('filmMap', runoff.texture)
   floor.mesh(scene, 'Promenade', road).freezeWorldMatrix()
-  const signs = shader(scene, 'Typografie', 'PRINT', atlas)
   letters.mesh(scene, 'Schilder', signs).freezeWorldMatrix()
   road.isReady(scene.meshes.find((m) => m.material === road))
   signs.isReady(scene.meshes.find((m) => m.material === signs))
@@ -206,11 +231,14 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
   function setDetail(level: number) {
     detail = level
     mirror(level)
-    for (const { mesh, tier } of trim) mesh.setEnabled(detail >= tier)
+    for (const { mesh, tier } of trim) mesh.setEnabled(detail >= tier && !mesh.metadata?.broken)
   }
   setDetail(1)
   return {
     town,
+    structures,
+    panes,
+    runoff,
     shade,
     setDetail,
     get detail() {

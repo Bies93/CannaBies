@@ -76,5 +76,5 @@ export function actor(scene: Scene, g: Geo, shade: Texture, player = false) {
   mat.setVector4('motion', motion)
   const mesh = g.mesh(scene, player ? 'Held' : 'Strandgast', mat)
   mesh.alwaysSelectAsActiveMesh = player
-  return { mesh, pose, mat, motion, rig }
+  return { mesh, pose, mat, motion, rig, tiers: g instanceof HeroModel ? g.tiers : [] }
 }

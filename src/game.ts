@@ -6,13 +6,14 @@ import { heroGeometry, actor } from './actors'
 import { FX } from './fx'
 import { Combat } from './combat'
 import { Grip } from './grip'
+import { Demolition } from './demolition'
 import type Jolt from 'jolt-physics'
 import { Havoc } from './havoc'
 import { Reign } from './reign'
 import { Ragdolls, type Flight } from './ragdoll'
 import { Bowl, capacity } from './carrier'
 import { dist } from './physics'
-import { Sound } from './sound'
+import type { Sound } from './sound'
 import { Throws } from './throw'
 import { Rolling } from './rolling'
 import { Ritual, bongTime, smokeTime } from './ritual'
@@ -47,11 +48,11 @@ export class Game {
   reign: Reign
   roll: Rolling
   waveOrigin = center
-  sound = new Sound()
   crowd: Crowd
   movement: Movement
   cam: CameraRig
   tags: Tags
+  readonly demolition = new Demolition(this)
   ragdolls: Ragdolls
   props: LooseObjects
   guests: Guest[]
@@ -145,6 +146,7 @@ export class Game {
     public scene: Scene,
     public world: World,
     physics: typeof Jolt,
+    readonly sound: Sound,
   ) {
     this.camera = new FreeCamera('Kamera', new V(0, 2, -13), scene)
     this.camera.inputs.clear()
@@ -215,6 +217,7 @@ export class Game {
     this.bufferedGrab = 0
     this.bowl.empty()
     this.ragdolls.reset()
+    this.demolition.reset()
     this.grip.clear()
     this.throws.reset()
     this.havoc.reset()
@@ -236,6 +239,7 @@ export class Game {
     this.boom = 1
     this.player = { x: 0, y: 0, z: -7.8, vy: 0, vx: 0, vz: 0 }
     this.reign.reset()
+    this.sound.evolve(0, false)
     this.movement.reset()
     this.cam.reset()
     this.props.reset()
@@ -662,6 +666,7 @@ export class Game {
       this.ragdolls.update(dt, hand)
       this.havoc.update(dt, hand)
     }
+    this.demolition.draw(menu || this.finished ? 0 : dt)
     this.reign.draw(dt, menu)
     let focus: Guest | undefined
     if (!menu && !this.finished) {
@@ -670,6 +675,7 @@ export class Game {
       if (this.mapTick <= 0) {
         this.mapTick = 0.061
         if (!this.minimal) this.drawMap()
+        this.sound.evolve(this.reign.tier, this.reign.bong > 0)
         this.sound.shore(p.z)
       }
     }
@@ -681,6 +687,7 @@ export class Game {
       h = hero.mesh,
       p = this.player
     this.hero.forEach((a, i) => a.mesh.setEnabled(i === +this.leaf))
+    h.subMeshes[0].indexCount = hero.tiers[menu ? 0 : this.reign.tier]
     // Hide the body from the eye camera but keep its full animated outline
     // in the directional shadow pass, even while the wearer is looking down.
     h.layerMask = menu || this.cam.firstMix < 0.71 || this.smoke > 0 ? this.camera.layerMask : 0

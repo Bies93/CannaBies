@@ -300,7 +300,7 @@ function breakwater(kit: Kit, s: number) {
 }
 
 type Add = (name: string, draw: (kit: Kit) => void) => void
-export function quays(scene: Scene, add: Add) {
+export function quays(scene: Scene, add: Add, make: import('./fracture').Break) {
   const signs = quaySigns(scene)
   add('Aschenring', (k) => tribunal(k, signs))
   add('Leuchtfeuer', (k) => lighthouse(k, signs))
@@ -312,20 +312,20 @@ export function quays(scene: Scene, add: Add) {
       warehouse(kit, s * 19.98, bounds.z0 - 0.52, s < 0 ? 0 : 2, signs)
       warehouse(kit, s * 28, bounds.z0 - 0.52, s < 0 ? 1 : 3, signs)
       awnings(kit, s)
-      dockLight(kit, s * 14.37, -29.68)
-      dockLight(kit, s * 14.37, -19.674)
-      dockLight(kit, s * 24.74, -6.32)
-      dockLight(kit, s * 30.83, 11.77)
-      dockLight(kit, s * 24.84, 18.4)
+      make('lamp', (k) => dockLight(k, s * 14.37, -29.68))
+      make('lamp', (k) => dockLight(k, s * 14.37, -19.674))
+      make('lamp', (k) => dockLight(k, s * 24.74, -6.32))
+      make('lamp', (k) => dockLight(k, s * 30.83, 11.77))
+      make('lamp', (k) => dockLight(k, s * 24.84, 18.4))
     })
     add(name + ' • Kai', (kit) => {
-      cargo(kit, s * 23.92, 3.35, 1)
-      cargo(kit, s * 24.172, -12.58, 2)
-      cargo(kit, s * 22.649, -12.49, 1)
-      cargo(kit, s * 29.31, -22.87, 1)
-      cargo(kit, s * 17.67, -32.84, 2)
-      cargo(kit, s * 19.21, -32.83, 1)
-      cargo(kit, s * 14.62, -20.88, 1)
+      make('crate', (k) => cargo(k, s * 23.92, 3.35, 1))
+      make('crate', (k) => cargo(k, s * 24.172, -12.58, 2))
+      make('crate', (k) => cargo(k, s * 22.649, -12.49, 1))
+      make('crate', (k) => cargo(k, s * 29.31, -22.87, 1))
+      make('crate', (k) => cargo(k, s * 17.67, -32.84, 2))
+      make('crate', (k) => cargo(k, s * 19.21, -32.83, 1))
+      make('crate', (k) => cargo(k, s * 14.62, -20.88, 1))
       container(kit, s * 29.81, -29.42, s < 0 ? '335c59' : '814131', 1, true)
       container(kit, s * 16.93, -10.471, s < 0 ? '7b5036' : '3a585d', 1, true)
     })

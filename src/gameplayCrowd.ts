@@ -347,6 +347,22 @@ export class Crowd {
       })
     }
   }
+  // Reopen just the cells affected by a collapse. The district fields
+  // share this mask and rebuild together after the dust settles.
+  private reroute = 0
+  changed(walls: import('./physics').Obstacle[]) {
+    const town = this.game.town
+    for (const o of walls) {
+      if (o.kind === 'roof') continue
+      const x0 = Math.max(1, Math.floor((o.x - o.r - o.w - 0.5) / step) + half)
+      const z0 = Math.max(1, Math.floor((o.z - o.r - o.d - 0.5) / step) + half)
+      for (let z = z0; z < size - 1 && (z - half) * step < o.z + o.d + o.r + 0.5; z++)
+        for (let x = x0; x < size - 1 && (x - half) * step < o.x + o.w + o.r + 0.5; x++)
+          this.nav.open[x + z * size] = Number(town.clear((x - half) * step, (z - half) * step, 0.321))
+    }
+    this.nav.last = -1
+    this.reroute = 0.24
+  }
   reset() {
     this.sound.reset()
     this.hats.reset()
@@ -904,6 +920,12 @@ export class Crowd {
   }
   update(dt: number, menu: boolean) {
     if (!menu) this.nav.refresh(this.game.player, dt)
+    if (this.reroute > 0 && (this.reroute -= dt) <= 0)
+      this.routes.forEach((flow, i) => {
+        flow.last = -1
+        flow.tick = 0
+        flow.refresh(districts[i], 0)
+      })
     for (const n of this.guests) {
       if (
         !menu &&

@@ -12,7 +12,8 @@ const STATIC = 0,
   PERSON = 1,
   ANCHOR = 2,
   PLAYER = 3,
-  LAYERS = 4
+  RUBBLE = 4,
+  LAYERS = 5
 export class RagWorld {
   private simulation: Jolt.JoltInterface
   private system: Jolt.PhysicsSystem
@@ -29,6 +30,11 @@ export class RagWorld {
   private playerAdded = false
   private tether?: Jolt.Constraint
   private fixtures: Jolt.Body[] = []
+  private byWall = new Map<import('./physics').Obstacle, Jolt.Body>()
+  private debris = new Set<Jolt.Body>()
+  get moving() {
+    return this.debris.size > 0
+  }
   onSurface = (_guest: number, _tag: number, _point: P, _normal: P, _velocity: P) => {}
   isProjectile = (_guest: number) => false
   constructor(
@@ -41,6 +47,9 @@ export class RagWorld {
     settings.mMaxBodyPairs = 8192
     settings.mMaxContactConstraints = 4096
     const pairs = new J.ObjectLayerPairFilterTable(LAYERS)
+    pairs.EnableCollision(STATIC, RUBBLE)
+    pairs.EnableCollision(RUBBLE, RUBBLE)
+    pairs.EnableCollision(PERSON, RUBBLE)
     pairs.EnableCollision(STATIC, PERSON)
     pairs.EnableCollision(PERSON, PERSON)
     pairs.EnableCollision(PLAYER, PERSON)
@@ -115,7 +124,8 @@ export class RagWorld {
     this.fixture(0, 9, bounds.z0 - 0.2, halfWidth, 10, 0.2)
     this.fixture(0, 9, bounds.z1 + 0.2, halfWidth, 10, 0.2)
     for (const o of g.town.objects)
-      if (o.h > 0 && o.kind !== 'bong') this.fixture(o.x, o.h / 2, o.z, o.w, o.h / 2, o.d, o.r)
+      if (o.h > 0 && o.kind !== 'bong')
+        this.byWall.set(o, this.fixture(o.x, o.h / 2, o.z, o.w, o.h / 2, o.d, o.r))
     // The pathfinding obstacle spans the entire pedestal. Thrown limbs
     // should strike the actual bulb, narrow neck, lip or the angled bowl.
     this.fixture(0, 0.32, 3, 0, 0.32, 0, 1.76)
@@ -130,7 +140,7 @@ export class RagWorld {
     g.scene.onDisposeObservable.add(() => this.dispose())
   }
   private installBowlAndRoofs(g: Game) {
-    for (const o of g.town.roofs) this.fixture(o.x, o.h + 0.055, o.z, o.w, 0.055, o.d, o.r)
+    for (const o of g.town.roofs) this.byWall.set(o, this.fixture(o.x, o.h + 0.055, o.z, o.w, 0.055, o.d, o.r))
     const [x, y, z] = bowlLip,
       [u, v, w] = bowlAxis
     // Rotating local Y onto the current stem preserves the inclined rim.
@@ -166,6 +176,29 @@ export class RagWorld {
     const body = this.makeBody(s, x, y, z, STATIC, tag)
     this.api.AddBody(body.GetID(), this.J.EActivation_DontActivate)
     this.fixtures.push(body)
+    return body
+  }
+  wall(walls: import('./physics').Obstacle[], solid: boolean) {
+    for (const o of walls) {
+      const id = this.byWall.get(o)?.GetID()
+      if (!id || this.api.IsAdded(id) === solid) continue
+      if (solid) this.api.AddBody(id, this.J.EActivation_DontActivate)
+      else this.api.RemoveBody(id)
+    }
+  }
+  shard(pivot: P, half: P, velocity: P, spin: P, mass: number) {
+    this.vec.Set(...half)
+    const b = this.makeBody(new this.J.BoxShape(this.vec, 0.012), ...pivot, RUBBLE, 0, mass)
+    this.api.AddBody(b.GetID(), this.J.EActivation_Activate)
+    this.speed(b, ...velocity)
+    this.spin(b, ...spin)
+    this.debris.add(b)
+    return b
+  }
+  retire(b: Jolt.Body) {
+    if (!this.debris.delete(b)) return
+    this.api.RemoveBody(b.GetID())
+    this.api.DestroyBody(b.GetID())
   }
   private makeBody(
     s: Jolt.Shape,
@@ -181,7 +214,7 @@ export class RagWorld {
     this.at.Set(x, y, z)
     if (!rotation) this.rot.Set(0, 0, 0, 1)
     const mode =
-      layer === PERSON
+      layer === PERSON || layer === RUBBLE
         ? J.EMotionType_Dynamic
         : layer === STATIC
           ? J.EMotionType_Static
@@ -198,6 +231,13 @@ export class RagWorld {
       cfg.mLinearDamping = 0.07
       cfg.mAngularDamping = 0.91
       cfg.mMaxAngularVelocity = 38
+      cfg.mOverrideMassProperties = J.EOverrideMassProperties_CalculateInertia
+      cfg.mMassPropertiesOverride.mMass = mass
+    }
+    if (layer === RUBBLE) {
+      cfg.mFriction = 0.79
+      cfg.mRestitution = 0.24
+      cfg.mAngularDamping = 0.83
       cfg.mOverrideMassProperties = J.EOverrideMassProperties_CalculateInertia
       cfg.mMassPropertiesOverride.mMass = mass
     }
@@ -221,6 +261,11 @@ export class RagWorld {
     const rig = { bodies, parts, joints }
     this.cache.set(n.id, rig)
     return rig
+  }
+  // Reserve the inactive rigs in batches at boot. No sleeping joints or
+  // collision pairs enter the physics system until an actual knockdown.
+  prepare(guests: Guest[]) {
+    for (const n of guests) if (!this.cache.has(n.id)) this.create(n)
   }
   wake(n: Guest) {
     const rig = this.cache.get(n.id) ?? this.create(n)
@@ -343,8 +388,9 @@ export class RagWorld {
       for (const j of rig.joints) j.Release()
       for (const b of rig.bodies) this.api.DestroyBody(b.GetID())
     }
+    for (const b of this.debris) this.retire(b)
     for (const b of this.fixtures) {
-      this.api.RemoveBody(b.GetID())
+      if (this.api.IsAdded(b.GetID())) this.api.RemoveBody(b.GetID())
       this.api.DestroyBody(b.GetID())
     }
     this.idle()

@@ -57,6 +57,9 @@ export const actorMotion = `
  float blink=smoothstep(.988,.99971,cos(uniqueBeat+.11*sin(uniqueBeat*.6)));
  blink=max(blink,.61*guard+.29*slip);
  float cry=clamp(talk*(.118+.099*sin(uniqueBeat*9.3))+.09*panic+.139*exert+.47*alarm+.86*voice+.095*sin(uniqueBeat*5.)*exert,0.,1.);
+ // Lower teeth and tongue follow the shape key even during physics poses.
+ vec3 oral=id==10.?vec3(.00028*sin(t*13.),-.0149,-.0028)*cry:vec3(0.);
+ if(id==10.)p+=oral;
  float phase=fract(pose.x/full);
  float hip=rig.x,knee=rig.y,ankle=.058;
  float gait=cos((phase+.08)*full)*move;
@@ -191,7 +194,7 @@ export const actorMotion = `
  }
  p.y+=hips;p.x+=lateral;
  if(doll[32].x>.0001){
-   vec3 source=position;
+   vec3 source=position+oral;
    if(id>10.9)source+=color.rgb*(side>0.?cry:blink);
    if(abs(id-7.)<.45){
      float pinch=smoothstep(.0,.046,.493-source.y)*(.43+.48*sin(uniqueBeat*4.1+side))*exert;
@@ -228,7 +231,9 @@ export const actorSurface = `
  vec2 panel=vec2(u*19.,h*29.);
  float fleck=(hash21(floor(panel*15.))-.5)*fine;
  float fiber=sin(1187.*u+7.*h)*sin(h*1136.-u*14.)*fine;
- if(part>16.5){
+ if(part==16.){
+   lit=col*(.25+.21*skyView+.13*key*mask)+.039*sharp;
+ }else if(part>16.5){
    if(part<17.5){
       // A restrained red bounce under the jaw and a soft sheen over the nose.
       float nose=smoothstep(.053,.074,rest.z)*(1.-smoothstep(.012,.036,abs(rest.y-1.026)));
@@ -260,7 +265,9 @@ export const actorSurface = `
    }else if(part<18.5)lit*=.315;
    else if(part<19.5){
       float wet=pow(max(0.,dot(reflected,normalize(vec3(-.413,.614,-.712)))),66.);
-      lit*=.88+.113*skyView;
+      float rim=1.-smoothstep(.032,.048,abs(rest.y-1.043)+.026);
+      lit*=.82+.113*skyView;
+      lit+=fine*rim*vec3(.18,.19,.21)*pow(max(0.,dot(n,normalize(vec3(.07,.34,.93)+v))),72.);
       lit+=vec3(.392,.391,.377)*(.69*sharp+wet)+sky*.067;
       lit+=vec3(.97,.89,.82)*fine*(.035+.16*acting.z)*pow(max(0.,dot(n,normalize(sun+v))),118.);
    }else if(part>21.5){

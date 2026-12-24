@@ -377,14 +377,14 @@ function pier(kit: Kit) {
     })
   }
 }
-export function street(kit: Kit) {
+export function street(kit: Kit, make: import('./fracture').Break) {
   for (let side of pair) {
-    for (let j of [-10.7, -0.83]) lamp(kit, side * 13.63, j)
-    for (let j of [-15.4, 11.45]) lamp(kit, side * 4.61, j)
-    lamp(kit, side < 0 ? -4.91 : 6.83, -0.28)
-    bench(kit, 1.85 * side, 17.8)
+    for (let j of [-10.7, -0.83]) make('lamp', (k) => lamp(k, side * 13.63, j))
+    for (let j of [-15.4, 11.45]) make('lamp', (k) => lamp(k, side * 4.61, j))
+    make('lamp', (k) => lamp(k, side < 0 ? -4.91 : 6.83, -0.28))
+    make('bench', (k) => bench(k, 1.85 * side, 17.8))
   }
-  umbrella(kit, -8.6, 15.32, '8d6a41')
-  umbrella(kit, 9.11, 15.57, '99432e')
+  make('shade', (k) => umbrella(k, -8.6, 15.32, '8d6a41'))
+  make('shade', (k) => umbrella(k, 9.11, 15.57, '99432e'))
   pier(kit)
 }

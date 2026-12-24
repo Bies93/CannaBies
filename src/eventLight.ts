@@ -1,13 +1,14 @@
 import { Vector4 } from '@babylonjs/core/Maths/math.vector'
 
-// Only the player and the most recent impact contribute dynamic lighting.
+// Use a fixed light budget for the player, strongest hit and closest fire.
 // The short sky effect is driven exclusively by an explicit blood moon cast.
 export const omen = new Vector4() // blood moon, ascension, world time, unused
 export const source = new Vector4() // player position and signed class intensity
 export const nova = new Vector4() // strongest nearby impact
+export const fireLight = new Vector4()
 export const sigil = new Vector4() // skill readiness, blood moon charges, cast, active smoke power
 export const eventUniforms = `
-uniform vec4 omen,sourceLight,nova,sigil;
+uniform vec4 omen,sourceLight,nova,sigil,fireLight;
 `
 
 export const eclipseSky = `
@@ -109,6 +110,14 @@ export const eventGrade = `
      lit+=flame*power*(fres*.19+.09*step(5.5,part)*step(part,6.5));
      lit+=vec3(.22,.114,.034)*power*(1.-smoothstep(1.5,2.5,part));
    }
+   if(power>.01 && gem==14.)lit+=flame*power*(.81+.24*sin(omen.z*4.6+W.y*12.));
+   if(power>.84 && (gem==5.||gem==3.||gem==7.)){
+     // The final form burns through from below. Keep the stamped seal legible.
+     float ch=abs(valueNoise(bindPoint.xy*8.+bindPoint.z*3.)-.47+.06*sin(omen.z*1.73));
+     float edge=1.-smoothstep(.006,.039,ch);
+     lit=mix(lit,lit*vec3(.39,.31,.38),smoothstep(.043,.16,ch)*.83);
+     lit+=flame*edge*(.68+.21*sin(omen.z*3.+bindPoint.y*5.));
+   }
    if(sigil.y>=4. && gem==9.)lit+=vec3(.29,.012,.019)*(.73+.32*sin(omen.z*3.47))*(.12+fres);
    lit+=flame*sigil.z*max(0.,fres-.27)*.42;
    #endif
@@ -118,6 +127,15 @@ export const eventGrade = `
    lit+=flame*keyGlow*(.149+.474*max(0.,dot(n,normalize(delta+vec3(.0001)))))*(.657+fres);
    #endif
    lit+=vec3(1.,.375,.071)*brilliancy*(.173+.44*max(0.,dot(n,normalize(toBlast+vec3(.0001)))));
+   #if defined(TOWN) || defined(FLOOR) || defined(ACTOR) || defined(HAND) || defined(PROP)
+   if(fireLight.w>.001){
+     vec3 ray=fireLight.xyz-W;
+     float f=fireLight.w/(1.+dot(ray,ray)*1.32);
+     vec3 dir=normalize(ray+vec3(.0001));
+     float flameSpec=pow(max(0.,dot(reflect(-v,n),dir)),16.);
+     lit+=vec3(1.,.303,.059)*f*(.051+.58*max(0.,dot(n,dir))+.22*flameSpec+.098*fres);
+   }
+   #endif
    #ifdef PROP
    if(surface>59.5){
      float scratch=valueNoise(W.xy*236.+W.z*169.);

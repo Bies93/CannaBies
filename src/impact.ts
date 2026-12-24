@@ -8,6 +8,7 @@ import { Ruptures } from './rupture'
 
 type Spot = {
   magic?: P
+  runoff?: number
   y: number
   normal?: P
   x: number
@@ -36,7 +37,16 @@ type Drop = {
 export class Impacts {
   private spots: Spot[] = []
   private beads: Spot[] = []
-  private prints: { x: number; z: number; angle: number; age: number; wet: number; side: number }[] = []
+  private prints: {
+    x: number
+    z: number
+    angle: number
+    age: number
+    wet: number
+    side: number
+    boot?: boolean
+  }[] = []
+  private soles = [0, 0]
   private soundDelay = 0
   private cursor = 0
   private shock = { x: 0, y: 0, z: 0, age: 1 }
@@ -51,14 +61,54 @@ export class Impacts {
   reset() {
     this.beads.length = this.cursor = this.soundDelay = this.spots.length = this.drops.length = this.crushed = 0
     this.prints.length = 0
+    this.soles.fill(0)
+    this.g.world.runoff.reset()
     this.shock.age = 1
     this.fragments.reset()
     this.rubble.reset()
   }
   // Only test against fresh blood when a sole makes contact. Use the same
   // oriented footprint as the impact decal rather than the whole bounding box.
+  step(side: number) {
+    const g = this.g,
+      p = g.player
+    if (p.y > 0.06) return
+    const yaw = g.yaw + g.lateral * 1.41
+    const x = p.x + cos(yaw) * 0.211 * side,
+      z = p.z - sin(yaw) * 0.211 * side
+    const wet = g.world.runoff.wet(x, z),
+      i = side === 1 ? 1 : 0
+    if (wet > 0.12) {
+      g.combat.stains.y = Math.max(g.combat.stains.y, wet)
+      this.soles[i] = Math.max(this.soles[i], wet)
+      for (let j = 0; j < 6; j++) {
+        const a = j * 2.39
+        g.fx.spawn(
+          11,
+          x,
+          0.061,
+          z,
+          sin(a) * 1.44,
+          0.45 + Math.random(),
+          cos(a) * 1.44,
+          0.023,
+          [0.44, 0.015, 0.022],
+          0.16,
+        )
+      }
+    } else if (this.soles[i] > 0.079) {
+      if (this.prints.length >= 112) this.prints.shift()
+      this.prints.push({ x, z, side, age: 0, angle: yaw + 0.073 * side, wet: this.soles[i], boot: true })
+      this.soles[i] *= 0.73
+    }
+  }
   footprint(n: Guest, x: number, z: number, side: number) {
     const l = n.life
+    const wet = this.g.world.runoff.wet(x, z)
+    if (wet > 0.18) {
+      l.shoe = Math.max(l.shoe, wet)
+      return
+    }
     for (const s of this.spots) {
       if (s.magic || s.normal || s.age > 19) continue
       const dx = x - s.x,
@@ -89,6 +139,13 @@ export class Impacts {
   ) {
     const list = width < 0.32 ? this.beads : this.spots
     if (list.length >= (list === this.spots ? 104 : 224)) list.shift()
+    if (!normal && !magic && width > 0.12) {
+      const amount = Math.min(11, width * depth * 2.24)
+      for (let i = -1; i <= 1; i++) {
+        const d = depth * 0.147 * i
+        this.g.world.runoff.feed(x + sin(angle) * d, z + cos(angle) * d, amount * (i ? 0.229 : 0.542))
+      }
+    }
     list.push({ x, z, y, normal, magic, width, depth, angle, seed: Math.random() * 81, age: 0 })
   }
   burst(
@@ -259,6 +316,7 @@ export class Impacts {
     const reach = 1.28 + 0.25 * clamp((speed - 9.8) / 2.2) + 0.13 * g.reign.tier + (g.reign.fury ? 1.16 : 0)
     let hits = 0
     g.sound.play('impact', 0.91, 0.52)
+    g.demolition.hit(p, reach * 1.52, 2.4)
     for (const n of g.guests) {
       if (n.mode !== 'free' && n.mode !== 'ragdoll') continue
       const x = n.x - p.x,
@@ -269,8 +327,11 @@ export class Impacts {
         g.splat(n, n.x, n.z, x * 3, z * 3, speed)
         hits++
       } else {
-        const push = (12 * (1 - d / 4.5)) / Math.max(0.1, d)
-        g.ragdolls.knock(n, push * x, 3.2 + 1.9 * (1 - d / 4.5), push * z, 0.45)
+        const ascended = g.reign.tier >= 2
+        const push = ascended && g.leaf ? -1.27 : (12 * (1 - d / 4.5)) / Math.max(0.1, d)
+        g.ragdolls.knock(n, push * x, ascended && !g.leaf ? 6.59 : 3.2 + 1.9 * (1 - d / 4.5), push * z, 0.45)
+        if (ascended)
+          g.reign.art.bolt([p.x, 0.28, p.z], [n.x, 0.23, n.z], g.leaf ? [0.24, 1, 0.49] : [1, 0.51, 0.1])
         n.fear = 2.5
         n.stun = 0.62
       }
@@ -351,6 +412,7 @@ export class Impacts {
     }
   }
   draw(dt: number) {
+    this.g.world.runoff.update(dt, light.z)
     this.soundDelay -= dt
     this.fragments.draw(dt)
     this.fragments.debris.draw(dt, (x, z, r) => this.mark(x, z, r, r * 1.35, x + z))
@@ -405,6 +467,35 @@ export class Impacts {
       for (let i = 0; i < list.length; i++) {
         const m = list[i]
         m.age += dt
+        if (m.normal) {
+          const [nx, , nz] = m.normal
+          if (this.g.town.clear(m.x - nx * 0.045, m.z - nz * 0.045, 0.003, m.y)) {
+            list.splice(i--, 1)
+            continue
+          }
+          if (m.age < 3.7 && m.width > 0.17) {
+            const reach = Math.min(m.y - 0.016, 0.44 * m.age * m.age + 0.029 * m.age)
+            if (reach > 0) {
+              const thickness = 0.013 + 0.012 * m.width
+              fx.quad(
+                m.x,
+                m.y - reach * 0.5,
+                m.z,
+                [nz * thickness, 0, -nx * thickness],
+                [0, reach * 0.52, 0],
+                [0.36, 0.009, 0.023],
+                0.86,
+                28,
+                m.age,
+                m.seed,
+              )
+              if (reach >= m.y - 0.016 && m.age >= (m.runoff ?? 0)) {
+                this.g.world.runoff.feed(m.x + nx * 0.108, m.z + nz * 0.108, m.width * 0.37)
+                m.runoff = m.age + 0.17
+              }
+            }
+          }
+        }
         const life = m.magic ? 13 : list === this.beads ? 24 : 72
         if (m.age > life) {
           list.splice(i--, 1)
@@ -427,7 +518,8 @@ export class Impacts {
           m.normal ? [width * m.normal[2], 0, -width * m.normal[0]] : [width * b, 0, -width * a],
           m.normal ? [0, depth, 0] : [depth * a, 0, depth * b],
           m.magic ?? [0.49, 0.016, 0.027],
-          (m.magic ? 0.84 : 0.936) * clamp((life - m.age) / 5),
+          (m.magic ? 0.84 : m.normal || m.width < 0.32 ? 0.94 : 0.92 - 0.39 * clamp((m.age - 0.21) * 1.7)) *
+            clamp((life - m.age) / 5),
           m.magic ? 21 : m.normal ? 12 : 10,
           m.age,
           m.seed,
@@ -443,12 +535,13 @@ export class Impacts {
       if ((m.x - camera.position.x) ** 2 + (m.z - camera.position.z) ** 2 > 256) continue
       const c = cos(m.angle),
         s = sin(m.angle)
+      const scale = m.boot ? 2.54 : 1
       fx.quad(
         m.x,
         0.018,
         m.z,
-        [c * 0.042 * m.side, 0, -s * 0.042 * m.side],
-        [s * 0.084, 0, c * 0.084],
+        [c * 0.042 * scale * m.side, 0, -s * 0.042 * scale * m.side],
+        [s * 0.084 * scale, 0, c * 0.084 * scale],
         [0.34, 0.009, 0.021],
         m.wet * clamp((15 - m.age) * 0.33),
         27,
@@ -481,6 +574,7 @@ export class Impacts {
         continue
       }
       if (d.y <= 0.018) {
+        if (d.jet) this.g.world.runoff.feed(d.x, d.z, d.r * 1.74)
         if (d.r > 0.059 && this.g.town.clear(d.x, d.z, d.r))
           this.mark(d.x, d.z, d.r * 1.48, d.r * 2.43, Math.atan2(d.vx, d.vz))
         this.drops.splice(i, 1)

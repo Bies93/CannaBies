@@ -1,4 +1,6 @@
 import './style.css'
+import { Sound } from './sound'
+import { paintBeach } from './loadBeach'
 import './power.css'
 import initJolt from 'jolt-physics'
 import { paintTitle } from './title'
@@ -42,18 +44,33 @@ function fullscreen() {
 // including when started from a file URL.
 function stage(name: string, percent: number) {
   $('phase').textContent = name
+  $('loadValue').textContent = percent + ' %'
+  $('loadTrack').setAttribute('aria-valuenow', String(percent))
   $('loadTrack').style.setProperty('--step', percent + '%')
   return new Promise<void>((resolve) => setTimeout(resolve, 24))
 }
 async function boot() {
+  const beach = $('loadBeach') as HTMLCanvasElement
+  paintBeach(beach)
+  const tips = [
+    'Halte <b>X</b> für zwei Schwünge und einen Rundschlag.',
+    'Drücke im Sprung erneut die <b>Leertaste</b>, um Palmen und Fahrzeuge zu zerlegen.',
+    'Halte die <b>linke Maustaste</b> für einen Kraftwurf. Grün zeigt den Treffer in den Bongkopf an.',
+    'Drücke nach einem Stampfer <b>E</b>, um jemanden aus der Luft zu fangen.',
+    'Jeder besiegte Gast zählt. Mit <b>22 Siegen</b> erreichst du deine letzte Form.',
+  ]
+  $('loadTip').innerHTML = tips[Math.floor(Math.random() * tips.length)]
   const physics = initJolt()
   const surfaces = prepareSurfaces()
+  await stage('Gäste und Schriften laden …', 3)
   await Promise.all([
     loadVisitors(),
     document.fonts.load('italic 900 92px "Barlow Condensed"'),
     document.fonts.load('700 94px Barlow'),
     document.fonts.load('400 50px Yellowtail'),
   ])
+  const sound = new Sound()
+  sound.preload()
   const title = $('title') as HTMLCanvasElement
   paintTitle(title)
   const logo = $('loadLogo') as HTMLCanvasElement
@@ -62,7 +79,7 @@ async function boot() {
   logo.getContext('2d')!.drawImage(title, 0, 0)
   logo.hidden = false
   document.querySelector<HTMLElement>('#loading .sun')!.hidden = true
-  await stage('Küste aufbauen …', 8)
+  await stage('Küste aufbauen und Ton vorladen …', 8)
   const engine = new Engine(canvas, true, {
     stencil: false,
     preserveDrawingBuffer: false,
@@ -74,8 +91,11 @@ async function boot() {
   await surfaces
   const world = await makeWorld(scene, stage)
   await stage('Strandgäste und Figuren vorbereiten …', 61)
-  const game = new Game(scene, world, await physics)
-  const sound = game.sound
+  const game = new Game(scene, world, await physics, sound)
+  for (let i = 0; i < game.guests.length; i += 20) {
+    await stage('Körper und Gelenke vorbereiten …', 65 + Math.round((11 * i) / game.guests.length))
+    game.ragdolls.world.prepare(game.guests.slice(i, i + 20))
+  }
   await stage('Schatten und Licht vorbereiten …', 77)
   const cinema = new Cinema(game)
   const display = new Display(engine, cinema)
@@ -155,6 +175,7 @@ async function boot() {
   }
   function music() {
     const song = field('song').value
+    sound.adaptive = song === 'auto'
     sound.song = song === 'auto' ? (game.mode === 'rush' ? 'rush' : 'beach') : song
     sound.update()
   }
@@ -459,11 +480,21 @@ async function boot() {
   })
   await stage('Materialien und Spiegelungen laden …', 84)
   game.update(0, true)
+  // Compile hidden first-person and impact passes during the loading screen.
+  const warm = new Set()
+  for (const mesh of scene.meshes) {
+    const material = mesh.material
+    const pass = material?.metadata?.pass
+    if (!material || !['HAND', 'RUBBLE', 'FRAGMENT', 'BOWL'].includes(pass) || warm.has(pass)) continue
+    warm.add(pass)
+    material.isReady(mesh)
+  }
   scene.render()
   await stage('Kamera ausrichten …', 93)
   await scene.whenReadyAsync()
   cinema.refreshReflections()
   await stage('Bereit', 100)
+  beach.width = beach.height = 1
   logo.width = logo.height = 1
   change('menu')
   engine.runRenderLoop(() => {

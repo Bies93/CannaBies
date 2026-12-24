@@ -87,7 +87,7 @@ void main(){
  box+=texture2D(beauty,vUV+vec2(0.,texel.y)).rgb+texture2D(beauty,vUV-vec2(0.,texel.y)).rgb;
  vec3 contrast=c-box*.25;
  // Local sharpening falls off at high-contrast edges to avoid halos.
- float gain=.54/(1.+13.*dot(contrast,contrast));
+ float gain=.46/(1.+16.*dot(contrast,contrast));
  c+=clamp(contrast*gain,-.043,.044);
  vec3 bloom=texture2D(textureSampler,vUV).rgb;
  vec2 stepAO=pixel*.78;

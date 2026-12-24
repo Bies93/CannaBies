@@ -1,3 +1,4 @@
+import { equipment } from './guestTrades'
 import { type P, tone } from './geo'
 import { Figure, type Slice, joint as B, material as M, sides } from './guestForm'
 import { clothes } from './guestWardrobe'
@@ -140,6 +141,7 @@ export function silhouette(id: number) {
       g.rod(d.bag, to, [0.093 * s, 0.746, 0.055], 0.014, 0.009, 5)
     }
   }
+  equipment(g, d, true)
   g.use(M.skin, B.head).skin(
     skin,
     [

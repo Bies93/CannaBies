@@ -233,6 +233,7 @@ export function contact(c: CanvasRenderingContext2D, town: Town) {
   c.fillStyle = '#fff'
   c.fillRect(-atlasSpan / 2, atlasZ - atlasSpan / 2, atlasSpan, atlasSpan)
   for (const o of town.objects) {
+    if (o.fragile) continue
     // The full underbody cuts out skylight. Keep tight, dark contact
     // patches where each tyre meets the road even on the lowest setting.
     if (o.kind === 'van') {

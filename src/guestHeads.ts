@@ -29,6 +29,9 @@ export function fittedHead(g: Figure, d: Outfit) {
   const temple = 1 + 0.038 * sin(4.371 * d.i + 0.84)
   const brow = 1 + 0.047 * sin(d.i * 11.257)
   const jaw = (d.female ? 0.943 : 1) + 0.052 * sin(79.183 * d.i)
+  const bridge = 0.0031 * sin(d.i * 7.31)
+  const cheekbone = 0.0026 * sin(d.i * 8.15)
+  const chin = 0.0048 * sin(d.i * 1.72)
   const fixed = (p: number) => data.getInt16(p, true)
   g.complexion = parseInt(d.skin, 16)
   g.stubble = d.beard
@@ -43,7 +46,15 @@ export function fittedHead(g: Figure, d: Outfit) {
     const taper = clamp((0.033 - y) * 21)
     const crown = clamp((0.089 - y) * 32)
     const faceWidth = 1 + (temple + (jaw - temple) * taper - 1) * crown
-    g.pos.push(x * faceWidth, 1.043 + (y - 0.043) * (y < 0.043 ? brow : 1), z)
+    // A continuous deformation acts on both the skin and its inserts.
+    const cheek = clamp(1 - Math.abs(y - 0.024) * 52) * clamp((Math.abs(x) - 0.015) * 43) * clamp(z * 30)
+    const nose = clamp(1 - Math.abs(x) * 80) * clamp(1 - Math.abs(y - 0.02) * 63) * clamp((z - 0.045) * 60)
+    const lower = clamp((-y - 0.004) * 43) * clamp(z * 18)
+    g.pos.push(
+      x * faceWidth + Math.sign(x) * cheekbone * cheek,
+      1.043 + (y - 0.043) * (y < 0.043 ? brow : 1) - chin * lower,
+      z + bridge * nose + chin * lower * 0.52 + cheekbone * cheek * 0.48,
+    )
     for (let i = 6; i < 9; i++)
       g.norm.push((data.getInt8(p0 + i) * (1 - weight) + data.getInt8(p1 + i) * weight) / 127)
     const ambient = data.getUint8(p0 + 12)

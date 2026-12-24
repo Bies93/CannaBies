@@ -28,7 +28,7 @@ const ease = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t))
 const dot = (a: P, b: P) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 export class Ragdolls {
   readonly active = new Map<number, Active>()
-  private world: RagWorld
+  readonly world: RagWorld
   private debt = 0
   private pin?: Active
   private noise = 0
@@ -378,6 +378,7 @@ export class Ragdolls {
     g.splat(a.n, x, z, vx, vz, Math.hypot(vx, vy, vz), y, h.normal)
     g.throws.splats++
     const charged = (a.flight?.charge ?? 0) >= 1
+    g.demolition.hit({ x, z }, charged ? 2.36 : 0.39, charged ? 2.65 : 1.75)
     if (charged) g.throws.impacts.blast(x, y, z)
     if (Math.hypot(g.player.x - x, g.player.z - z) < 11) g.combat.impact(charged ? 0.86 : 0.54)
     g.reign.impact(x, z)
@@ -476,14 +477,14 @@ export class Ragdolls {
     }
   }
   update(dt: number, hand: P) {
-    if (!this.active.size) {
+    if (!this.active.size && !this.world.moving) {
       this.debt = 0
       return
     }
     const g = this.g
     this.debt += dt
     const count = Math.floor(this.debt / step)
-    if (count) this.world.movePlayer(g.player, count * step)
+    if (count && this.active.size) this.world.movePlayer(g.player, count * step)
     if (count && this.pin && !g.smoke) this.world.moveHook(this.pin.rig, hand, count * step)
     for (let i = 0; i < count; i++) {
       this.debt -= step

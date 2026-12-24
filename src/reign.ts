@@ -1,3 +1,4 @@
+import { Dominion } from './dominion'
 import type { Game } from './game'
 import type { Guest } from './gameplayCrowd'
 import { sin, cos, clamp, pi, type P } from './geo'
@@ -23,6 +24,7 @@ export type Field = Point & { age: number; radius: number; delay: number; leaf: 
 // Inventory, ragdoll contacts, the bounty and timed objectives keep their own rules.
 export class Reign {
   readonly art: SpellArt
+  readonly dominion: Dominion
   slain = 0
   spellKills = 0
   clean = false
@@ -47,6 +49,7 @@ export class Reign {
   sub = ''
   constructor(private g: Game) {
     this.art = new SpellArt(g)
+    this.dominion = new Dominion(g)
   }
   get souls() {
     return this.g.count + this.slain
@@ -91,6 +94,7 @@ export class Reign {
     this.nextBeat = 1
     this.queued = this.chainTime = 0
     this.art.reset()
+    this.dominion.reset()
   }
   announce(message: string, sub: string, priority = 1, duration = 2.45) {
     if (this.announcement > 0.29 && priority < this.priority) return
@@ -133,9 +137,9 @@ export class Reign {
       [
         '',
         '1 · 2 · 3   Relikt wählen   /   Details in der Pause',
-        'Größere Reichweite und stärkere Magie',
-        'Mehr Reichweite · Kürzere Abklingzeiten',
-        'Endboss · Alle 12 Siege sind R und C wieder bereit',
+        g.leaf ? 'Stampfen zieht Gäste an' : 'Stampfen schleudert Gäste höher',
+        g.leaf ? 'R lässt außen Fangranken wachsen' : 'R lässt außen Feuer ausbrechen',
+        'C löst eine zweite Welle aus · Alle 12 Siege laden R und C',
       ][this.tier],
       2,
       3,
@@ -222,6 +226,8 @@ export class Reign {
         b.vy = 6.6
         b.kicked = 1.98
       }
+      g.demolition.hit(f, f.radius, 2.51)
+      if (this.tier >= 3) this.dominion.bloom(f, f.radius, f.leaf)
       this.art.flare([f.x, 0.6, f.z], f.leaf ? jade : amber, 1.56)
       this.art.shock(f, f.radius, f.leaf ? jade : amber)
       g.throws.impacts.rubble.emit(f.x, f.z, f.radius, f.leaf ? jade : amber, 1.08)
@@ -300,6 +306,7 @@ export class Reign {
     if (now >= 0 && before < 1) {
       const start = clamp(before) * s.length,
         end = clamp(now) * s.length
+      g.demolition.hit(s, end, finish ? 2.51 : 0.83 + 0.18 * this.tier, s, s.yaw, s.arc)
       const nearby: Guest[] = []
       for (const n of g.guests) {
         if (!vulnerable(n)) continue
@@ -314,6 +321,7 @@ export class Reign {
         if (s.hits >= s.targets) break
         if (!vulnerable(n)) continue
         this.destroy(n, s.leaf ? jade : amber, s)
+        if (!s.hits && this.tier > 0) this.dominion.recoil(n, s.leaf)
         if (!s.hits) g.combat.impact(finish ? 0.98 : 0.45)
         s.hits++
         if (s.jumps) {
@@ -388,6 +396,7 @@ export class Reign {
   }
   tick(dt: number) {
     const g = this.g
+    this.dominion.tick(dt)
     this.announcement -= dt
     if (this.announcement <= 0) {
       this.message = this.sub = ''
@@ -412,6 +421,7 @@ export class Reign {
       this.art.rift(undefined)
       return
     }
+    this.dominion.draw()
     if (this.strike) this.art.slash(this.strike)
     this.art.rift(this.field)
     this.art.aura(this.rising)

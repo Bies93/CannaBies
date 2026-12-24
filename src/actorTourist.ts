@@ -1,3 +1,4 @@
+import { equipment } from './guestTrades'
 import { Figure, sides } from './guestForm'
 import { clothes } from './guestWardrobe'
 import { arms, backpack, pants, shirt, sneakers } from './guestUniform'
@@ -16,6 +17,7 @@ export function tourist(i: number) {
   shirt(g, d)
   arms(g, d)
   backpack(g, d)
+  equipment(g, d)
   portrait(g, d)
   return Object.assign(g, attachPortrait(g, d), { outfit: d })
 }

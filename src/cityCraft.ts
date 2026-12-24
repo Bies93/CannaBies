@@ -1,5 +1,5 @@
 import { type P, tau, sin, cos, add, sub, mul, tone, rng, unit, cross } from './geo'
-import { type Kit, type Model, timber, glow, reflect, pair, local } from './cityModel'
+import { type Kit, type Model, timber, glow, pair, local } from './cityModel'
 
 // TOWN material channels. Direction follows the grain of the individual piece.
 export const upright = 8,
@@ -168,7 +168,7 @@ export function windowFrame(
     for (let s of pair) g.box(frame, x, y + s * h * 0.5, z - 0.102, w + 0.125, 0.107, 0.166)
     mid.box(tone(frame, 1.15), x, y - h * 0.5 - 0.075, z - 0.128, w + 0.254, 0.064, 0.231)
   })
-  g.paint(lit ? glow : reflect, () => g.flat(lit ? 'a87841' : '253133', x, y, z - 0.079, w - 0.083, h - 0.084))
+  kit.panes.add(g, lit ? 'a87841' : '253133', lit, x, y, z - 0.079, w - 0.083, h - 0.084)
   g.paint(upright, () => {
     g.box(frame, x, y, z - 0.113, 0.044, h - 0.094, 0.078)
     g.box(frame, x, y, z - 0.109, w - 0.092, 0.042, 0.076)
@@ -212,9 +212,7 @@ export function door(
     for (let b of [0.114, 0.517, 0.914])
       mid.box(tone(c, 0.826), x, y + h * b, z - 0.126, w - 0.089, 0.084, 0.057)
   })
-  g.paint(lit ? glow : reflect, () =>
-    g.flat(lit ? 'b67738' : '1d2829', x, y + h * 0.718, z - 0.119, w * 0.793, h * 0.348),
-  )
+  kit.panes.add(g, lit ? 'b67738' : '1d2829', lit, x, y + h * 0.718, z - 0.119, w * 0.793, h * 0.348)
   mid.box(tone(c, 0.87), x, y + h * 0.716, z - 0.134, 0.036, h * 0.351, 0.037)
   mid.box(tone(c, 0.87), x, y + h * 0.716, z - 0.134, w * 0.802, 0.039, 0.037)
   mid.paint(iron, () => {

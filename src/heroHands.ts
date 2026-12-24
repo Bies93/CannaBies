@@ -1,5 +1,6 @@
 import type { Game } from './game'
 import { Vector4, type P, type Scene, shader, clamp, pi, tau, sin, cos, tone } from './geo'
+import { bracer } from './ascension'
 import { palm, fingers } from './heroArms'
 import { HeroModel, material as M } from './heroModel'
 import { heroTexture } from './heroTexture'
@@ -56,6 +57,7 @@ function makeHand(scene: Scene, s: number, leaf: boolean) {
   sleeve(g, s)
   palm(g, s)
   fingers(digit, s)
+  const tiers = bracer(g, s)
   orient(g, 0, scale)
   orient(digit, 0.147, scale)
   const mat = shader(scene, 'Handschuh', 'HAND')
@@ -72,7 +74,7 @@ function makeHand(scene: Scene, s: number, leaf: boolean) {
     m.alwaysSelectAsActiveMesh = true
     m.renderingGroupId = 1
   }
-  return { base, knuckles, s, leaf, mat, pose, motion }
+  return { base, knuckles, s, leaf, mat, pose, motion, tiers }
 }
 
 export class FirstPersonHands {
@@ -95,10 +97,11 @@ export class FirstPersonHands {
     const lead = g.grip.weight > 0 ? Math.sign(g.grip.target.w) : 1
     const pull = g.leaf ? g.reign.castPose : 0,
       rush = g.leaf ? 0 : g.reign.castPose
-    for (const { base, knuckles, s, leaf, pose, motion } of this.hands) {
+    for (const { base, knuckles, s, leaf, pose, motion, tiers } of this.hands) {
       const on = visible && leaf === g.leaf
       base.setEnabled(on)
       if (!on) continue
+      base.subMeshes[0].indexCount = tiers[g.reign.tier]
       pose.set(pull, rush, 1 - g.cooldown / g.cooldownMax, 0)
       motion.set(drop, rush, s, g.clock)
       const t = g.clock,

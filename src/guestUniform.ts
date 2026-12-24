@@ -520,6 +520,13 @@ export function shirt(g: Figure, d: Outfit) {
     p[2] += Math.cos(a) * fold * compression * 0.0037
     p[0] += Math.sin(a) * fold * compression * 0.0029
     if (d.female && p[2] > 0) p[2] += 0.01 * Math.exp(-((y - 0.833) ** 2) / 0.00155)
+    const bulk = Math.max(0, d.width - 0.982) * 7
+    const belly = bulk * Math.exp(-((y - 0.712) ** 2) / 0.0053)
+    const shoulderFold = Math.exp(-((y - 0.851) ** 2) / 0.004)
+    p[2] +=
+      front * belly * 0.018 +
+      Math.cos(a) * shoulderFold * 0.0021 * Math.sin(y * 105 + 7 * Math.cos(a * 2) + d.i)
+    p[0] += Math.sin(a) * belly * 0.009
     if (j < 5) p[1] += 0.005 * Math.cos(a * 4 + d.i)
     if (y > 0.817) {
       const blend = Math.min(1, (y - 0.817) / 0.12)

@@ -103,9 +103,17 @@ export class Havoc {
     this.rage = 0
     this.blast = { x: g.player.x, z: g.player.z, y: g.player.y, t: 0, hits: 0, radius: g.reign.moonRadius }
     g.reign.art.eclipse()
+    if (g.reign.tier === 4) g.reign.dominion.bloom(this.blast, this.blast.radius, g.leaf, true)
 
     g.sound.cue('eclipse')
     g.sound.play('vortex', 0.93, 0.66)
+  }
+  moonHit() {
+    if (!this.blast.hits) this.g.combat.impact(0.94)
+    this.blast.hits++
+    this.moonKills++
+    this.record('moon')
+    this.g.points += 120
   }
   private moon(dt: number) {
     const s = this.blast,
@@ -118,6 +126,7 @@ export class Havoc {
       g.throws.impacts.rubble.emit(s.x, s.z, s.radius, crimson, 1.21)
     const angle = s.t * 1.52
     if (last < 0.79) {
+      if (r > 0) g.demolition.hit(s, r, 3, s)
       for (const n of g.guests) {
         if (n.mode !== 'free' && n.mode !== 'ragdoll') continue
         const d = Math.hypot(n.x - s.x, n.z - s.z)
@@ -129,16 +138,13 @@ export class Havoc {
           continue
         const k = 4 / Math.max(0.1, d)
         g.splat(n, n.x, n.z, (n.x - s.x) * k, (n.z - s.z) * k, 16, n.lift + 0.44)
-        if (!s.hits) g.combat.impact(0.94)
-        s.hits++
-        this.moonKills++
-        this.record('moon')
-        g.points += 120
+        this.moonHit()
       }
     }
-    if (last < 0.79 && s.t >= 0.79) {
+    if (last < 0.79 && s.t >= 0.79) g.sound.play('wave', 1, 0.84)
+    // Wait until the last outer eruption before reporting the total.
+    if (last < 1.01 && s.t >= 1.01) {
       g.say(s.hits ? 'Blutmond · ' + s.hits + ' Treffer  +' + s.hits * 120 : 'Blutmond · Kein Treffer', 1.22)
-      g.sound.play('wave', 1, 0.84)
     }
     const w = 0.36 + r,
       a = cos(angle) * w,
