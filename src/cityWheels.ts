@@ -95,6 +95,7 @@ function pane(
 function tyres(kit: Kit, Y: number, Z: number, s: number, body: string) {
   const { g, mid, hi } = kit
   local(kit, s * 1.001, Y, Z, -s * pi * 0.5, () => {
+    const wheelStart = g.idx.length
     const ring = (r: number, z: number, t: number): P => [r * cos(t), r * sin(t), -z]
     const profile = [
       [0.26, -0.201],
@@ -121,11 +122,15 @@ function tyres(kit: Kit, Y: number, Z: number, s: number, body: string) {
         k++
       }
     }
+    // Give detached wheels a back face instead of an open torus.
+    g.plumb('292525', 0, 0, 0.153, 0.311, 0.074, 0.311, 22)
+    const hubStart = g.idx.length
     // Inner wheel well and trim are separate from the tyre face.
     const well: P[] = []
     for (let j = 0; j <= 18; j++) well.push(ring(0.427, 0.045, (pi * j) / 18))
     well.push([-0.421, -0.024, -0.045], [0.421, -0.024, -0.045])
     g.face('151411', well, [0, 0.02, -1])
+    const wellFaces = g.idx.splice(hubStart)
     g.plumb('756f62', 0, 0, -0.071, 0.211, 0.063, 0.21, 20)
     g.paint(iron, () => {
       g.plumb('383530', 0, 0, -0.107, 0.162, 0.026, 0.162, 18)
@@ -138,6 +143,8 @@ function tyres(kit: Kit, Y: number, Z: number, s: number, body: string) {
       mid.plumb('706753', ...p, 0.019, 0.027, 0.02, 6)
       hi.plumb(oxide, ...ring(0.182, 0.111, a + 0.226), 0.017, 0.013, 0.017, 6)
     }
+    g.detach('tyre', wheelStart)
+    g.idx.push(...wellFaces)
     // A continuous rolled fender. The dark return, crown and shoulder share
     // vertices so the highlight sweeps around the wheel in one piece.
     const flange = [

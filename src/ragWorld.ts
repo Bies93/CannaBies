@@ -1,5 +1,6 @@
 import type Jolt from 'jolt-physics'
 import type { Guest } from './gameplayCrowd'
+import type { PieceRole } from './cityModel'
 import type { Game } from './game'
 import { bounds, pierEdge } from './layout'
 import { bowlAxis, bowlLip, glassRadius } from './cityBong'
@@ -50,6 +51,7 @@ export class RagWorld {
     pairs.EnableCollision(STATIC, RUBBLE)
     pairs.EnableCollision(RUBBLE, RUBBLE)
     pairs.EnableCollision(PERSON, RUBBLE)
+    pairs.EnableCollision(PLAYER, RUBBLE)
     pairs.EnableCollision(STATIC, PERSON)
     pairs.EnableCollision(PERSON, PERSON)
     pairs.EnableCollision(PLAYER, PERSON)
@@ -162,7 +164,10 @@ export class RagWorld {
     g.scene.onDisposeObservable.add(() => this.dispose())
   }
   private installBowlAndRoofs(g: Game) {
-    for (const o of g.town.roofs) this.byWall.set(o, this.fixture(o.x, o.h + 0.055, o.z, o.w, 0.055, o.d, o.r))
+    for (const o of g.town.roofs) {
+      const half = o.top ? (o.top - o.h) * 0.5 : 0.055
+      this.byWall.set(o, this.fixture(o.x, o.h + half, o.z, o.w, half, o.d, o.r))
+    }
     const [x, y, z] = bowlLip,
       [u, v, w] = bowlAxis
     // Rotating local Y onto the current stem preserves the inclined rim.
@@ -202,15 +207,34 @@ export class RagWorld {
   }
   wall(walls: import('./physics').Obstacle[], solid: boolean) {
     for (const o of walls) {
+      if (solid && !this.byWall.has(o) && o.kind === 'pot') {
+        this.byWall.set(o, this.fixture(o.x, o.h / 2, o.z, o.w, o.h / 2, o.d, o.r))
+        continue
+      }
       const id = this.byWall.get(o)?.GetID()
       if (!id || this.api.IsAdded(id) === solid) continue
       if (solid) this.api.AddBody(id, this.J.EActivation_DontActivate)
       else this.api.RemoveBody(id)
     }
   }
-  shard(pivot: P, half: P, velocity: P, spin: P, mass: number) {
+  shard(pivot: P, half: P, velocity: P, spin: P, mass: number, role?: PieceRole) {
+    const wheel = role === 'tyre',
+      snow = role === 'snow' || role === 'head'
     this.vec.Set(...half)
-    const b = this.makeBody(new this.J.BoxShape(this.vec, 0.012), ...pivot, RUBBLE, 0, mass)
+    const shape = wheel
+      ? new this.J.CylinderShape(half[0], half[1], 0.024)
+      : role === 'hat'
+        ? new this.J.CylinderShape(half[1], 0.315, 0.013)
+        : snow || role === 'fruit'
+          ? new this.J.SphereShape(half[0])
+          : new this.J.BoxShape(this.vec, 0.012)
+    if (wheel) this.rot.Set(0, 0, Math.SQRT1_2, Math.SQRT1_2)
+    const b = this.makeBody(shape, ...pivot, RUBBLE, 0, mass, wheel ? this.rot : undefined)
+    b.SetFriction(wheel ? 1.06 : snow ? 0.49 : role === 'fruit' ? 0.36 : mass > 10 ? 0.84 : 0.66)
+    b.SetRestitution(
+      wheel ? 0.48 : snow ? 0.08 : role === 'fruit' ? 0.38 : role === 'canopy' ? 0.07 : mass > 10 ? 0.12 : 0.26,
+    )
+    b.GetMotionProperties().SetAngularDamping(wheel ? 0.29 : snow ? 1.52 : role === 'canopy' ? 1.69 : 0.83)
     this.api.AddBody(b.GetID(), this.J.EActivation_Activate)
     this.speed(b, ...velocity)
     this.spin(b, ...spin)
@@ -257,9 +281,7 @@ export class RagWorld {
       cfg.mMassPropertiesOverride.mMass = mass
     }
     if (layer === RUBBLE) {
-      cfg.mFriction = 0.79
-      cfg.mRestitution = 0.24
-      cfg.mAngularDamping = 0.83
+      if (mass <= 1.5) cfg.mMotionQuality = J.EMotionQuality_LinearCast
       cfg.mOverrideMassProperties = J.EOverrideMassProperties_CalculateInertia
       cfg.mMassPropertiesOverride.mMass = mass
     }

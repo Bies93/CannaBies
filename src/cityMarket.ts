@@ -92,6 +92,7 @@ export function marketStall(g: Model, style: number) {
         h = radius * (r === 1 ? 1.31 : 1.044),
         y = (i < 4 ? 0.981 : 1.02) + h
       const tint = tone(['cb4924', '91a83e', 'eda83c'][r + 1], 0.945 + 0.127 * cos(i * 2.71))
+      const fruit = g.idx.length
       g.ball(tint, x, y, z, radius, h, radius, 7, 4)
       if (i % 3 !== 0) {
         const dx = (i % 2 ? 1 : -1) * 0.067
@@ -108,6 +109,7 @@ export function marketStall(g: Model, style: number) {
           ),
         )
       }
+      g.detach('fruit', fruit)
     }
   }
   canvasRoof(g, stripe)

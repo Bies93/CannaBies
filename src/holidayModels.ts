@@ -319,16 +319,22 @@ function scarf(g: Model) {
 
 export function snowman(o: Obstacle) {
   const g = new Model()
+  let body: number[], head: number[]
   g.at(o.x, 0, o.z, o.x > 0 ? 0.36 : -0.39, () => {
     g.paint(powder, () => {
       shell(g, 'f2faff', [0, 0.19, 0], [0.56, 0.27, 1.31], 18, 7, true)
+      g.detach('base')
       shell(g, 'ffffff', [0, 0.553, 0], [0.477, 0.494, 0.475], 23, 13, true)
+      body = g.detach('snow')
       shell(g, 'ffffff', [0, 1.107, 0], [0.35, 0.309, 0.348], 24, 13, true)
+      head = g.detach('head')
       shell(g, 'f7feff', [0.031, 1.732, 0], [0.322, 0.064, 0.321], 21, 5, true)
       shell(g, 'eff6ff', [-0.191, 1.395, -0.267], [0.14, 0.038, 0.086], 12, 4, true)
     })
     g.paint(10, () => {
+      const start = g.idx.length
       scarf(g)
+      body!.push(...g.idx.splice(start))
       g.cyl('251e2f', 0, 1.374, 0, 0.427, 0.042, 0.431, 30)
       g.rod('342c3c', [0, 1.391, 0], [0.032, 1.735, 0], 0.26, 0.31, 28, false)
       g.rod('bd2533', [0, 1.4, 0], [0.01, 1.497, 0], 0.269, 0.286, 28, false)
@@ -364,6 +370,7 @@ export function snowman(o: Obstacle) {
           4,
         )
       }
+      g.detach('hat')
       for (const s of [-1, 1]) {
         const x = s * 0.122,
           y = 1.172 + s * 0.005
@@ -376,6 +383,7 @@ export function snowman(o: Obstacle) {
         const z = -0.348 * Math.sqrt(1 - (x / 0.35) ** 2 - ((y - 1.107) / 0.309) ** 2)
         shell(g, '342628', [x, y, z], [0.017, 0.018 + 0.003 * sin(j), 0.02], 6, 4)
       }
+      head!.push(...g.idx.splice(0))
       for (let j = -1; j < 2; j++) {
         const y = 0.637 + 0.162 * j
         shell(
@@ -388,6 +396,7 @@ export function snowman(o: Obstacle) {
         )
       }
     })
+    body!.push(...g.idx.splice(0))
     // Taper and bend through a few ridges in the carrot.
     let prev: P = [0, 1.108, -0.321]
     for (let i = 1; i <= 6; i++) {
@@ -396,6 +405,7 @@ export function snowman(o: Obstacle) {
       g.rod(i % 2 ? 'f78b2c' : 'df6720', prev, p, 0.061 - 0.009 * (i - 1), 0.059 - 0.009 * i, 10, false)
       prev = p
     }
+    head!.push(...g.idx.splice(0))
     g.paint(timber, () => {
       for (const s of [-1, 1]) {
         const elbow: P = [s * 0.487, 0.89 + s * 0.041, 0.047]
@@ -412,9 +422,13 @@ export function snowman(o: Obstacle) {
           0.008,
           5,
         )
+        g.detach('twig')
       }
     })
-    for (const s of [-1, 1]) gift(g, 0.04, 0.22, s * 0.791, 0.49, s + 2)
+    for (const s of [-1, 1]) {
+      gift(g, 0.04, 0.22, s * 0.791, 0.49, s + 2)
+      g.detach('gift')
+    }
   })
   return g
 }

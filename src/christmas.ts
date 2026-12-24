@@ -2,6 +2,7 @@ import { bounds, pierEdge } from './layout'
 import { palmTrunk } from './cityGarden'
 import { setWinterLight } from './lighting'
 import { sleigh } from './sleigh'
+import type { Town } from './physics'
 import type { Game } from './game'
 import type { Mesh, Scene, ShaderMaterial, P } from './geo'
 import { sin, cos, shader } from './geo'
@@ -13,7 +14,7 @@ import { snowfall } from './snowfall'
 import { fir, garland, wreathBase, snowman, wreath, lamp, type Spark } from './holidayModels'
 
 type Decoration = { owners: Structure[]; indices: number[]; sparks: Spark[] }
-type Variant = Pick<Structure, 'meshes' | 'sections'>
+type Variant = Pick<Structure, 'meshes' | 'sections' | 'walls'>
 export class Christmas {
   enabled = false
   private flakes: ReturnType<typeof snowfall>
@@ -27,7 +28,12 @@ export class Christmas {
   private installed: Decoration[] = []
   readonly firMaterial: ShaderMaterial
   readonly firSheet: ReturnType<typeof firTexture>
-  constructor(scene: Scene, streets: ShaderMaterial, objects: Structure[]) {
+  constructor(
+    scene: Scene,
+    streets: ShaderMaterial,
+    objects: Structure[],
+    private town: Town,
+  ) {
     this.firSheet = firTexture(scene)
     this.firMaterial = shader(scene, 'Küstentannen', 'TOWN', this.firSheet)
     // Only the six trees require cutout foliage. Their timber and needles
@@ -59,8 +65,15 @@ export class Christmas {
         )
         replacement.freezeWorldMatrix()
         replacement.setEnabled(false)
-        const summer = { meshes: object.meshes, sections: object.sections }
-        this.versions.push({ object, summer, winter: { meshes: [replacement], sections } })
+        const summer = { meshes: object.meshes, sections: object.sections, walls: object.walls }
+        const walls =
+          object.kind === 'pot'
+            ? [
+                { ...o, w: 0, d: 0, r: 0.47, h: 1.75 },
+                { ...o, w: 0.51, d: 1.161, h: 0.37 },
+              ]
+            : object.walls
+        this.versions.push({ object, summer, winter: { meshes: [replacement], sections, walls } })
         this.decor.push({ owners: [object], indices: [], sparks })
       }
       if (object.kind === 'palm' && z === -3.54) {
@@ -93,7 +106,7 @@ export class Christmas {
       if (object.kind === 'stall')
         add([object], (g, s) => {
           for (const a of [1, -1])
-            garland(g, s, [x - 1.19, 2.27, z + 0.921 * a], [x + 1.19, 2.27, z + 0.921 * a], 0.154)
+            garland(g, s, [x - o.w, 2.27, z + 0.921 * a], [x + o.w, 2.27, z + 0.921 * a], 0.154)
         })
     }
     add([], wreathBase)
@@ -132,24 +145,15 @@ export class Christmas {
       }
     }
     // Give each span its own supports so a collapse can't leave floating bulbs.
-    const houses = objects.filter((o) => o.kind === 'house')
+    const houses = objects.filter((o) => o.kind === 'house' && !o.bay?.upstairs)
     for (const sign of [-1, 1]) {
-      const row = houses.filter((h) => Math.sign(h.walls[0].x) === sign)
-      for (const [x, z1, z2, y, n] of [
-        [14.84, -2.16, 16.91, 2.97, 5],
-        [30.76, -17.84, -10.65, 2.69, 2],
-        [30.76, -10.65, -3.3, 2.69, 2],
-        [22.89, -2.89, 17.61, 3.1, 6],
-      ]) {
-        const owners = row.filter((h) =>
-          h.walls.some(
-            (o) =>
-              o.kind === 'building' &&
-              Math.abs(o.z - (z1 + z2) / 2) <= o.d &&
-              Math.abs(o.x - x * sign) < o.w + 1.6,
-          ),
-        )
-        add(owners, (g, s) => garland(g, s, [x * sign, y, z1], [x * sign, y, z2], 0.384, n))
+      for (const house of houses) {
+        const { x, z, d } = house.walls[0]
+        if (Math.sign(x) !== sign || z < bounds.z0) continue
+        const rear = Math.abs(x) > 19.72 && Math.abs(x) < bounds.x
+        const at = sign * (Math.abs(x) > bounds.x ? 30.76 : rear ? 22.89 : 14.84)
+        const y = Math.abs(x) > bounds.x ? 2.69 : rear ? 3.1 : 2.97
+        add([house], (g, s) => garland(g, s, [at, y, z - d + 0.013], [at, y, z + d - 0.013], 0.354))
       }
       add([], (g, s) =>
         garland(
@@ -165,7 +169,7 @@ export class Christmas {
     for (const house of houses) {
       const { x, z, w } = house.walls[0]
       if (z > bounds.z0) continue
-      add([house], (g, s) => garland(g, s, [x - w, 2.65, -34.79], [x + w, 2.65, -34.79], 0.33, 2))
+      add([house], (g, s) => garland(g, s, [x - w, 2.65, -34.79], [x + w, 2.65, -34.79], 0.33))
     }
     this.mesh = group.mesh(scene, 'Lichterketten und Adventskränze', streets)
     this.buffer = new Uint32Array(group.idx)
@@ -175,7 +179,7 @@ export class Christmas {
     this.mesh.freezeWorldMatrix()
     this.mesh.setEnabled(false)
   }
-  set(on: boolean, detail: number) {
+  set(on: boolean, detail: number, game?: Game) {
     this.enabled = on
     omen.w = Number(on)
     setWinterLight(on)
@@ -187,7 +191,15 @@ export class Christmas {
         m.setEnabled(false)
         m.metadata = { broken: true }
       }
-      Object.assign(object, on ? winter : summer)
+      const variant = on ? winter : summer
+      if (object.walls !== variant.walls && !object.broken) {
+        this.town.setSolid(object.walls, false)
+        this.town.setSolid(variant.walls, true)
+        game?.ragdolls.world.wall(object.walls, false)
+        game?.ragdolls.world.wall(variant.walls, true)
+        game?.crowd.changed([...object.walls, ...variant.walls])
+      }
+      Object.assign(object, variant)
       for (const m of object.meshes) {
         m.metadata = { broken: object.broken }
         m.setEnabled(!object.broken && detail >= Number(m.name.slice(-1)))

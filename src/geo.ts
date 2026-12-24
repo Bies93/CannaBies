@@ -214,15 +214,16 @@ export class Geo {
   path(c: string, p: P[], r: number, N = 6) {
     for (let i = 1; i < p.length; i++) this.rod(c, p[i - 1], p[i], r, r, N, false)
   }
-  mesh(scene: Scene, name: string, mat: ShaderMaterial) {
+  mesh(scene: Scene, name: string, mat: ShaderMaterial, dynamicIndices?: Uint32Array) {
     const m = new Mesh(name, scene),
       v = new VertexData()
     v.positions = new Float32Array(this.pos)
-    v.indices = this.idx
+    if (!dynamicIndices) v.indices = this.idx
     v.normals = new Float32Array(this.norm)
     v.colors = new Float32Array(this.col)
     v.uvs = new Float32Array(this.uv)
     v.applyToMesh(m)
+    if (dynamicIndices) m.setIndices(dynamicIndices, null, true)
     m.material = mat
     m.isPickable = false
     m.hasVertexAlpha = false

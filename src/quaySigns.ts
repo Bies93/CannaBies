@@ -66,24 +66,19 @@ export function quaySigns(scene: Scene) {
       r = x + w * 0.5,
       b = y - h * 0.5,
       t = y + h * 0.5
-    const target = kit.extraSigns ? new Geo() : letters
+    const target = kit.extraSigns ?? letters
     target.face(
       'ffffff',
       [g.point([l, b, z]), g.point([r, b, z]), g.point([r, t, z]), g.point([l, t, z])],
       g.dir([0, 0, -1]),
       [u + 0.002, v + 0.247, u + 0.498, v + 0.247, u + 0.498, v + 0.003, u + 0.002, v + 0.003],
     )
-    if (kit.extraSigns) {
-      const mesh = target.mesh(scene, 'Hafen • Schild', paint)
-      mesh.freezeWorldMatrix()
-      kit.extraSigns.push(mesh)
-    }
     for (const a of [l + 0.073, r - 0.073])
       for (const q of [b + 0.077, t - 0.077]) mid.plumb(brass, a, q, z - 0.014, 0.019, 0.042, 0.019, 6)
   }
   function finish() {
     letters.mesh(scene, 'Hafen • Emaille', paint).freezeWorldMatrix()
   }
-  return { sign, finish }
+  return { sign, finish, paint }
 }
 export type QuaySigns = ReturnType<typeof quaySigns>

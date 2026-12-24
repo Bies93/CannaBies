@@ -39,7 +39,17 @@ export type Shade = {
   pole: (a: P, b: P, r: number) => void
   polygon: (points: P[], col?: string) => void
 }
+export type PieceRole =
+  'tyre' | 'snow' | 'head' | 'hat' | 'fruit' | 'twig' | 'gift' | 'base' | 'canopy' | 'panel'
 export class Model extends Geo {
+  // Retain whole components (for example a wheel with its hub) when the
+  // surrounding model is cut into destructible panels at load time.
+  pieces: { role: PieceRole; indices: number[] }[] = []
+  detach(role: PieceRole, start = 0) {
+    const indices = this.idx.splice(start)
+    this.pieces.push({ role, indices })
+    return indices
+  }
   paint(material: number, fn: () => void) {
     const was = this.bone
     this.bone = material
@@ -174,7 +184,7 @@ export class Model extends Geo {
 
 export type Sign = (g: Geo, cell: number, x: number, y: number, z: number, w: number, h: number) => void
 export type Kit = {
-  extraSigns?: import('./geo').Mesh[]
+  extraSigns?: import('./geo').Geo
   panes: import('./glazing').Glazing
   g: Model
   mid: Model

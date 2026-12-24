@@ -368,7 +368,7 @@ async function boot() {
     festive.setAttribute('aria-checked', String(winter))
     document.body.classList.toggle('christmas', winter)
     paintTitle(title, winter)
-    world.christmas.set(winter, world.detail)
+    world.christmas.set(winter, world.detail, game)
     music()
     cinema.refreshReflections()
   })

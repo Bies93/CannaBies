@@ -469,13 +469,23 @@ export class LooseObjects {
         b.spin *= 0.29
       }
     }
-    const ceil = t.ceiling(b, b.r)
+    const ceil = t.ceiling(b, b.r, b.y - half)
     if (b.y + half > ceil && b.y < ceil + 0.3) {
       b.y = ceil - half
       impact = Math.max(impact, b.vy)
       b.vy = -Math.abs(b.vy) * b.spec.bounce
     }
-    const wall = t.resolve(b, b.r, Math.max(0, b.y - half + 0.004), b, b.spec.bounce)
+    const incomingX = b.vx,
+      incomingZ = b.vz
+    const wall = t.resolve(b, b.r, Math.max(0, b.y - half + 0.004), b, b.spec.bounce, false, 2 * half)
+    if (wall > 1.54 && !b.round) {
+      // Tilting bottles and cones spin around the contact instead of
+      // mirroring their centre velocity and keeping the old orientation.
+      const tangent = (b.vx - incomingX) * incomingZ - (b.vz - incomingZ) * incomingX
+      b.spin = clamp(b.spin * 0.48 + tangent * 0.047 + wall * 0.41, -18, 18)
+      b.angle = Math.atan2(b.vx, b.vz)
+      b.tilt = Math.PI * 0.5
+    }
     if (wall > 1.8 && b.thrown && this.redirect(b)) return
     if (b.kicked > 0 && wall > 8.3 && (b.thrown || b.spec.mass >= 1.2) && b.hit <= 0)
       g.demolition.hit(b, b.r + 0.145, Math.min(2.16, b.spec.mass * wall * 0.059))
@@ -495,8 +505,14 @@ export class LooseObjects {
   private pair(a: LooseBody, b: LooseBody) {
     const dx = a.x - b.x,
       dz = a.z - b.z,
-      dy = a.y - b.y,
       r = a.r + b.r
+    if (Math.abs(dx) >= r || Math.abs(dz) >= r) return
+    // Find the closest points of the two vertical cores. A high ball
+    // can now knock the neck of a bottle and separate vertically.
+    const delta = a.y - b.y
+    const dy =
+      Math.sign(delta) *
+      Math.max(0, Math.abs(delta) - Math.max(0, extent(a) - a.r) - Math.max(0, extent(b) - b.r))
     const dd = dx * dx + dy * dy + dz * dz
     if (dd >= r * r) return
     const d = Math.sqrt(dd) || 0.0001,
@@ -508,6 +524,10 @@ export class LooseObjects {
       wb = 1 - wa
     a.x += nx * (r - d) * wa
     a.z += nz * (r - d) * wa
+    const ay = Math.max(extent(a) - a.y, ny * (r - d) * wa)
+    const by = Math.max(extent(b) - b.y, -ny * (r - d) * wb)
+    a.y += Math.max(ay, ny * (r - d) + by)
+    b.y += Math.max(by, -ny * (r - d) + ay)
     b.x -= nx * (r - d) * wb
     b.z -= nz * (r - d) * wb
     if (v <= 0) return
@@ -520,6 +540,8 @@ export class LooseObjects {
     b.vz -= nz * impulse * wb
     if (v > 1.28) {
       a.tilt = b.tilt = pi / 2
+      if (!a.round) a.spin = clamp(a.spin * 0.5 + wa * v * 1.72, -17, 17)
+      if (!b.round) b.spin = clamp(b.spin * 0.5 - wb * v * 1.72, -17, 17)
       a.angle = Math.atan2(a.vx, a.vz)
       b.angle = Math.atan2(b.vx, b.vz)
       a.kicked = b.kicked = Math.max(a.kicked, b.kicked)
@@ -660,7 +682,6 @@ export class LooseObjects {
       if (!this.loose(b)) continue
       if (!menu) {
         b.idle = Math.hypot(b.vx, b.vy, b.vz) < 0.08 ? b.idle + dt : 0
-        if (b.idle > 9.6) b.tilt = 0
         if (!b.inbound && (b.idle < 0.74 || b.kicked > 0))
           g.town.resolve(b, b.r, b.y - extent(b) + 0.01, b, 0.23)
         this.rotate(b, dt)

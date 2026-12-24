@@ -27,8 +27,8 @@ export class Glazing {
   get count() {
     return this.panes.length
   }
-  bind(start: number, owner: Structure) {
-    for (let i = start; i < this.count; i++) this.panes[i].owner = owner
+  bind(start: number, owner: (p: Point) => Structure) {
+    for (let i = start; i < this.count; i++) this.panes[i].owner = owner(this.panes[i])
   }
   invalidate() {
     this.dirty = true
@@ -130,7 +130,7 @@ export class Glazing {
     )
     this.dirty = false
   }
-  hit(g: Game, p: Point, r: number, yaw: number, arc: number) {
+  hit(g: Game, p: Point & { y?: number }, r: number, yaw: number, arc: number) {
     let loudest = 0,
       pan = 0
     for (const s of this.panes) {
@@ -140,7 +140,8 @@ export class Glazing {
         front = -(x * s.nx + z * s.nz)
       if (front < -0.4 || front > r + 0.16) continue
       const along = Math.max(0, Math.abs(x * s.nz - z * s.nx) - s.w * 0.5)
-      if (along * along + front * front > (r + 0.16) ** 2) continue
+      const vertical = Math.max(0, Math.abs((p.y || 1.36) - s.y) - s.h * 0.5)
+      if (along * along + front * front + vertical * vertical > (r + 0.16) ** 2) continue
       if (x * sin(yaw) + z * cos(yaw) < Math.hypot(x, z) * cos(arc) - 0.03) continue
       if (front > 0.48 && !g.town.sight(p, s, 1.36, s.y)) continue
       s.broken = this.dirty = true

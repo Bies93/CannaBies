@@ -111,7 +111,7 @@ export function preview(g: Game, b: LooseBody, power: number) {
     const { x, y, z } = path
     const floor = g.town.support(path, b.r * 0.73, last + 0.028, true)
     const ground = y <= floor + half
-    const wall = !g.town.clear(x, z, b.r, y - half) || y + half >= g.town.ceiling(path, b.r)
+    const wall = !g.town.clear(x, z, b.r, y - half) || y + half >= g.town.ceiling(path, b.r, y - half)
     if (ground || wall) {
       const size = 0.21 + b.r * 0.41
       g.fx.quad(

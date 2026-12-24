@@ -333,8 +333,8 @@ export function highTide(kit: Kit) {
   }
   palmPot(kit, -8.054, 0.031, 0.541, 1.394)
   fixture(kit, -8.054, 0.541, 0.498, 1.597)
-  sandwichBoard(kit, 3.547, -0.378, 0.172, 12)
-  fixture(kit, 3.547, -0.378, 0.409, 1.368)
+  sandwichBoard(kit, 3.03, -0.378, 0.172, 12)
+  fixture(kit, 3.03, -0.378, 0.409, 1.368)
   palmPot(kit, 9.296, 0.029, -0.38, 1.17)
   fixture(kit, 9.296, -0.38, 0.431, 1.459)
   for (let s of pair)

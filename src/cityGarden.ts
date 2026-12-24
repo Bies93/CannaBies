@@ -456,7 +456,7 @@ function planter(kit: Kit, x: number, z: number, seed: number) {
     rand = rng(seed * 10573)
   const w = 1.293,
     d = 3.352
-  town.rect(x, z, w, d, 0.893)
+  town.rect(x, z, w, d, 0.893, 'pot')
   shade.base(x, z, w, d, 0.892)
   g.paint(17, () => g.box('493726', x, 0.255, z, w - 0.165, 0.51, d - 0.171))
   for (const s of pair) {

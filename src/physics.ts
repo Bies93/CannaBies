@@ -3,7 +3,15 @@ export { bounds } from './layout'
 import { clamp, cos, sin, tau } from './geo'
 
 export type Point = { x: number; z: number }
-export type Obstacle = Point & { w: number; d: number; h: number; r: number; kind: string; fragile?: boolean }
+export type Obstacle = Point & {
+  w: number
+  d: number
+  h: number
+  r: number
+  kind: string
+  fragile?: boolean
+  top?: number
+}
 export type Velocity = { vx: number; vz: number }
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 export const wrap = (a: number) => Math.atan2(sin(a), cos(a))
@@ -24,32 +32,32 @@ export class Town {
   objects: Obstacle[] = []
   roofs: Obstacle[] = []
   private grid = Array.from({ length: stride * stride }, () => [] as Obstacle[])
+  private overhead = Array.from({ length: stride * stride }, () => [] as Obstacle[])
   version = 0
   setSolid(walls: Obstacle[], solid: boolean) {
     for (const o of walls) {
-      if (solid) {
-        if (o.kind === 'roof') this.roofs.push(o)
-        else this.add(o)
-      } else {
+      if (solid) this.add(o)
+      else {
         const remove = (arr: Obstacle[]) => {
           const i = arr.indexOf(o)
           if (i >= 0) arr.splice(i, 1)
         }
-        if (o.kind === 'roof') remove(this.roofs)
-        else {
-          remove(this.objects)
-          for (const cell of this.grid) remove(cell)
-        }
+        const roof = o.kind === 'roof'
+        remove(roof ? this.roofs : this.objects)
+        for (const cell of roof ? this.overhead : this.grid) remove(cell)
       }
     }
     this.version++
   }
   private add(o: Obstacle) {
-    this.objects.push(o)
+    const roof = o.kind === 'roof',
+      grid = roof ? this.overhead : this.grid
+    if (roof) this.roofs.push(o)
+    else this.objects.push(o)
     const w = padding + o.w + o.r,
       d = padding + o.d + o.r
     for (let i = cell(o.x - w); i <= cell(o.x + w); i++)
-      for (let j = cell(o.z - d); j <= cell(o.z + d); j++) this.grid[i + j * stride].push(o)
+      for (let j = cell(o.z - d); j <= cell(o.z + d); j++) grid[i + j * stride].push(o)
   }
   circle(x: number, z: number, r: number, h: number, kind = 'prop') {
     this.add({ x, z, r, w: 0, d: 0, h, kind })
@@ -58,7 +66,7 @@ export class Town {
     this.add({ x, z, w: w / 2, d: d / 2, h, r: 0, kind })
   }
   roof(x: number, z: number, w: number, d: number, height: number, radius = 0) {
-    this.roofs.push({
+    this.add({
       x,
       z,
       w: radius ? 0 : w * 0.5,
@@ -71,9 +79,15 @@ export class Town {
   private query(x: number, z: number, r: number) {
     return r > padding ? this.objects : this.grid[cell(x) + cell(z) * stride]
   }
+  private above(x: number, z: number, r: number) {
+    return r > padding ? this.roofs : this.overhead[cell(x) + cell(z) * stride]
+  }
   clear(x: number, z: number, r: number, y = 0) {
     if (Math.abs(x) > bounds.x - r || z < bounds.z0 + r || z > bounds.z1 - r) return false
     for (const o of this.query(x, z, r)) if (y < o.h && overlap(x, z, r, o)) return false
+    if (y > 2.8)
+      for (const o of this.above(x, z, r))
+        if (o.top && y >= o.h && y < o.top && overlap(x, z, r, o)) return false
     return true
   }
   // Choose the face entered by a spray particle, limiting the stain
@@ -103,11 +117,16 @@ export class Town {
     let h = 0
     for (const o of this.query(p.x, p.z, r))
       if (o.h > h && o.h <= y + 0.0001 && (all || jumpSurfaces.has(o.kind)) && overlap(p.x, p.z, r, o)) h = o.h
+    if (all && y > 2.8)
+      for (const o of this.above(p.x, p.z, r)) {
+        if (o.top && o.top > h && o.top <= y + 0.0001 && overlap(p.x, p.z, r, o)) h = o.top
+      }
     return h
   }
-  ceiling(p: Point, r: number) {
+  ceiling(p: Point, r: number, bottom = 0) {
     let h = Infinity
-    for (const roof of this.roofs) if (roof.h < h && overlap(p.x, p.z, r, roof)) h = roof.h
+    for (const roof of this.above(p.x, p.z, r))
+      if (roof.h < h && (!roof.top || roof.top > bottom) && overlap(p.x, p.z, r, roof)) h = roof.h
     return h
   }
   // A soft contact impulse removes just the inward velocity. The remaining tangent
@@ -143,9 +162,14 @@ export class Town {
       const nearby = this.query(p.x, p.z, r)
       // Awnings let actors travel underneath while catching a sideways jump
       // at head height. Reuse the wall normal so glancing blows can slide.
-      const obstacles = height && y > 0.01 ? nearby.concat(this.roofs) : nearby
+      const over = y > 0.01 && y + height > 1.8 ? this.above(p.x, p.z, r) : undefined
+      const obstacles = over?.length ? nearby.concat(over) : nearby
       for (const o of obstacles) {
-        if (o.kind === 'roof' ? y + height < o.h + 0.01 : o.h <= y && (!player || jumpSurfaces.has(o.kind)))
+        if (
+          o.kind === 'roof'
+            ? y + height < o.h + 0.01 || y >= (o.top ?? Infinity)
+            : o.h <= y && (!player || jumpSurfaces.has(o.kind))
+        )
           continue
         const x = p.x - o.x,
           z = p.z - o.z,
@@ -195,8 +219,8 @@ export class Town {
         qy = Math.max(0.31, y + t * dy),
         qz = z + t * dz
       if (!this.clear(qx, qz, 0.195, qy - 0.185)) return false
-      for (const o of this.roofs)
-        if (qy > o.h - 0.204 && qy < o.h + 0.88 && overlap(qx, qz, 0.168, o)) return false
+      for (const o of this.above(qx, qz, 0.168))
+        if (qy > o.h - 0.204 && qy < (o.top ?? o.h + 0.88) && overlap(qx, qz, 0.168, o)) return false
       return true
     }
     const n = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / 0.15))

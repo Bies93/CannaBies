@@ -466,7 +466,7 @@ export class Ragdolls {
     const spin = a.flight?.spin
     if (spin) g.throws.impacts.contacts.add('spray', h.point, Math.atan2(vx, vz))
     const charged = (a.flight?.charge ?? 0) >= 1
-    g.demolition.hit({ x, z }, charged ? 2.36 : 0.39, charged ? 2.65 : 1.75)
+    g.demolition.hit({ x, y, z }, charged ? 2.36 : 0.39, charged ? 2.65 : 1.75)
     if (charged) g.throws.impacts.blast(x, y, z)
     if (Math.hypot(g.player.x - x, g.player.z - z) < 11) {
       const side = clamp(((x - g.player.x) * cos(g.yaw) - (z - g.player.z) * sin(g.yaw)) * 0.28, -1, 1)
@@ -608,13 +608,14 @@ export class Ragdolls {
   }
   update(dt: number, hand: P) {
     if (!this.active.size && !this.world.moving) {
+      this.world.idle()
       this.debt = 0
       return
     }
     const g = this.g
     this.debt += dt
     const count = Math.floor(this.debt / step)
-    if (count && this.active.size) this.world.movePlayer(g.player, count * step)
+    if (count) this.world.movePlayer(g.player, count * step)
     if (count && this.pin && !g.smoke) this.world.moveHook(this.pin.rig, hand, count * step)
     for (let i = 0; i < count; i++) {
       this.debt -= step

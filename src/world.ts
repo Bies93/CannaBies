@@ -1,7 +1,8 @@
+import { Building } from './building'
 import { Christmas } from './christmas'
 import { Glazing } from './glazing'
 import { Runoff } from './runoff'
-import { markets, partition, type Structure, type Break } from './fracture'
+import { halves, bulkheads, markets, partition, type Structure, type Break } from './fracture'
 import { quays, waterfront } from './quays'
 import { quaySigns } from './quaySigns'
 import { bounds, pierEdge, districtUV } from './layout'
@@ -109,14 +110,16 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
   }
   const signs = shader(scene, 'Typografie', 'PRINT', atlas)
   const structures: Structure[] = []
-  function bake(kit: Kit, name: string, structure?: Structure) {
+  function bake(kit: Kit, name: string, structure?: Structure, frame?: Building) {
     for (const [tier, source] of [
       [1, kit.g],
       [2, kit.mid],
       [3, kit.hi],
     ] as const) {
       if (source.pos.length === 0) continue
-      const mesh = source.mesh(scene, name + ' ' + tier, streets)
+      const mesh = frame
+        ? frame.bake(source, scene, name + ' ' + tier, streets)
+        : source.mesh(scene, name + ' ' + tier, streets)
       structure?.meshes.push(mesh)
       mesh.freezeWorldMatrix()
       if (tier > 1) trim.push({ mesh, tier, mask: mesh.layerMask, range: tier === 3 ? 19.5 : 31 })
@@ -128,21 +131,60 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
       label = new Geo()
     const begin = town.objects.length,
       roofs = town.roofs.length
-    const building = kind === 'house' || kind === 'freight'
-    if (building) kit.extraSigns = []
+    if (kind === 'house') kit.extraSigns = new Geo()
     const paneStart = panes.count
     kit.sign = writer(label)
     const noCast = () => {}
     kit.shade = { base: noCast, disk: noCast, pole: noCast, polygon: noCast }
     draw(kit)
     const walls = [...town.objects.slice(begin), ...town.roofs.slice(roofs)]
-    const sections = building ? [] : partition(kit.g, kind, walls[0])
-    const structure: Structure = { kind, walls, sections, meshes: [], damage: 0, broken: false }
-    if (building) panes.bind(paneStart, structure)
     for (const o of walls) o.fragile = true
+    if (kind === 'house') {
+      const frame = new Building(town, walls)
+      structures.push(...frame.parts)
+      panes.bind(paneStart, (p) => frame.at(p))
+      bake(kit, 'Bruch · house', undefined, frame)
+      if (label.idx.length) frame.bake(label, scene, 'Aufdruck · house', signs)
+      if (kit.extraSigns?.idx.length) frame.bake(kit.extraSigns, scene, 'Hafen • Schild', dockSigns.paint)
+      return
+    }
+    if (kind === 'stall' || kind === 'van' || kind === 'freight') {
+      const alongZ = kind !== 'stall',
+        o = walls[0]
+      if (alongZ) bulkheads(kit.g, o, kind === 'freight')
+      const split = (g: Geo) => halves(g, alongZ ? 2 : 0, alongZ ? o.z : o.x)
+      const body = split(kit.g),
+        trim = split(kit.mid),
+        high = split(kit.hi),
+        words = split(label)
+      town.setSolid(walls, false)
+      const parts = [-1, 1].map((side, i) => {
+        const wall = alongZ
+          ? { ...o, z: o.z + (side * o.d) / 2, d: o.d / 2 }
+          : { ...o, x: o.x + (side * o.w) / 2, w: o.w / 2 }
+        town.setSolid([wall], true)
+        const s: Structure = {
+          kind,
+          walls: [wall],
+          meshes: [],
+          sections: partition(body[i], kind, wall),
+          damage: 0,
+          broken: false,
+        }
+        structures.push(s)
+        bake({ ...kit, g: body[i], mid: trim[i], hi: high[i] }, 'Bruch · ' + kind, s)
+        if (words[i].idx.length) s.meshes.push(words[i].mesh(scene, 'Aufdruck · ' + kind, signs))
+        return s
+      })
+      parts[0].sibling = parts[1]
+      parts[1].sibling = parts[0]
+      panes.bind(paneStart, (p) => parts[Number(alongZ ? p.z > o.z : p.x > o.x)])
+      return
+    }
+    const sections = partition(kit.g, kind, walls[0])
+    const structure: Structure = { kind, walls, sections, meshes: [], damage: 0, broken: false }
     structures.push(structure)
     bake(kit, 'Bruch · ' + kind, structure)
-    if (kit.extraSigns) structure.meshes.push(...kit.extraSigns)
     if (label.idx.length) structure.meshes.push(label.mesh(scene, 'Aufdruck · ' + kind, signs))
   }
   for (const s of pair) {
@@ -150,7 +192,7 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
       make('house', (kit) =>
         storefront(kit, (bounds.x + 3.1) * s, -14.45 + k * 7.55, (s * pi) / 2, 7.43, 6.2, k + (s > 0 ? 4 : 0)),
       )
-    // The promenade, the service road and the roof are one structural unit.
+    // Front and rear share a layout so breaches can connect across the building.
     make('house', (kit) => {
       for (let k = 2; k < 4; k++)
         storefront(kit, 19.1 * s, -14.45 + k * 7.55, (s * pi) / 2, 7.43, 6.2, k + (s > 0 ? 4 : 0))
@@ -228,7 +270,7 @@ export async function makeWorld(scene: Scene, step: (message: string, percent: n
     .mesh(scene, 'Hafen • Aufkleber', shader(scene, 'Aufkleber', 'PRINT', tags.tex))
     .freezeWorldMatrix()
   await step('Beleuchtung und Wetter vorbereiten …', 57)
-  const christmas = new Christmas(scene, streets, structures)
+  const christmas = new Christmas(scene, streets, structures, town)
   let detail = 1
   function setDetail(level: number) {
     detail = level

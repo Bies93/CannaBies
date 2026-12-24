@@ -1,13 +1,13 @@
 import { labelWrap, printPanel } from './packaging'
-import type { Kit, Model } from './cityModel'
-import type { Mesh, P } from './geo'
+import { Model, type Kit, type PieceRole } from './cityModel'
+import type { Geo, Mesh, P } from './geo'
 import { marketStall } from './cityMarket'
 import type { Obstacle } from './physics'
 
 export type Material =
   'house' | 'freight' | 'palm' | 'lamp' | 'stall' | 'bench' | 'van' | 'shade' | 'crate' | 'glass' | 'pot'
 export type Break = (kind: Material, draw: (k: Kit) => void) => void
-export type Section = { pivot: P; half: P; first: number; count: number }
+export type Section = { role?: PieceRole; pivot: P; half: P; first: number; count: number }
 export type Structure = {
   kind: Material
   walls: Obstacle[]
@@ -16,25 +16,60 @@ export type Structure = {
   damage: number
   broken: boolean
   collapsing?: boolean
+  sibling?: Structure
+  bay?: import('./building').Bay
   last?: object
 }
 
-// Cutting by centroid leaves metre-long diagonal spikes on body panels.
-// Split only faces crossing a seam. The six solid sections reuse the same
-// buffers for the parked car and its debris, including original UVs.
-function carPanels(g: Model, o: Obstacle, groups: number[][]) {
-  const { pos, idx } = g
-  const rear = o.z - 0.79,
-    front = o.z + 0.79,
-    belt = 1.224
-  // Back the cuts with inset metal bulkheads inside the chassis.
-  g.paint(2, () => {
-    for (const z of [rear, front])
-      for (const dir of [-1, 1]) {
-        g.box('342f2c', o.x, 0.757, z + dir * 0.024, 1.96, 0.868, 0.04)
-        for (const x of [-0.61, 0, 0.61]) g.box('544c45', o.x + x, 0.746, z + dir * 0.011, 0.062, 0.741, 0.019)
-      }
+// Separate collision and render geometry on the same centre seam. Split
+// continuous panels but keep bolted wheels and fruit whole on their own side.
+export function halves(g: Geo, axis: 0 | 2, cut: number) {
+  const groups: number[][] = [[], []]
+  clipGrid(g, groups, axis === 0 ? [cut] : [], [], axis === 2 ? [cut] : [])
+  const pieces = g instanceof Model ? g.pieces : []
+  return groups.map((group, k) => {
+    const part = new Model(),
+      remap = new Map<number, number>()
+    function local(i: number) {
+      let j = remap.get(i)
+      if (j !== undefined) return j
+      j = part.pos.length / 3
+      remap.set(i, j)
+      part.pos.push(g.pos[3 * i], g.pos[3 * i + 1], g.pos[3 * i + 2])
+      part.norm.push(g.norm[3 * i], g.norm[3 * i + 1], g.norm[3 * i + 2])
+      part.col.push(g.col[4 * i], g.col[4 * i + 1], g.col[4 * i + 2], g.col[4 * i + 3])
+      part.uv.push(g.uv[2 * i], g.uv[2 * i + 1])
+      return j
+    }
+    part.idx = group.map(local)
+    for (const { role, indices } of pieces) {
+      const center = indices.reduce((v, i) => v + g.pos[3 * i + axis], 0) / indices.length
+      if (Number(center > cut) === k) part.pieces.push({ role, indices: indices.map(local) })
+    }
+    return part
   })
+}
+
+export function bulkheads(g: Model, o: Obstacle, freight: boolean) {
+  g.paint(2, () => {
+    for (const dir of [-1, 1]) {
+      if (freight) {
+        g.box('463832', o.x, 1.21, o.z + dir * 0.055, 2.18, 2.38, 0.076)
+        for (let j = -5; j <= 5; j++)
+          g.box('302929', o.x + 0.19 * j, 1.21, o.z + dir * 0.009, 0.061, 2.29, 0.018)
+        continue
+      }
+      g.box('342f2c', o.x, 0.757, o.z + dir * 0.024, 1.96, 0.868, 0.04)
+      for (const x of [-0.61, 0, 0.61]) g.box('544c45', o.x + x, 0.746, o.z + dir * 0.011, 0.062, 0.741, 0.019)
+      g.box('221f1c', o.x, 1.24, o.z + dir * 0.079, 1.9, 0.07, 0.154)
+    }
+  })
+}
+
+// Clip only triangles crossing a cut, keeping texture and shading data
+// continuous across it. Group order is X, Z, then storey (Y).
+export function clipGrid(g: Geo, groups: number[][], xs: number[], ys: number[], zs: number[]) {
+  const { pos, idx } = g
   function cut(a: number, b: number, axis: number, plane: number) {
     const t = (plane - pos[a * 3 + axis]) / (pos[b * 3 + axis] - pos[a * 3 + axis])
     const id = pos.length / 3
@@ -72,26 +107,44 @@ function carPanels(g: Model, o: Obstacle, groups: number[][]) {
   function emit(face: number[], group: number) {
     for (let i = 2; i < face.length; i++) groups[group].push(face[0], face[i - 1], face[i])
   }
+  const cols = xs.length + 1,
+    floor = cols * (zs.length + 1)
+  const planes = [
+    ...ys.map((at) => ({ axis: 1, at, stride: floor })),
+    ...xs.map((at) => ({ axis: 0, at, stride: 1 })),
+    ...zs.map((at) => ({ axis: 2, at, stride: cols })),
+  ]
+  function slice(face: number[], k: number, group: number) {
+    if (face.length < 3) return
+    if (k === planes.length) return emit(face, group)
+    const { axis, at, stride } = planes[k]
+    let min = Infinity,
+      max = -Infinity
+    for (const v of face) {
+      const t = pos[v * 3 + axis]
+      min = Math.min(min, t)
+      max = Math.max(max, t)
+    }
+    if (max <= at) return slice(face, k + 1, group)
+    if (min >= at) return slice(face, k + 1, group + stride)
+    const [a, b] = split(face, axis, at)
+    slice(a, k + 1, group)
+    slice(b, k + 1, group + stride)
+  }
+  function slot(value: number, cuts: number[]) {
+    let i = 0
+    while (i < cuts.length && value > cuts[i]) i++
+    return i
+  }
   const section = (v: number) =>
-    (pos[3 * v + 1] > belt ? 3 : 0) + (pos[3 * v + 2] < rear ? 0 : pos[3 * v + 2] < front ? 1 : 2)
+    slot(pos[v * 3], xs) + cols * slot(pos[v * 3 + 2], zs) + floor * slot(pos[v * 3 + 1], ys)
   for (let i = 0; i < idx.length; i += 3) {
     const a = idx[i],
       b = idx[i + 1],
-      c = idx[i + 2]
-    const group = section(a)
-    if (section(b) === group && section(c) === group) {
-      groups[group].push(a, b, c)
-      continue
-    }
-    const levels = split([a, b, c], 1, belt)
-    for (let j = 0; j < 2; j++) {
-      if (levels[j].length < 3) continue
-      const [back, rest] = split(levels[j], 2, rear)
-      const [mid, nose] = split(rest, 2, front)
-      emit(back, j * 3)
-      emit(mid, j * 3 + 1)
-      emit(nose, j * 3 + 2)
-    }
+      c = idx[i + 2],
+      group = section(a)
+    if (group === section(b) && group === section(c)) groups[group].push(a, b, c)
+    else slice([a, b, c], 0, 0)
   }
 }
 
@@ -101,43 +154,51 @@ export function partition(g: Model, kind: Material, o: Obstacle) {
   const groups: number[][] = Array.from({ length: 6 }, () => [])
   const p = g.pos,
     idx = g.idx
-  if (kind === 'van') carPanels(g, o, groups)
-  else
-    for (let i = 0; i < idx.length; i += 3) {
-      const a = 3 * idx[i],
-        b = 3 * idx[i + 1],
-        c = 3 * idx[i + 2]
-      const x = (p[a] + p[b] + p[c]) / 3 - o.x,
-        z = (p[a + 2] + p[b + 2] + p[c + 2]) / 3 - o.z
-      const y = (p[a + 1] + p[b + 1] + p[c + 1]) / 3
-      let j = 0
-      switch (kind) {
-        case 'palm':
-          j = y < 0.41 ? 0 : y < o.h * 0.52 ? 1 : 2
-          break
-        case 'lamp':
-          j = y < 0.58 ? 0 : y < o.h * 0.75 ? 1 : 2
-          break
-        case 'shade':
-          j = y > 1.6 ? 3 : x < -0.65 ? 0 : x > 0.65 ? 2 : 1
-          break
-        case 'stall':
-          j = y > 1.93 ? 4 : (z > 0 ? 2 : 0) + (x > 0 ? 1 : 0)
-          break
-        case 'bench':
-          j = y > 0.66 ? 2 : x > 0 ? 0 : 1
-          break
-        case 'glass':
-          j = y < 0.53 ? 0 : 1 + Number(x > 0) + 2 * Number(y > 1.3)
-          break
-        default:
-          j = y > 1.14 ? 4 : Number(x > 0) + 2 * Number(z > 0)
-      }
-      groups[j].push(idx[i], idx[i + 1], idx[i + 2])
-    }
+  // Long surfaces such as the awning, pole and seat must end exactly at
+  // a fracture plane. Classifying their triangle centres creates spikes.
+  const roles: (PieceRole | undefined)[] = []
+  switch (kind) {
+    case 'freight':
+    case 'van':
+      clipGrid(g, groups, [o.x], [1.224], [])
+      roles[2] = roles[3] = 'panel'
+      break
+    case 'palm':
+      clipGrid(g, groups, [], [0.41, o.h * 0.52], [])
+      break
+    case 'lamp':
+      clipGrid(g, groups, [], [0.58, o.h * 0.75], [])
+      break
+    case 'shade':
+      clipGrid(g, groups, [o.x - 0.65, o.x + 0.65], [1.6], [])
+      break
+    case 'bench':
+      clipGrid(g, groups, [o.x], [0.66], [])
+      break
+    case 'stall':
+      clipGrid(g, groups, [], [0.957, 2.035], [o.z])
+      roles[4] = roles[5] = 'canopy'
+      break
+    case 'glass':
+      clipGrid(g, groups, [o.x], [0.53, 1.3], [])
+      break
+    case 'crate':
+      clipGrid(g, groups, [o.x], o.h > 1.3 ? [1.114] : [], [])
+      break
+    case 'pot':
+      clipGrid(g, groups, [o.x], [], [o.z - 0.52, o.z + 0.52])
+      break
+    default:
+      return []
+  }
+  for (const piece of g.pieces) {
+    roles[groups.length] = piece.role
+    groups.push(piece.indices)
+  }
   const parts: Section[] = []
   let start = 0
-  for (const indices of groups) {
+  for (const [section, indices] of groups.entries()) {
+    const role = roles[section]
     if (!indices.length) continue
     const lo: P = [Infinity, Infinity, Infinity],
       hi: P = [-Infinity, -Infinity, -Infinity]
@@ -161,7 +222,14 @@ export function partition(g: Model, kind: Material, o: Obstacle) {
       half[0] = half[2] = 0.13
     }
     if (kind === 'shade') half[1] = Math.min(0.26, half[1])
-    parts.push({ pivot, half, first: start, count: indices.length })
+    if (role === 'tyre') half.splice(0, 3, 0.136, 0.356, 0.356)
+    if (role === 'snow' || role === 'head') {
+      const head = role === 'head'
+      pivot.splice(0, 3, o.x, head ? 1.107 : 0.553, o.z)
+      half.fill(head ? 0.312 : 0.465)
+    }
+    if (role === 'fruit') half.fill(0.074)
+    parts.push({ role, pivot, half, first: start, count: indices.length })
     start = k
   }
   return parts
