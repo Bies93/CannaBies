@@ -279,10 +279,10 @@
 #hud:not(.minimal) #helpKey {
   left: auto;
   right: 1.55em;
-  bottom: 10.4em;
+  bottom: 12.95em;
   font-size: 0.81em;
 }
-#hud:not(.minimal):has(#buffs > div:not([hidden])) #helpKey {
+#hud:not(.minimal):has(#buffs > div:not([hidden]), .startTips > div:not([hidden])) #helpKey {
   display: none;
 }
 #hud.minimal
@@ -450,46 +450,67 @@
     0 0 0 0.31em #68f7ff,
     0 0 1.1em 0.3em #51e4fb9e;
 }
-#cameraTip {
+.startTips {
   position: absolute;
-  top: 12%;
-  left: 50%;
-  transform: translateX(-50%);
-  font: 700 clamp(12px, 1.96vh, 18px) var(--face);
-  border: 1px solid #efcc825e;
-  border-radius: 0.72em;
-  padding: 0.48em 0.81em;
-  color: #fff5da;
-  background: #160e1ed4;
-  box-shadow: 0 0.22em 0.73em #130b2038;
+  right: max(var(--edge), calc(env(safe-area-inset-right) + 10px));
+  bottom: max(var(--edge), calc(env(safe-area-inset-bottom) + 10px));
+  max-width: calc(100vw - 2 * var(--edge));
   pointer-events: none;
-  white-space: nowrap;
 }
-#cameraTip:not([hidden]) {
+body:not(.touch) #hud:not(.minimal) .startTips {
+  bottom: 11.2em; /* clear the minimap and help key */
+}
+.startTips > div {
+  padding: 0.66em 0.9em;
+  font: 700 clamp(13px, 1.98vh, 19px)/1.32 var(--face);
+  border: 1px solid #efcc8291;
+  border-radius: 0.72em;
+  color: #fff5da;
+  background: var(--enamel), #091923eb;
+  box-shadow: 0 0.22em 0.73em #130b2038;
+  animation: tipIn 0.2s ease-out;
+}
+.startTips kbd {
+  background: #ffdf9f;
+  box-shadow: 0 0.13em #b67f45;
+}
+.startTips strong {
+  color: var(--lime);
+}
+#cameraTip,
+#attackTip .desktopHint > div {
   display: flex;
   align-items: center;
-  gap: 0.7em;
-  animation: cameraIntro 3.7s both;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.55em 0.88em;
 }
 #cameraTip strong {
-  color: var(--lime);
   border-left: 1px solid #fff3da44;
-  padding-left: 0.72em;
+  padding-left: 0.83em;
 }
-body:not(.touch) #cameraTip span:nth-child(2),
-.touch #cameraTip span:first-child {
+#attackTip span {
+  white-space: nowrap;
+}
+#attackTip .desktopHint > div + div {
+  margin-top: 0.58em;
+  padding-top: 0.52em;
+  border-top: 1px solid #ffe6b32e;
+}
+body:not(.touch) .startTips .touchHint,
+.touch .startTips .desktopHint {
   display: none;
 }
-.touch #cameraTip {
-  top: max(16%, 58px);
+#attackTip .touchHint strong {
+  display: block;
 }
-@keyframes cameraIntro {
-  0%,
-  100% {
-    opacity: 0;
+@media (max-width: 480px) {
+  #hud.minimal .startTips {
+    bottom: 4.7em;
   }
-  7%,
-  87% {
-    opacity: 1;
+}
+@keyframes tipIn {
+  from {
+    opacity: 0;
   }
 }

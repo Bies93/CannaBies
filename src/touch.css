@@ -22,10 +22,31 @@
   top: 25%;
   bottom: auto;
 }
-.touch[data-state='play'] #pad {
+.touch[data-state='play'] {
   --side: max(13px, 3vw);
   --bottom: max(calc(env(safe-area-inset-bottom) + 10px), 5vh);
-  --size: clamp(48px, min(15.8vh, 14.4vw), 72px);
+  --pad-size: clamp(48px, min(15.8vh, 14.4vw), 72px);
+}
+.touch #hud .startTips {
+  right: calc(var(--side) + env(safe-area-inset-right));
+  bottom: calc(var(--bottom) + 3.55 * var(--pad-size));
+  max-width: min(19rem, 88vw);
+}
+@media (orientation: landscape) and (min-aspect-ratio: 7/5) and (min-width: 540px) {
+  .touch #hud .startTips {
+    right: calc(var(--side) + env(safe-area-inset-right) + 3.86 * var(--pad-size));
+    bottom: var(--bottom);
+    max-width: min(
+      19rem,
+      calc(
+        100vw - 2 * var(--side) - 6.35 * var(--pad-size) - env(safe-area-inset-left) -
+          env(safe-area-inset-right)
+      )
+    );
+  }
+}
+.touch[data-state='play'] #pad {
+  --size: var(--pad-size);
   display: block;
   position: fixed;
   inset: 0;

@@ -274,8 +274,7 @@ async function boot() {
     banter.reset()
     // Request pointer lock before fullscreen consumes the start gesture.
     change('play')
-    $('cameraDest').textContent = game.first ? 'Zur 3. Person' : 'Zur 1. Person'
-    $('cameraTip').hidden = !hints.enabled
+    hints.start(game.first)
     fullscreen(true)
   }
   function home() {

@@ -756,8 +756,6 @@ export class Game {
       !this.smoke && !this.movement.diving && !this.throws.aiming && !this.holding ? this.pick() : undefined
     this.props.focused = target && !('mode' in target) ? target : undefined
     const focused = preview && target && 'mode' in target ? target : undefined
-    const tip = $('cameraTip')
-    if (!tip.hidden && (this.time >= 3.7 || this.smoke || this.holding || this.throws.aiming)) tip.hidden = true
     $('cross').classList.toggle('santa', this.throws.santaLocked)
     $('cross').classList.toggle('aim', !!focused || this.throws.locked || this.throws.santaLocked)
     $('hud').classList.toggle('carrying', !!n && !this.smoke)

@@ -387,9 +387,24 @@
         <small id="bowlShot"></small>
       </div>
       <div id="cross"></div>
-      <div id="cameraTip" role="status" hidden>
-        <span><kbd>V</kbd> oder Mausrad</span><span>Augensymbol antippen</span>
-        <strong id="cameraDest"></strong>
+      <div class="startTips" role="status" aria-atomic="true">
+        <div id="cameraTip" hidden>
+          <span class="desktopHint"><kbd>V</kbd> oder Mausrad</span>
+          <span class="touchHint">Augensymbol antippen</span>
+          <strong id="cameraDest"></strong>
+        </div>
+        <div id="attackTip" hidden>
+          <div class="desktopHint">
+            <div>
+              <strong>Angriffe</strong><span><kbd>1</kbd> Kombo</span><span><kbd>2</kbd> Magie</span
+              ><span><kbd>3</kbd> Spezial</span>
+            </div>
+            <div>
+              <span><kbd>Rechtsklick</kbd> Stoß</span><span><kbd>4</kbd> Blutmond ab 4 Treffern</span>
+            </div>
+          </div>
+          <div class="touchHint"><strong>Angriffe</strong>Halte Kombo oder tippe auf Magie oder Stoß.</div>
+        </div>
       </div>
       <div id="proclamation" aria-live="polite" hidden>
         <strong id="powerTitle"></strong><span id="powerSub"></span>

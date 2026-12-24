@@ -12,6 +12,40 @@ export class Discovery {
   private until = 0
   private elapsed = 0
   private active = ''
+  private intro = false
+  private attackUntil = 0
+
+  start(first: boolean) {
+    this.clear()
+    this.intro = this.enabled
+    this.attackUntil = 0
+    $('cameraDest').textContent = first ? 'Zur 3. Person' : 'Zur 1. Person'
+    $('cameraTip').hidden = !this.intro
+    $('attackTip').hidden = true
+  }
+
+  // Use active play time so pausing or opening help cannot consume a tip.
+  private opening(g: Game) {
+    const camera = $('cameraTip')
+    const attack = $('attackTip')
+    const busy = g.holding || g.smoke || g.havoc.crushing || g.throws.aiming || !$('bowlNotice').hidden
+    if (!camera.hidden) {
+      if (this.enabled && !busy && g.played < 3) return
+      camera.hidden = true
+    }
+    // With a guest in hand the attack buttons have different actions.
+    // Wait briefly for free hands, but never replay the intro later in the round.
+    if (this.enabled && !this.attackUntil && g.played < 8) {
+      if (busy) return
+      attack.hidden = false
+      this.attackUntil = g.played + 5
+    }
+    if (this.enabled && !busy && g.played < this.attackUntil) return
+    attack.hidden = true
+    this.intro = false
+    this.next = Math.max(this.next, this.elapsed + 4)
+  }
+
   clear() {
     this.panel.hidden = true
     this.active = ''
@@ -31,13 +65,16 @@ export class Discovery {
   }
   update(g: Game, touch: boolean, elapsed: number) {
     this.elapsed += elapsed
+    if (this.intro) {
+      this.opening(g)
+      if (this.intro) return
+    }
     if (!this.enabled || (!this.active && (!this.remaining || this.elapsed < this.next))) return
     const blocked =
       g.smoke ||
       g.havoc.crushing ||
       g.throws.aiming ||
       !$('bowlNotice').hidden ||
-      !$('cameraTip').hidden ||
       (g.feedback > 0 && (!g.minimal || $('feedback').classList.contains('essential'))) ||
       (!g.minimal && !!g.reign.message)
     if (this.active) {
