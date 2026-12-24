@@ -387,23 +387,32 @@
         <small id="bowlShot"></small>
       </div>
       <div id="cross"></div>
-      <div class="startTips" role="status" aria-atomic="true">
-        <div id="cameraTip" hidden>
-          <span class="desktopHint"><kbd>V</kbd> oder Mausrad</span>
-          <span class="touchHint">Augensymbol antippen</span>
-          <strong id="cameraDest"></strong>
-        </div>
-        <div id="attackTip" hidden>
+      <div class="startTips" id="startTips" role="status" aria-atomic="true" hidden>
+        <div id="attackTip">
+          <div class="tipTitle">
+            <svg aria-hidden="true"><use href="#i-skull" /></svg> <strong>Angriffe</strong
+            ><i aria-hidden="true"></i>
+          </div>
           <div class="desktopHint">
-            <div>
-              <strong>Angriffe</strong><span><kbd>1</kbd> Kombo</span><span><kbd>2</kbd> Magie</span
-              ><span><kbd>3</kbd> Spezial</span>
+            <div class="tipRow">
+              <span><kbd>1</kbd> Kombo</span><span><kbd>2</kbd> Magie</span><span><kbd>3</kbd> Spezial</span>
             </div>
-            <div>
-              <span><kbd>Rechtsklick</kbd> Stoß</span><span><kbd>4</kbd> Blutmond ab 4 Treffern</span>
+            <div class="tipRow">
+              <span><kbd>Rechtsklick</kbd> Stoß</span
+              ><span><kbd>4</kbd> Blutmond <small>ab 4 Treffern</small></span>
             </div>
           </div>
-          <div class="touchHint"><strong>Angriffe</strong>Halte Kombo oder tippe auf Magie oder Stoß.</div>
+          <div class="touchHint">Halte <b>Kombo</b> oder tippe auf <b>Magie</b> oder <b>Stoß</b>.</div>
+        </div>
+        <div id="cameraTip">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M2 12Q12 -3 22 12Q12 27 2 12Z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+          <span class="desktopHint"><kbd>V</kbd> oder Mausrad</span>
+          <span class="touchHint">Auge antippen</span>
+          <strong id="cameraDest"></strong>
+          <i id="tipTime" aria-hidden="true"></i>
         </div>
       </div>
       <div id="proclamation" aria-live="polite" hidden>

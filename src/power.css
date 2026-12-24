@@ -282,7 +282,7 @@
   bottom: 12.95em;
   font-size: 0.81em;
 }
-#hud:not(.minimal):has(#buffs > div:not([hidden]), .startTips > div:not([hidden])) #helpKey {
+#hud:not(.minimal):has(#buffs > div:not([hidden]), .startTips:not([hidden])) #helpKey {
   display: none;
 }
 #hud.minimal
@@ -455,62 +455,163 @@
   right: max(var(--edge), calc(env(safe-area-inset-right) + 10px));
   bottom: max(var(--edge), calc(env(safe-area-inset-bottom) + 10px));
   max-width: calc(100vw - 2 * var(--edge));
+  display: grid;
+  gap: 0.36em;
   pointer-events: none;
+  filter: drop-shadow(0 0.19em 0.27em #04071194);
 }
 body:not(.touch) #hud:not(.minimal) .startTips {
-  bottom: 11.2em; /* clear the minimap and help key */
+  bottom: 10.55em;
 }
 .startTips > div {
-  padding: 0.66em 0.9em;
-  font: 700 clamp(13px, 1.98vh, 19px)/1.32 var(--face);
-  border: 1px solid #efcc8291;
-  border-radius: 0.72em;
-  color: #fff5da;
-  background: var(--enamel), #091923eb;
-  box-shadow: 0 0.22em 0.73em #130b2038;
-  animation: tipIn 0.2s ease-out;
+  --bevel: 0.65em;
+  --cut: polygon(
+    var(--bevel) 0,
+    calc(100% - var(--bevel)) 0,
+    100% var(--bevel),
+    100% calc(100% - var(--bevel)),
+    calc(100% - var(--bevel)) 100%,
+    var(--bevel) 100%,
+    0 calc(100% - var(--bevel)),
+    0 var(--bevel)
+  );
+  position: relative;
+  isolation: isolate;
+  clip-path: var(--cut);
+  background: linear-gradient(125deg, #ffe6a2, #b87536 32%, #f8cb78 74%, #ffedb9);
+  font: 700 clamp(13px, min(2.12vh, 1.4vw), 22px)/1.2 var(--face);
+  color: #fff2d6;
+  padding: 0.65em 1em 0.82em;
+}
+.startTips > div::before {
+  content: '';
+  position: absolute;
+  inset: max(1px, 0.092em);
+  clip-path: var(--cut);
+  background: var(--enamel), linear-gradient(119deg, #153843fa, #06121cf7 72%);
+  z-index: -1;
 }
 .startTips kbd {
-  background: #ffdf9f;
-  box-shadow: 0 0.13em #b67f45;
+  display: inline-block;
+  text-align: center;
+  min-width: 1.6em;
+  padding: 0.085em 0.45em;
+  border-radius: 0.27em;
+  background: var(--lacquer), linear-gradient(#fff6d7, #ffda94);
+  box-shadow: 0 0.14em #bd8247;
+  font: 800 0.91em/1.29 var(--copy);
+  margin-right: 0.15em;
 }
-.startTips strong {
-  color: var(--lime);
+.tipTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.47em;
+  margin-bottom: 0.48em;
+  color: #ffd077;
 }
-#cameraTip,
-#attackTip .desktopHint > div {
+.tipTitle strong,
+#cameraDest {
+  font: italic 900 1.27em/1 var(--poster);
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+  text-shadow: 0 0.1em #020d18;
+}
+.tipTitle svg {
+  color: #fff4d1;
+  background: var(--lacquer), linear-gradient(#ec3037, #a70725);
+  border: 1px solid #ffbc76;
+  border-radius: 0.32em;
+  padding: 0.12em;
+  height: 1.54em;
+  width: 1.54em;
+  transform: skewX(-7deg);
+}
+.tipTitle i {
+  flex: 1;
+  height: 0.7em;
+  display: flex;
+  align-items: center;
+  transform: skewX(-18deg);
+}
+.tipTitle i::before {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, #ffdc89, #d890453d);
+}
+.tipTitle i::after {
+  content: '';
+  height: 100%;
+  width: 1.32em;
+  background: repeating-linear-gradient(90deg, #fccc7a 0 0.28em, transparent 0.28em 0.46em);
+}
+.tipRow,
+#cameraTip {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 0.55em 0.88em;
+  gap: 0.51em 1em;
 }
-#cameraTip strong {
-  border-left: 1px solid #fff3da44;
-  padding-left: 0.83em;
+.tipRow + .tipRow {
+  margin-top: 0.55em;
 }
-#attackTip span {
+.tipRow span {
   white-space: nowrap;
 }
-#attackTip .desktopHint > div + div {
-  margin-top: 0.58em;
-  padding-top: 0.52em;
-  border-top: 1px solid #ffe6b32e;
+.tipRow small {
+  color: #a0cdc9;
+  font-size: 0.86em;
+}
+#cameraTip {
+  justify-content: flex-start;
+  gap: 0.48em;
+  padding-block: 0.64em 0.76em;
+}
+#cameraTip::before {
+  background: var(--enamel), linear-gradient(106deg, #10373b, #081f28 80%);
+}
+#cameraTip svg,
+#cameraDest {
+  color: #95f5d2;
+}
+#cameraDest {
+  margin-left: auto;
+  font-size: 1.16em;
+}
+#tipTime {
+  position: absolute;
+  height: max(2px, 0.138em);
+  inset: auto 0.81em 0.11em;
+  background: linear-gradient(90deg, #42d5b9, #adffd3);
+  transform-origin: left;
 }
 body:not(.touch) .startTips .touchHint,
 .touch .startTips .desktopHint {
   display: none;
 }
-#attackTip .touchHint strong {
-  display: block;
+.touch .startTips b {
+  color: #ffd077;
+}
+/* Keep the guest prompt and throw gauge clear if the player grabs immediately. */
+@media (max-width: 1060px) {
+  body:not(.touch) #hud.minimal:is(.carrying, :has(#actions:not([hidden]))) .startTips {
+    bottom: 4.7em;
+  }
 }
 @media (max-width: 480px) {
   #hud.minimal .startTips {
     bottom: 4.7em;
   }
 }
-@keyframes tipIn {
+@media (prefers-reduced-motion: no-preference) {
+  .startTips {
+    animation: tipsEnter 0.24s cubic-bezier(0.16, 0.86, 0.28, 1) both;
+  }
+}
+@keyframes tipsEnter {
   from {
     opacity: 0;
+    transform: translateX(1em);
   }
 }

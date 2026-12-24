@@ -333,7 +333,7 @@ async function boot() {
     game.first = first
     chosen('firstPerson', first)
     chosen('thirdPerson', !first)
-    $('cameraTip').hidden = true
+    if (state === 'play') hints.dismissStart()
     // The menu keeps the character in view. reset() applies the selection before the first frame.
     if (state === 'play' && !scroll) {
       game.look = first ? 0.313 : 0.079
@@ -374,6 +374,14 @@ async function boot() {
   })
   press('sound', () => mute(!sound.muted))
   press('fullscreen', () => fullscreen())
+  $('padActions').addEventListener('pointerdown', (e) => {
+    if (
+      state === 'play' &&
+      e.target instanceof Element &&
+      e.target.closest('#tapHit,#tapPower,#tapDrop,#tapMoon,#tapSpecial')
+    )
+      hints.dismissStart()
+  })
   press('tapPause', () => change('pause'))
   press('tapView', () => {
     if (!game.smoke) setCamera(!game.first)
@@ -532,7 +540,10 @@ async function boot() {
     if (state !== 'play') return
     if (k === 'Space') game.smoke ? game.skip() : game.jump()
     if (k === 'KeyE') game.action()
-    if (/^Digit[1-4]$/.test(k)) game.attack(Number(k.slice(-1)))
+    if (/^Digit[1-4]$/.test(k)) {
+      hints.dismissStart()
+      game.attack(Number(k.slice(-1)))
+    }
     if (k === 'KeyR') game.reign.choose((game.reign.relic % 3) + 1)
     if (k === 'KeyG') game.throws.begin(k)
   })
@@ -547,6 +558,7 @@ async function boot() {
     (e) => {
       if (state !== 'play' || game.smoke || e.ctrlKey || e.metaKey || !e.deltaY) return
       e.preventDefault()
+      hints.dismissStart()
       const delta = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? innerHeight : 1)
       if (e.timeStamp - wheelTime > 160 || Math.sign(delta) !== Math.sign(wheelSum)) wheelSum = 0
       wheelTime = e.timeStamp
@@ -577,6 +589,7 @@ async function boot() {
       game.throws.begin('Middle')
     }
     if (e.button === 2) {
+      hints.dismissStart()
       if (game.carried) game.havoc.crush()
       else game.reign.push()
     }
