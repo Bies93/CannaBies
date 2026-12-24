@@ -78,7 +78,8 @@ export class Havoc {
     g.splat(n, x, z, sin(g.yaw) * 5, cos(g.yaw) * 5, 17, y, [0, 1, 0])
     this.crushed++
     g.combat.squeeze()
-    g.combat.impact(0.84)
+    g.throws.impacts.contacts.add('crush', [x, y, z], g.yaw)
+    g.combat.impact(0.94, 0.74)
     this.record('crush')
     let h = 0
     for (const other of g.guests) {

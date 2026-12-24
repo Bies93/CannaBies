@@ -41,7 +41,13 @@ void main(){
  vec2 p=abs(U);
  float a=1.-smoothstep(.01,1.,d);
  vec3 c=C.rgb;
- if(fx.x>37.5){
+ if(fx.x>38.5){
+   vec2 st=U*7.7+fx.z;
+   float fuel=.58*vapor(st)+.27*vapor(st*2.7)+.15*vapor(st*6.2);
+   float coal=smoothstep(.33,.66,fuel-.33*d-.21*fx.y);
+   c=mix(vec3(.096,.027,.014),vec3(1.,.192,.026),coal)+vec3(.69,.66,.097)*coal*coal;
+   a=(1.-smoothstep(.15,.92,d+.22*fuel))*(.45+.53*fuel);
+ }else if(fx.x>37.5){
    // Fold five facets around the vertical axis of the Christmas star.
    float sector=abs(mod(atan(U.x,U.y+.00001)+.6283185,1.256637)-.6283185);
    float edge=length(U)*(cos(sector)+2.52*sin(sector));

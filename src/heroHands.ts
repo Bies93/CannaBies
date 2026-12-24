@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector'
-import { propGrip } from './propGrip'
+import { propGrip, assisted, palmDepth } from './propGrip'
 import type { Game } from './game'
 import { Vector4, type P, type Scene, shader, clamp, pi, tau, sin, cos, tone } from './geo'
 import { bracer } from './ascension'
@@ -63,7 +63,15 @@ function makeHand(scene: Scene, s: number, hero: Hero) {
     digit = new HeroModel(leaf, hero === 'towel'),
     scale = 0.696
   if (hero === 'towel') {
-    g.surface(37, () => g.rod('fbf5eb', [0, 0.83, 0], [0, -0.038, 0], 0.061, 0.046, 16))
+    g.surface(37, () =>
+      g.line(
+        'fbf5eb',
+        (u) => [0, 0.83 - 0.868 * u, 0],
+        (u) => 0.061 - 0.015 * u,
+        24,
+        16,
+      ),
+    )
     towelHand(g, digit, s)
     g.surface(32, () => g.cyl('909ae9', 0, 0.116, 0, 0.074, 0.177, 0.067, 20))
     // The wristband carries the skill seal and the four Blood Moon charges.
@@ -89,6 +97,9 @@ function makeHand(scene: Scene, s: number, hero: Hero) {
     motion = new Vector4(0, 0, 0, 0)
   const sleeveGoal = new Vector4()
   mat.setVector4('gripTarget', sleeveGoal)
+  const digits = new Vector4()
+  mat.setVector4('strokePose', digits)
+  const heldPose = { time: -10, at: new Vector3(), turn: new Vector3(), curl: 0 }
   mat.setVector4('pose', pose)
   mat.setVector4('motion', motion)
   mat.setTexture('heroMap', heroTexture(scene))
@@ -100,7 +111,7 @@ function makeHand(scene: Scene, s: number, hero: Hero) {
     m.alwaysSelectAsActiveMesh = true
     m.renderingGroupId = 1
   }
-  return { base, knuckles, s, hero, mat, pose, motion, tiers, sleeveGoal }
+  return { base, knuckles, s, hero, mat, pose, motion, tiers, sleeveGoal, digits, heldPose }
 }
 
 export class FirstPersonHands {
@@ -125,10 +136,13 @@ export class FirstPersonHands {
     const lead = g.grip.weight > 0 ? Math.sign(g.grip.target.w) : 1
     const pull = g.leaf ? g.reign.castPose : 0,
       rush = g.leaf ? 0 : g.reign.castPose
-    for (const { base, knuckles, s, hero, pose, motion, tiers, sleeveGoal } of this.hands) {
+    for (const { base, knuckles, s, hero, pose, motion, tiers, sleeveGoal, digits, heldPose } of this.hands) {
       const on = visible && hero === g.character
       base.setEnabled(on)
-      if (!on) continue
+      if (!on) {
+        heldPose.time = -10
+        continue
+      }
       base.subMeshes[0].indexCount = tiers[g.reign.tier]
       pose.set(pull, rush, 1 - g.cooldown / g.cooldownMax, 0)
       motion.set(drop, rush, s, g.clock)
@@ -180,7 +194,7 @@ export class FirstPersonHands {
       if (cast && !g.holding && cast.kind === g.character) {
         const power = g.special.intensity
         if (cast.kind === 'joint') {
-          base.position.x -= s * 0.072 * power
+          base.position.x -= s * 0.034 * power
           base.position.y += 0.087 * power
           base.rotation.z += s * 0.91 * power
           base.rotation.y += s * 0.22 * power
@@ -204,21 +218,78 @@ export class FirstPersonHands {
       knuckles.rotation.x += (g.reign.field ? -0.61 : 0.49) * slash - 0.39 * draw
       if (s > 0) knuckles.rotation.x += 0.86 * g.havoc.squeeze + 0.14 * g.throws.winding - 0.51 * g.throws.swing
       knuckles.rotation.y = s * 0.107 * reach
-      const item = s > 0 && g.props.held
-      const grip = item ? g.grip.weight : 0
-      if (item) {
-        const { wrist, rotation, curl } = propGrip[item.kind]
-        const pull = g.throws.winding
-        const at = base.position,
-          turn = base.rotation
-        at.x += (wrist[0] + pull * 0.039 - at.x) * grip
-        at.y += (wrist[1] + 0.048 * pull + 0.011 * arm * sway + 0.006 * breathe - at.y) * grip
-        at.z += (wrist[2] - 0.064 * pull + 0.013 * front * sway - at.z) * grip
-        turn.x += (rotation[0] - 0.086 * pull - turn.x) * grip
-        turn.y += (rotation[1] + 0.102 * pull - turn.y) * grip
-        turn.z += (rotation[2] + 0.086 * pull - turn.z) * grip
-        knuckles.rotation.x += (curl - knuckles.rotation.x) * grip
+      const item = g.props.held
+      const two = item && assisted(item)
+      const carrying = item && (s > 0 || two) && !g.smoke
+      const pressure = g.grip.contact
+      let grip = carrying ? g.grip.weight : 0
+      const at = base.position,
+        turn = base.rotation
+      // Separate flexion at the first and second knuckles, thumb opposition,
+      // and the amount of fan. Their neutral positions vary by finger.
+      const holdingGuest = s > 0 && g.carried && !g.smoke
+      const lock = holdingGuest ? pressure : 0
+      digits.set(
+        0.12 + 0.19 * sway + 0.34 * slash + 0.42 * lock + 0.31 * g.havoc.squeeze,
+        0.075 + 0.27 * slash + 0.36 * lock,
+        0.08 + 0.58 * lock + 0.31 * g.havoc.squeeze,
+        0.07 + 0.11 * reach - 0.09 * lock,
+      )
+      if (carrying) {
+        const { anchor, rotation, curl, neck } = propGrip[item.kind]
+        const pull = g.throws.winding,
+          release = g.throws.extension
+        const yaw = rotation[1] * s + (two ? 0 : 0.092 * pull)
+        const pitch = rotation[0] - 0.083 * pull + 0.06 * release + 0.021 * sway * arm
+        const roll = s * rotation[2] + (two ? 0 : 0.057 * pull) + 0.023 * breathe
+        // Both palms are solved from one shared centre so they cannot
+        // drift apart as the view bobs, pitches or winds up a throw.
+        const dst = this.end
+        if (two) {
+          Quaternion.RotationYawPitchRollToRef(yaw, pitch, roll, this.twist)
+          if (item.round) dst.set(0, -palmDepth(item), 0.092).rotateByQuaternionToRef(this.twist, dst)
+          else dst.set(-s * palmDepth(item), 0.083, 0.207)
+          dst.set(g.grip.centre.x - dst.x, g.grip.centre.y - dst.y, g.grip.centre.z - dst.z)
+        } else
+          dst.set(
+            anchor[0] + pull * 0.041 - 0.041 * release,
+            anchor[1] + 0.049 * pull + 0.012 * arm * sway + 0.006 * breathe + 0.032 * release,
+            anchor[2] - 0.064 * pull + 0.012 * front * sway + 0.133 * release,
+          )
+        at.x += (dst.x - at.x) * grip
+        at.y += (dst.y - at.y) * grip
+        at.z += (dst.z - at.z) * grip
+        turn.x += (pitch - turn.x) * grip
+        turn.y += (yaw - turn.y) * grip
+        turn.z += Math.atan2(sin(roll - turn.z), cos(roll - turn.z)) * grip
+        const close = pressure * (1 - 0.18 * release)
+        knuckles.rotation.x += (-0.22 + (0.22 + curl) * close - knuckles.rotation.x) * grip
         knuckles.rotation.y *= 1 - grip
+        const flex = neck ? clamp(0.042 / palmDepth(item), 0.39, 0.68) : item.round ? 0.108 : 0.038
+        digits.set(
+          flex * close,
+          (neck ? 0.32 : 0.044) * close,
+          (neck ? 0.72 : item.round ? 0.43 : 0.19) * close,
+          neck ? 0.025 : 0.145 - 0.061 * close,
+        )
+        heldPose.time = t
+        heldPose.at.copyFrom(at)
+        heldPose.turn.copyFrom(turn)
+        heldPose.curl = knuckles.rotation.x
+      } else if (!g.holding && !g.smoke && t - heldPose.time < 0.19) {
+        const u = clamp((t - heldPose.time) / 0.19)
+        grip = 1 - u * u * (3 - 2 * u)
+        Vector3.LerpToRef(at, heldPose.at, grip, at)
+        turn.x += (heldPose.turn.x - turn.x) * grip
+        turn.y += (heldPose.turn.y - turn.y) * grip
+        const delta = heldPose.turn.z - turn.z
+        turn.z += Math.atan2(sin(delta), cos(delta)) * grip
+        knuckles.rotation.x += grip * (heldPose.curl - knuckles.rotation.x - 0.33 * sin(u * pi))
+        digits.w += 0.175 * sin(u * pi)
+      }
+      if (g.smoke) {
+        digits.set(0, 0, 0, 0)
+        heldPose.time = -10
       }
       const bend = Math.max(grip, cast?.kind === hero && !g.holding ? g.special.intensity : 0)
       sleeveGoal.w = 0

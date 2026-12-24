@@ -55,7 +55,7 @@ function jet(g: Game, s: Fire) {
     end = pt(s.end)
   const side: P = [cos(s.yaw), 0, -sin(s.yaw)]
   const forward: P = [sin(s.yaw), 0, cos(s.yaw)]
-  const charge = clamp(t * 6) * clamp((1.76 - t) * 7)
+  const charge = clamp(t * 6) * clamp((s.endAt + 0.2 - t) * 5)
   const base = add(start, mul(forward, 0.48))
   const delta = sub(end, base)
   const span = Math.hypot(...delta)
@@ -167,8 +167,8 @@ function saws(g: Game, s: Saws) {
 function spin(g: Game, s: Spin) {
   const p = g.player,
     t = s.age
-  const gain = clamp(t / 0.28) * clamp((1.82 - t) / 0.35)
-  const r = (1.87 + 0.34 * cos(t * 4.4) + clamp((t - 1.48) * 3) * 1.95) * gain
+  const gain = clamp(t / 0.28) * clamp((s.releaseAt + 0.34 - t) / 0.35)
+  const r = (1.87 + 0.34 * cos(t * 4.4) + clamp((t - s.releaseAt) * 3) * 1.95) * gain
   const steps = g.world.detail === 1 ? 26 : 51
   const yaw = g.camera.rotation.y
   // Rippling terry towels climb the vortex, leaving the central sightline clear.

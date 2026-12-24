@@ -34,12 +34,17 @@ export class Combat {
   private landing = 0
   private crush = 0
   kick = 0
+  side = 0
+  private blend = 1
   reset() {
     this.pose.set(0, 0, 0, 0)
     this.stains.set(0, 0, 0, 0)
+    this.side = 0
+    this.blend = 1
     this.freeze = this.recovery = this.kick = this.landing = this.crush = 0
   }
-  impact(power: number) {
+  impact(power: number, side = 0) {
+    if (power >= this.kick) this.side = side * power
     this.kick = Math.max(this.kick, power)
     if (this.recovery <= 0) this.freeze = Math.max(this.freeze, 0.028 + 0.047 * power)
   }
@@ -69,6 +74,8 @@ export class Combat {
     this.freeze -= hold
     this.recovery -= dt
     if (g.mode === 'free' && !g.smoke) dt -= hold * 0.77 * g.motionScale
+    this.side *= Math.exp(-dt * 13)
+    this.blend = 1 - Math.exp(-dt * 48)
     this.kick *= Math.exp(-dt * 11)
     this.crush = Math.max(0, this.crush - dt * 3.7)
     this.landing = Math.max(0, this.landing - dt * 3.3)
@@ -92,18 +99,23 @@ export class Combat {
       if (s.beat === 3) {
         const wind = pulse(t, 0.157, 0.29)
         const release = pulse(t - 0.155, 0.144, 0.49)
-        right = left = release - wind
-        twist = -0.42 * wind + 0.51 * release
-        weight = 0.78 * wind + 0.32 * release
+        // Plant the leading side, whip the trailing arm through, then
+        // counter-rotate the shoulders as the weight comes back up.
+        const recover = pulse(t - 0.37, 0.123, 0.27)
+        right = release - 0.89 * wind - 0.36 * recover
+        left = 1.04 * pulse(t - 0.201, 0.169, 0.429) - 0.64 * wind
+        twist = -0.61 * wind + 0.67 * release - 0.26 * recover
+        weight = 0.86 * wind + 0.41 * release + 0.17 * recover
       } else {
         const wind = pulse(t, 0.087, 0.19)
         const strike = pulse(t - 0.079, 0.121, 0.38)
-        const hand = strike - wind * 0.76
+        const settle = pulse(t - 0.22, 0.094, 0.233)
+        const hand = strike - wind * 0.76 - 0.19 * settle
         const side = s.beat === 1 ? 1 : -1
-        twist = side * (0.66 * strike - 0.47 * wind)
+        twist = side * (0.68 * strike - 0.52 * wind - 0.138 * settle)
         right = side > 0 ? hand : -0.25 * hand
         left = side < 0 ? hand : -0.25 * hand
-        weight = 0.42 * wind + 0.19 * strike
+        weight = 0.42 * wind + 0.19 * strike + 0.108 * settle
       }
     } else if (f) {
       const wind = pulse(f.age, 0.14, 0.29)
@@ -139,7 +151,7 @@ export class Combat {
         weight = 0.65 * cock + 0.41 * cut + 0.35 * catchBack
         twist = 0.36 * cut - 0.28 * cock
       } else {
-        const release = pulse(t - 1.406, 0.113, 0.342)
+        const release = pulse(t - special.releaseAt + 0.074, 0.113, 0.342)
         left = right = -0.59 * power + release
         twist = -0.42 * pulse(t, 0.109, 0.33) + 0.24 * release
         weight = 0.39 * power + 0.54 * release
@@ -158,6 +170,12 @@ export class Combat {
       right = twist = weight = 0
       left += 0.39 * g.throws.winding - 0.42 * g.throws.swing + 0.56 * g.havoc.squeeze
     }
-    return shape.set(twist, clamp(right, -1, 1), clamp(left, -1, 1), weight)
+    const k = g.holding || g.throws.swing ? 1 : this.blend
+    return shape.set(
+      shape.x + (twist - shape.x) * k,
+      shape.y + (clamp(right, -1, 1) - shape.y) * k,
+      shape.z + (clamp(left, -1, 1) - shape.z) * k,
+      shape.w + (weight - shape.w) * k,
+    )
   }
 }

@@ -93,7 +93,8 @@ export const heroMotion = `
      vec3 elbow=${pivot('elbow')};
      vec3 wrist=${pivot('wrist')};
      bool caught=abs(gripTarget.w)>.5&&grasp>.0;
-     bool leading=caught&&side==sign(gripTarget.w);
+     bool paired=gripTarget.w>5.5;
+     bool leading=caught&&(paired||side==sign(gripTarget.w));
      float reach=grasp*(caught?(leading?1.:.197):(side>0.?1.:.274));
      float motionPhase=stride*side*run;
      float drive=side>0.?strokePose.y:strokePose.z;
@@ -116,7 +117,7 @@ export const heroMotion = `
            curl-=action*(leafHero?.47:.82);
            if(leading){
              float grip=smoothstep(1.13,1.93,gripTarget.w);
-             curl-=grip*(.63+.27*curve)+.57*max(0.,gripTarget.w-2.);
+             curl-=grip*(.63+.27*curve)+.57*clamp(gripTarget.w-2.,0.,1.);
            }
            p.yz=hinge.yz+spin(curl)*(p.yz-hinge.yz);
            n.yz=spin(curl)*n.yz;
@@ -182,6 +183,7 @@ export const heroMotion = `
        float neck=(1.399-hip)*sin(${drawAngle})+${facePivot}*cos(${drawAngle});
        vec2 hold=spin(-${drawAngle})*vec2(.762+side*.047-hip,neck-.152);
        vec3 handle=leading?gripTarget.xyz:vec3(side*.173,hip+hold.x,hold.y);
+       if(paired&&leading)handle.x*=side;
        // Index and middle fingers hold the paper just ahead of the roach.
        // Place the wrist relative to that point, then solve the elbow as
        // for the glass. The other hand has already moved away at ignition.
@@ -208,20 +210,36 @@ export const heroMotion = `
        }else if(id>=9.&&leading&&gripTarget.w>3.5){
          vec3 local=position-wrist;
          bool pinchNeck=gripTarget.w<4.5;
+         bool roundGrip=gripTarget.w<6.5;
          float bend=smoothstep(.143,.315,-local.y);
+         vec3 basis=normal;
          if(id>=10.&&id<14.){
-           float curl=pinchNeck?.89*bend:.14*bend;
-           local.yz=vec2(-.15,.0)+spin(-curl)*(local.yz-vec2(-.15,.0));
-           local.x*=1.+.128*bend;
+           float len=leafHero?(side>.0?.189:.165):.191;
+           float fold=pinchNeck?(gripTarget.w>4.1?.76:1.):roundGrip?.225:.065;
+           float curl=fold*(.87+.081*(id-10.));
+           float mid=.54*curl*smoothstep(len+.021,len+.089,-local.y);
+           vec2 pivot=vec2(-len-.069,.009);
+           local.yz=pivot+spin(-mid)*(local.yz-pivot);
+           basis.yz=spin(-mid)*basis.yz;
+           float hinge=.74*curl*smoothstep(len-.039,len+.063,-local.y);
+           local.yz=vec2(-len,.0)+spin(-hinge)*(local.yz-vec2(-len,.0));
+           basis.yz=spin(-hinge)*basis.yz;
+           local.x*=1.+(pinchNeck?.071:.214)*bend;
+         }else if(id==14.){
+           float angle=side*(pinchNeck?.68:.34)*smoothstep(.067,.181,-local.y);
+           vec2 base=vec2(-side*.076,.018);
+           local.xz=base+spin(-angle)*(local.xz-base);
+           basis.xz=spin(-angle)*basis.xz;
          }
          if(pinchNeck){
            target=handle+vec3(-local.z,local.x,-local.y);
-           rotated=vec3(-normal.z,normal.x,-normal.y);
+           rotated=vec3(-basis.z,basis.x,-basis.y);
            target.xz=handle.xz+spin(.33)*(target.xz-handle.xz);
            rotated.xz=spin(.33)*rotated.xz;
          }else{
-           target=handle+vec3(local.x,local.z,-local.y);
-           rotated=vec3(normal.x,normal.z,-normal.y);
+           float cup=paired&&roundGrip?side*.814:0.;
+           target=handle+vec3(spin(cup)*local.xz,-local.y);
+           rotated=vec3(spin(cup)*basis.xz,-basis.y);
          }
        }else if(id>=9.&&!leading){
          vec3 local=position-wrist;

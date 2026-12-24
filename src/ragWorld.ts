@@ -1,7 +1,7 @@
 import type Jolt from 'jolt-physics'
 import type { Guest } from './gameplayCrowd'
 import type { Game } from './game'
-import { bounds } from './physics'
+import { bounds, pierEdge } from './layout'
 import { bowlAxis, bowlLip, glassRadius } from './cityBong'
 import { gravity } from './gameplayMotion'
 import { anatomy, joint, shape, startPose } from './ragRig'
@@ -35,7 +35,7 @@ export class RagWorld {
   get moving() {
     return this.debris.size > 0
   }
-  onSurface = (_guest: number, _tag: number, _point: P, _normal: P, _velocity: P) => {}
+  onSurface = (_guest: number, _tag: number, _point: P, _normal: P, _velocity: P, _part: number) => {}
   isProjectile = (_guest: number) => false
   constructor(
     private J: typeof Jolt,
@@ -89,7 +89,17 @@ export class RagWorld {
     // 0 = solid scenery, 1 = pavement, 2 = bowl lip, 3 = player. Contact
     // callbacks run under the physics lock, so only copy the first hit here.
     this.listener = new J.ContactListenerJS()
-    this.listener.OnContactValidate = () => J.ValidateResult_AcceptAllContactsForThisBodyPair
+    // The promenade still blocks people and props. Only airborne guests
+    // can clear the real rail and continue over the sea in winter.
+    let upperWall = 0
+    this.listener.OnContactValidate = (a, b) => {
+      if ((a === upperWall || b === upperWall) && g.world.christmas.enabled) {
+        const body = J.wrapPointer(a === upperWall ? b : a, J.Body)
+        const guest = Math.floor(body.GetUserData() / 16) - 1
+        if (guest >= 0 && this.isProjectile(guest)) return J.ValidateResult_RejectAllContactsForThisBodyPair
+      }
+      return J.ValidateResult_AcceptAllContactsForThisBodyPair
+    }
     this.listener.OnContactRemoved = () => {}
     const contact = (a: number, b: number, m: number, persistent: boolean) => {
       const first = J.wrapPointer(a, J.Body),
@@ -105,12 +115,23 @@ export class RagWorld {
       const n = manifold.mWorldSpaceNormal,
         sign = reversed ? -1 : 1,
         v = part.GetLinearVelocity()
+      // Contact velocity includes the sweep of a rotating foot/hand.
+      const centre = part.GetPosition(),
+        w = part.GetAngularVelocity()
+      const dx = p.GetX() - centre.GetX(),
+        dy = p.GetY() - centre.GetY(),
+        dz = p.GetZ() - centre.GetZ()
       this.onSurface(
         id,
         tag,
         [p.GetX(), p.GetY(), p.GetZ()],
         [sign * n.GetX(), sign * n.GetY(), sign * n.GetZ()],
-        [v.GetX(), v.GetY(), v.GetZ()],
+        [
+          v.GetX() + w.GetY() * dz - w.GetZ() * dy,
+          v.GetY() + w.GetZ() * dx - w.GetX() * dz,
+          v.GetZ() + w.GetX() * dy - w.GetY() * dx,
+        ],
+        part.GetUserData() % 16,
       )
     }
     this.listener.OnContactAdded = (a, b, m) => contact(a, b, m, false)
@@ -122,7 +143,8 @@ export class RagWorld {
     this.fixture(0, -0.25, midZ, halfWidth, 0.25, halfDepth, 0, 1)
     for (const sign of [-1, 1]) this.fixture(sign * (bounds.x + 0.2), 9, midZ, 0.2, 10, halfDepth)
     this.fixture(0, 9, bounds.z0 - 0.2, halfWidth, 10, 0.2)
-    this.fixture(0, 9, bounds.z1 + 0.2, halfWidth, 10, 0.2)
+    this.fixture(0, 0.45, pierEdge, halfWidth, 0.45, 0.055)
+    upperWall = J.getPointer(this.fixture(0, 9.95, bounds.z1 + 0.2, halfWidth, 9.05, 0.2))
     for (const o of g.town.objects)
       if (o.h > 0 && o.kind !== 'bong')
         this.byWall.set(o, this.fixture(o.x, o.h / 2, o.z, o.w, o.h / 2, o.d, o.r))

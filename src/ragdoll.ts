@@ -2,6 +2,7 @@ import type Jolt from 'jolt-physics'
 import type { Game } from './game'
 import type { Guest } from './gameplayCrowd'
 import { clamp, cos, sin, type P } from './geo'
+import { bounds } from './layout'
 import { gravity } from './gameplayMotion'
 import { bowlAxis, bowlLip } from './cityBong'
 import { palette } from './ragRig'
@@ -50,7 +51,7 @@ export class Ragdolls {
     // Called while Jolt has locked the world. Queue gameplay changes until
     // the end of the substep. Limbs may strike independently in one frame.
     this.world.isProjectile = (id) => !!this.active.get(id)?.flight
-    this.world.onSurface = (id, tag, point, normal, velocity) => {
+    this.world.onSurface = (id, tag, point, normal, velocity, part) => {
       const a = this.active.get(id)
       if (!a || a === this.pin || a.stand > 0 || a.basket) return
       if (a.impact && !(a.impact.rim && tag === 2)) return
@@ -68,15 +69,21 @@ export class Ragdolls {
           dot(velocity, bowlAxis) < 0
         ) {
           a.basket = true
-        } else if (!a.impact)
+        } else if (!a.impact) {
+          // Give a glancing limb time to fold around the contact under
+          // Jolt constraints. A direct torso impact transfers energy sooner.
+          const incident = Math.max(0, -dot(velocity, normal))
+          const load = clamp(incident / 16)
+          const limb = part >= 4
           a.impact = {
             point,
             normal,
             velocity,
-            delay: 0.072,
+            delay: 0.102 - 0.051 * load + (limb ? 0.042 : part === 3 ? 0.008 : 0),
             surface: tag !== 1,
             rim: tag === 2 && axial > 0.018,
           }
+        }
       } else if (tag === 1) {
         if (velocity[1] < -2.65) this.noise = Math.max(this.noise, -velocity[1])
         if (a.age > 0.06) a.launched = false
@@ -436,14 +443,21 @@ export class Ragdolls {
     const g = this.g,
       [x, y, z] = h.point,
       [vx, vy, vz] = h.velocity
-    g.splat(a.n, x, z, vx, vz, Math.hypot(vx, vy, vz), y, h.normal)
+    const incident = Math.max(0, -dot(h.velocity, h.normal))
+    const speed = Math.hypot(vx, vy, vz)
+    const power = Math.min(32, 0.42 * speed + 0.58 * incident)
+    g.splat(a.n, x, z, vx, vz, power, y, h.normal)
     const spin = a.flight?.spin
+    if (spin) g.throws.impacts.contacts.add('spray', h.point, Math.atan2(vx, vz))
     if (spin) g.reign.spellKills++
     else g.throws.splats++
     const charged = (a.flight?.charge ?? 0) >= 1
     g.demolition.hit({ x, z }, charged ? 2.36 : 0.39, charged ? 2.65 : 1.75)
     if (charged) g.throws.impacts.blast(x, y, z)
-    if (Math.hypot(g.player.x - x, g.player.z - z) < 11) g.combat.impact(charged ? 0.86 : 0.54)
+    if (Math.hypot(g.player.x - x, g.player.z - z) < 11) {
+      const side = clamp(((x - g.player.x) * cos(g.yaw) - (z - g.player.z) * sin(g.yaw)) * 0.28, -1, 1)
+      g.combat.impact((charged ? 0.86 : 0.58) * (0.54 + 0.46 * clamp(power / 16)), side)
+    }
     g.reign.impact(x, z)
     const points = (h.surface ? 150 : 100) + (charged ? 75 : 0)
     g.points += points
@@ -504,13 +518,24 @@ export class Ragdolls {
       const right: P = [cos(g.yaw) * 0.082, 0, -sin(g.yaw) * 0.082]
       for (const side of [-1, 1]) {
         const end: P = [x + side * right[0], y + 0.1 * side, z + side * right[2]]
-        const len = 0.042 + 0.065 * energy
+        const len = a.flight.spin ? 0.094 : 0.042 + 0.065 * energy
         const start: P = [
           end[0] - v[0] * len,
           end[1] - v[1] * len - 0.5 * gravity * len * len,
           end[2] - v[2] * len,
         ]
-        g.fx.strip(start, end, [0, 0.01, 0], [0, 0.13, 0], 0, 1, hue, 0.23 + 0.61 * energy, 22, g.clock)
+        g.fx.strip(
+          start,
+          end,
+          [0, 0.01, 0],
+          [0, 0.13, 0],
+          0,
+          1,
+          hue,
+          a.flight.spin ? 0.65 : 0.23 + 0.61 * energy,
+          a.flight.spin ? 36 : 22,
+          g.clock,
+        )
       }
     }
     if (!a.stand) {
@@ -533,7 +558,7 @@ export class Ragdolls {
       n.motion.set(0, 0, 0, g.clock)
     }
     palette(n, rig.bodies, rig.parts, (1 - stand) * ease(a.blend / 0.068))
-    g.fx.shadow(x, z, n.size * 1.19, n.lift)
+    if (z <= bounds.z1 + 0.68) g.fx.shadow(x, z, n.size * 1.19, n.lift)
     if (stand >= 1) {
       this.stop(n)
       n.mode = 'free'
@@ -566,9 +591,22 @@ export class Ragdolls {
         a.blend += step
         // The chest moves less than the catch volume per substep even
         // at full charge. Ordinary unassisted throws count too.
-        if (a.flight && !a.flight.spin && !a.impact && !a.basket && g.world.christmas.enabled) {
+        if (a.flight && !a.impact && !a.basket && g.world.christmas.enabled) {
           const chest = a.rig.bodies[2].GetPosition()
-          if (chest.GetY() > 6 && chest.GetZ() > 13) {
+          if (chest.GetZ() > bounds.z1 + 0.97 && chest.GetY() < -0.115) {
+            const sx = chest.GetX(),
+              sz = chest.GetZ()
+            this.stop(a.n)
+            a.n.mode = 'splashed'
+            a.n.respawn = 3.5
+            a.n.dissolve.w = 0
+            a.n.mesh.setEnabled(false)
+            g.crowd.sound.hush(a.n)
+            g.throws.impacts.contacts.add('spray', [sx, -0.14, sz], g.yaw)
+            g.sound.play('wave', 0.36, 1.34)
+            continue
+          }
+          if (!a.flight.spin && chest.GetY() > 1.32 && chest.GetZ() > bounds.z1 + 6) {
             const dir = g.world.christmas.flight.hit(
               g,
               g.clock - this.debt,
@@ -579,7 +617,7 @@ export class Ragdolls {
             if (dir) {
               a.flight.santa = false
               for (const body of a.rig.bodies) {
-                this.world.launch(body, dir * 3.1, 3.98, -7.76)
+                this.world.launch(body, dir * 2.92, 5.96, -12.85)
                 this.world.spin(body, -6.8, dir * 3.7, dir * 1.1)
               }
             }

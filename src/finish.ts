@@ -1,6 +1,7 @@
 import { PostProcess } from '@babylonjs/core/PostProcesses/postProcess'
 import { Effect } from '@babylonjs/core/Materials/effect'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture'
+import { Vector3 } from '@babylonjs/core/Maths/math.vector'
 import type { Game } from './game'
 const head = `
 precision highp float;
@@ -76,15 +77,26 @@ Effect.ShadersStore.beachColorPixelShader =
   `
 uniform sampler2D beauty,contact;
 uniform float strength;
+uniform vec4 heat;
 void main(){
  vec2 uv=vUV-.5;
  float radial=dot(uv,uv);
- vec3 c=texture2D(beauty,vUV).rgb;
+ // Reuse the colour pass for a local shimmer around the beam tip.
+ vec2 sampleUV=vUV;
+ if(heat.w>0.){
+   vec2 local=(vUV-heat.xy)*vec2(pixel.y/pixel.x,1.);
+   float hot=1.-smoothstep(.0,.017,dot(local,local));
+   if(hot>0.){
+     float air=sin(237.*local.y-heat.z*13.+sin(57.*local.x))+sin(local.x*86.+heat.z*7.);
+     sampleUV+=hot*heat.w*vec2(.00085*air,.00139*cos(air*2.7+local.y*94.-heat.z*9.));
+   }
+ }
+ vec3 c=texture2D(beauty,sampleUV).rgb;
  // A restrained mid-frequency boost makes roughness and cloth fibres legible
  // after multisampling and upscaling. Clamp along luminous silhouette edges.
  vec2 texel=pixel*.453;
- vec3 box=texture2D(beauty,vUV+vec2(texel.x,0.)).rgb+texture2D(beauty,vUV-vec2(texel.x,0.)).rgb;
- box+=texture2D(beauty,vUV+vec2(0.,texel.y)).rgb+texture2D(beauty,vUV-vec2(0.,texel.y)).rgb;
+ vec3 box=texture2D(beauty,sampleUV+vec2(texel.x,0.)).rgb+texture2D(beauty,sampleUV-vec2(texel.x,0.)).rgb;
+ box+=texture2D(beauty,sampleUV+vec2(0.,texel.y)).rgb+texture2D(beauty,sampleUV-vec2(0.,texel.y)).rgb;
  vec3 contrast=c-box*.25;
  // Local sharpening falls off at high-contrast edges to avoid halos.
  float gain=.46/(1.+16.*dot(contrast,contrast));
@@ -124,7 +136,7 @@ export class Finish {
       const p = new PostProcess(
         name,
         name,
-        ['pixel', 'strength', 'lens'],
+        ['pixel', 'strength', 'lens', 'heat'],
         name === 'beachColor' ? ['beauty', 'contact'] : name === 'beachBright' ? ['cameraDepth'] : [],
         size,
         cam,
@@ -162,7 +174,17 @@ export class Finish {
     const y = add('beachBlur', 0.38)
     y.onApply = (e) => e.setFloat2('pixel', 0, 1 / y.height)
     const final = add('beachColor', 0.38)
+    const tip = new Vector3()
     final.onApply = (e) => {
+      const cast = g.special.active
+      let energy = 0
+      if (cast?.kind === 'joint' && cast.age > 0.2 && !g.smoke && g.motionScale) {
+        const { x, y, z } = cast.end
+        Vector3.TransformCoordinatesFromFloatsToRef(x, y, z, cam.getTransformationMatrix(), tip)
+        if (tip.z > 0 && tip.z < 1 && Math.hypot(x - cast.from.x, z - cast.from.z) > 1.1)
+          energy = g.special.intensity * g.motionScale
+      }
+      e.setFloat4('heat', 0.5 + 0.5 * tip.x, 0.5 + 0.5 * tip.y, g.clock, energy)
       e.setTextureFromPostProcess('beauty', bright)
       e.setTextureFromPostProcess('contact', x)
       e.setFloat('strength', this.strength)

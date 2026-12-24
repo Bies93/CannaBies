@@ -193,9 +193,9 @@ export class SpellArt {
       t = g.clock
     const smoke = g.smoke ? sin(pi * clamp(g.smoke / g.smokeDuration)) : 0
     this.eclipseTime = Math.max(0, this.eclipseTime - dt)
-    // Keep the harbour at sunset through every level. Only C gives the
+    // Keep the harbour at sunset through every level. Only the blood moon gives the
     // sky a short red tint in sync with the wave leaving the player.
-    const moon = menu ? 0 : 0.49 * sin((pi * this.eclipseTime) / 1.8) ** 2 * g.motionScale
+    const moon = menu ? 0 : 0.59 * sin((pi * this.eclipseTime) / 1.8) ** 2 * g.motionScale
     const power = menu ? 0 : r.tier * 0.25
     if (menu) sigil.set(0.14, 0, 0, 0)
     else

@@ -723,8 +723,7 @@ export class Game {
     for (const n of this.guests) if (n.mode === 'free') this.crowd.draw(n, menu)
     this.grip.prepare(this, dt)
     this.throws.pose()
-    if (this.props.held)
-      this.grip.target.w = this.props.held.kind === 'bottle' || this.props.held.kind === 'cone' ? 4 : 5
+    if (this.props.held) this.grip.poseProp(this, this.props.held)
     if (!menu) this.combat.animate(this, this.reign.strike)
     this.drawHero(dt, menu)
     this.cameraView(menu, dt)
@@ -766,7 +765,7 @@ export class Game {
       this.switchDelay = 0.26
     }
     this.switchDelay = Math.max(0, this.switchDelay - dt)
-    const pop = 0.096 * sin((pi * this.switchDelay) / 0.26)
+    const pop = (this.holding ? 0 : 0.096) * sin((pi * this.switchDelay) / 0.26)
     h.scaling.set(1 - pop, 1 + pop, 1 - pop)
     if (menu) {
       h.position.set(1.15, 0.016 + 0.017 * sin(this.clock * 2.26), -9.6)

@@ -18,9 +18,17 @@ export type Blade = {
   gone: boolean
 }
 type Base = { age: number; hits: number; reach: number; touched: Set<number>; pulse: number }
-export type Fire = Base & { kind: 'joint'; from: Tip; end: Tip; yaw: number; width: number; lastBurn?: Tip }
+export type Fire = Base & {
+  kind: 'joint'
+  from: Tip
+  end: Tip
+  yaw: number
+  width: number
+  lastBurn?: Tip
+  endAt: number
+}
 export type Saws = Base & { kind: 'leaf'; from: Tip; yaw: number; blades: Blade[]; returns: number }
-export type Spin = Base & { kind: 'towel'; guests: Set<Guest>; released: boolean }
+export type Spin = Base & { kind: 'towel'; guests: Set<Guest>; released: boolean; releaseAt: number }
 export type Cast = Fire | Saws | Spin
 
 const ease = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t))
@@ -40,6 +48,7 @@ function contact(a: Tip, b: Tip, p: Point, y: number, r: number, vertical: numbe
 
 export class Special {
   active?: Cast
+  private outgoing: Cast[] = []
   private cooldown = { joint: 0, leaf: 0, towel: 0 }
   constructor(private g: Game) {}
   get wait() {
@@ -52,19 +61,38 @@ export class Special {
     const s = this.active
     if (!s || s.kind !== this.g.character) return 0
     if (s.kind === 'leaf') return sin(pi * clamp(s.age / 0.58))
-    return ease(s.age / 0.21) * (1 - ease((s.age - 1.42) / 0.33))
+    const release = s.kind === 'towel' ? s.releaseAt : s.endAt
+    return ease(s.age / 0.21) * (1 - ease((s.age - release + 0.06) / (s.kind === 'towel' ? 0.37 : 0.23)))
   }
   get rotation() {
     const s = this.active
-    return s?.kind === 'towel' && this.g.towel ? tau * 3 * ease((s.age - 0.1) / 1.56) : 0
+    if (s?.kind !== 'towel' || !this.g.towel) return 0
+    // Release on the current frame of the spin. A Hermite coast keeps the
+    // angular velocity continuous and brings the feet back to facing forward.
+    const u = clamp((Math.min(s.age, s.releaseAt) - 0.1) / 1.56)
+    const turns = 3 * ease(u)
+    if (!s.released) return tau * turns
+    const v = clamp((s.age - s.releaseAt) / 0.34)
+    const momentum = (18 * u * (1 - u) * 0.34) / 1.56
+    const stop = Math.max(Math.ceil(turns), Math.round(turns + momentum * 0.55))
+    return tau * (turns + (stop - turns) * ease(v) + momentum * v * (1 - v) ** 2)
   }
   reset() {
-    this.active = undefined
+    this.cancel()
     this.recharge()
   }
   // No occupied hand or guest is transferred to a spell. A cutscene
   // releases swirling guests back to ordinary ragdoll physics.
   cancel() {
+    this.active = undefined
+    this.outgoing.length = 0
+  }
+  // The hero may change instantly, but launched projectiles keep their
+  // own lifetime. Channelled effects dissipate without orphaning guests.
+  private retire(s: Cast) {
+    if (s.kind === 'towel') this.fling(s)
+    if (s.kind === 'joint') s.endAt = Math.min(s.age, s.endAt)
+    this.outgoing.push(s)
     this.active = undefined
   }
   recharge() {
@@ -76,13 +104,13 @@ export class Special {
     if (g.finished || g.smoke || g.havoc.crushing || g.throws.aiming || g.movement.diving) return
     if (g.holding) return g.say('Für ' + this.name + ' brauchst du freie Hände.', 0.95, true)
     if (this.active?.kind === 'towel' && !this.active.released && g.towel) {
-      if (this.active.age > 0.33) this.active.age = 1.48
+      this.active.releaseAt = Math.min(this.active.releaseAt, Math.max(0.33, this.active.age + 0.046))
       return
     }
     if (this.wait > 0) return g.say(this.name + ' · Noch ' + Math.ceil(this.wait) + ' s', 0.73, true)
     if (this.active) {
       if (this.active.kind === h) return
-      if (this.active.kind === 'towel') this.fling(this.active)
+      this.retire(this.active)
     }
     g.reign.interruptStrike()
     this.cooldown[h] = specials[h].seconds * g.reign.recovery
@@ -95,6 +123,7 @@ export class Special {
         ...base,
         kind: h,
         reach: 12.3 * (1 + boost),
+        endAt: 1.56,
         width: 0.69 + 0.32 * boost,
         from,
         end: from,
@@ -107,7 +136,14 @@ export class Special {
       this.active = { ...base, kind: h, reach: 9.6 * (1 + boost), blades, from, yaw, returns: 0 }
       g.sound.cue('briar')
     } else {
-      this.active = { ...base, kind: h, reach: 4.7 * (1 + boost), guests: new Set(), released: false }
+      this.active = {
+        ...base,
+        kind: h,
+        reach: 4.7 * (1 + boost),
+        guests: new Set(),
+        released: false,
+        releaseAt: 1.48,
+      }
       g.sound.play('vortex', 0.73, 0.86)
       g.sound.play('bubble', 0.41, 1.49)
     }
@@ -122,7 +158,13 @@ export class Special {
       if (!contact(from, to, n, y, width + 0.14, fire ? 1.09 : 0.78) || !g.town.sight(from, n, from.y, y))
         continue
       if (!s.hits) g.combat.impact(0.48)
-      g.reign.destroy(n, hue, from, returning ? 165 : 110)
+      const angle = Math.atan2(to.x - from.x, to.z - from.z)
+      g.reign.destroy(n, hue, from, returning ? 165 : 110, {
+        kind: fire ? 'fire' : 'blade',
+        angle,
+        tilt: returning ? -1 : 1,
+        speed: fire ? 9.8 : returning ? 18 : 15,
+      })
       if (returning && s.kind === 'leaf') s.returns++
       s.hits++
     }
@@ -255,13 +297,13 @@ export class Special {
     if (s.released) return
     const g = this.g,
       p = g.player
-    if (s.age >= 1.48) {
+    if (s.age >= s.releaseAt) {
       this.fling(s)
       return
     }
     const r = s.reach * ease((s.age - 0.04) / 0.32)
     if (r < 0.1) return
-    const cap = g.world.detail === 1 ? 4 : g.world.detail === 2 ? 6 : 8
+    const cap = 8
     const rate = ease(s.age / 0.52)
     for (const n of g.guests) {
       if (s.guests.size >= cap) break
@@ -307,6 +349,7 @@ export class Special {
     if (s.released) return
     const g = this.g,
       p = g.player
+    s.releaseAt = Math.min(s.releaseAt, s.age)
     s.released = true
     for (const n of s.guests) {
       if (n.mode !== 'ragdoll') continue
@@ -323,14 +366,23 @@ export class Special {
   tick(dt: number) {
     const g = this.g
     for (const h of ['joint', 'leaf', 'towel'] as const) this.cooldown[h] = Math.max(0, this.cooldown[h] - dt)
+    for (let i = this.outgoing.length - 1; i >= 0; i--) {
+      const c = this.outgoing[i]
+      c.age += dt
+      c.pulse -= dt
+      if (c.kind === 'leaf') this.blades(c)
+      if (this.done(c)) {
+        this.end(c)
+        this.outgoing.splice(i, 1)
+      }
+    }
     const s = this.active
     if (!s) return
     const prev = s.age
     s.age += dt
     s.pulse -= dt
     if (s.kind !== 'leaf' && (g.character !== s.kind || g.holding || g.movement.diving)) {
-      if (s.kind === 'towel') this.fling(s)
-      this.active = undefined
+      this.retire(s)
       return
     }
     if (prev < 0.18 && s.age >= 0.18) {
@@ -341,20 +393,30 @@ export class Special {
     if (s.kind === 'joint') this.jet(s, dt)
     else if (s.kind === 'leaf') this.blades(s)
     else this.spin(s, dt)
-    if (s.age >= 1.82 || (s.kind === 'leaf' && s.blades.every((b) => b.gone))) {
-      if (s.hits > 1 && s.kind !== 'towel')
-        g.say(
-          specials[s.kind].name +
-            ' · ' +
-            s.hits +
-            ' Treffer' +
-            (s.kind === 'leaf' && s.returns ? ' · Rückflug +' + 55 * s.returns : ''),
-          1.1,
-        )
+    if (this.done(s)) {
+      this.end(s)
       this.active = undefined
     }
   }
+  private done(s: Cast) {
+    if (s.kind === 'towel') return s.age >= s.releaseAt + 0.34
+    if (s.kind === 'joint') return s.age >= s.endAt + 0.2
+    return s.age >= 1.82 || s.blades.every((b) => b.gone)
+  }
+  private end(s: Cast) {
+    const g = this.g
+    if (s.hits > 1 && s.kind !== 'towel')
+      g.say(
+        specials[s.kind].name +
+          ' · ' +
+          s.hits +
+          ' Treffer' +
+          (s.kind === 'leaf' && s.returns ? ' · Rückflug +' + 55 * s.returns : ''),
+        1.1,
+      )
+  }
   draw() {
+    for (const c of this.outgoing) drawSpecial(this.g, c)
     if (this.active) drawSpecial(this.g, this.active)
   }
 }

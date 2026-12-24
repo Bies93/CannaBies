@@ -1,4 +1,5 @@
-import { propGrip } from './propGrip'
+import type { LooseBody } from './gameplayProps'
+import { propGrip, assisted, palmDepth } from './propGrip'
 import type { Game } from './game'
 import type { Guest } from './gameplayCrowd'
 import { clamp, cos, sin, V, Vector4, type P } from './geo'
@@ -18,7 +19,35 @@ export class Grip {
     return this.elapsed < this.duration * 0.88 && this.pull
   }
   private palm = new V()
-  readonly viewContact = new V()
+  readonly centre = new V()
+  private retreat = new V()
+  private local = new V()
+  get contact() {
+    return smooth((this.elapsed / this.duration - 0.36) / 0.64)
+  }
+  poseProp(g: Game, item: LooseBody) {
+    const pose = propGrip[item.kind]
+    this.target.w = pose.code
+    if (!assisted(item)) return
+    const ball = item.round
+    const k = g.throws.winding
+    const release = g.throws.extension
+    const sway = g.run * g.motionScale
+    const bob = Math.sin(g.step * 2) * sway
+    // Bring both elbows back before a chest pass. The model and the camera
+    // gloves use the same release phase, independent of the frame rate.
+    this.target.set(
+      ball ? 0.723 * item.r + 0.032 : 0.173,
+      g.at.rig.z - (ball ? 0.355 : 0.317) + 0.027 * bob + 0.138 * k,
+      0.578 - 0.13 * k + 0.202 * release,
+      pose.code,
+    )
+    this.centre.set(
+      pose.anchor[0] + 0.013 * sin(g.step) * sway,
+      pose.anchor[1] + 0.015 * bob + 0.007 * sin(g.clock * 2) * g.motionScale + 0.046 * k + 0.028 * release,
+      pose.anchor[2] + 0.011 * bob - 0.068 * k + 0.152 * release,
+    )
+  }
   clear() {
     this.weight = this.target.w = this.elapsed = 0
     this.pull = this.airCatch = false
@@ -72,14 +101,18 @@ export class Grip {
     const ux = x - g.at.rig.w,
       uy = y - g.at.rig.z,
       uz = z - (g.leaf ? 0.076 : 0)
-    const palmDepth = 0.167 / Math.max(0.19, Math.hypot(ux, uy, uz))
-    let hx = x + ux * palmDepth,
-      hy = y + uy * palmDepth - 0.016,
-      hz = z + uz * palmDepth
+    const clearance = 0.167 / Math.max(0.19, Math.hypot(ux, uy, uz))
+    let hx = x + ux * clearance,
+      hy = y + uy * clearance - 0.016,
+      hz = z + uz * clearance
     if (item) {
       const shape = propGrip[item.kind]
       // Same bind-frame palm used by the world model and its shadow.
-      if (shape.neck) {
+      if (assisted(item)) {
+        hx = 0
+        hy = y + (item.round ? item.r * 0.69 : item.spec.h) + 0.047
+        hz = z + 0.159
+      } else if (shape.neck) {
         hx = x - (item.kind === 'cone' ? 0.161 : 0.13)
         hy = y - shape.neck
         hz = z + 0.136
@@ -91,12 +124,18 @@ export class Grip {
     }
     // Match the forward lean, counter-rotation and bank of the animated torso.
     const cycle = sin(g.step),
-      twist = g.run * 0.084 * cycle
+      twist = g.run * 0.084 * cycle + g.combat.pose.x
     ;[hx, hz] = [hx * cos(twist) - hz * sin(twist), hx * sin(twist) + hz * cos(twist)]
-    const lean = g.run * 0.119 + 0.084 * g.movement.sprint + 0.037 * this.weight - 0.065 * g.movement.jumpPose
+    const lean =
+      0.23 * Math.max(0, g.combat.pose.w) +
+      0.119 * Math.max(0, -g.combat.pose.w) +
+      g.run * 0.119 +
+      0.084 * g.movement.sprint +
+      0.037 * this.weight -
+      0.065 * g.movement.jumpPose
     const hip = g.at.rig.x
     ;[hy, hz] = [hip + (hy - hip) * cos(lean) - hz * sin(lean), (hy - hip) * sin(lean) + hz * cos(lean)]
-    const bank = -g.lateral * 0.157 + 0.058 * cycle * g.run
+    const bank = -0.141 * g.combat.pose.x - g.lateral * 0.157 + 0.058 * cycle * g.run
     ;[hx, hy] = [hx * cos(bank) - (hy - hip) * sin(bank), hip + hx * sin(bank) + (hy - hip) * cos(bank)]
     const pace = smooth((g.run - 0.35) / 0.65)
     const air = smooth((Math.abs(cos(g.step)) - 0.193) / 0.783) * pace
@@ -105,21 +144,20 @@ export class Grip {
       g.run *
       (-0.058 - 0.057 * pace + air * (0.149 + 0.048 * g.movement.sprint)) *
       (1 - g.movement.jumpPose)
+    hy +=
+      0.009 * (1 - g.run) * sin(g.clock * 2.16) -
+      0.168 * Math.max(0, g.combat.pose.w) * (1 - g.movement.jumpPose)
     const palm = this.palm
     palm.set(p.x + cos(g.yaw) * hx + sin(g.yaw) * hz, p.y + hy, p.z - sin(g.yaw) * hx + cos(g.yaw) * hz)
     if (!g.at.mesh.layerMask) {
       // In tight spaces and first person use the visible glove in eye space.
       const glove = g.cam.handRig.hands[g.heroIndex * 2 + 1].base
       const world = glove.computeWorldMatrix(true)
-      if (item) {
+      if (item && assisted(item)) {
+        V.TransformCoordinatesToRef(this.centre, g.camera.getWorldMatrix(), palm)
+      } else if (item) {
         const shape = propGrip[item.kind]
-        V.TransformCoordinatesFromFloatsToRef(
-          0,
-          -shape.depth,
-          item.kind === 'parcel' ? 0.179 : 0.092,
-          world,
-          palm,
-        )
+        V.TransformCoordinatesFromFloatsToRef(0, -palmDepth(item), 0.092, world, palm)
         if (shape.neck) {
           const { x: look, y: yaw } = g.camera.rotation
           const length = shape.neck * shape.scale
@@ -139,9 +177,6 @@ export class Grip {
     palm.x = this.start[0] + (palm.x - this.start[0]) * t
     palm.y = this.start[1] + (palm.y - this.start[1]) * t + arc
     palm.z = this.start[2] + (palm.z - this.start[2]) * t
-    // The view model always stays in the glove. Retract the actual
-    // launch point at a wall, so throws cannot start inside scenery.
-    if (item) this.viewContact.copyFrom(palm)
     // Retract on the player's side of the obstruction. A moving anchor must
     // not drag a shoulder through a wall, even during a very fast turn.
     const dx = palm.x - p.x,
@@ -155,8 +190,37 @@ export class Grip {
           palm.y - (item?.spec.h ?? 0.29),
         )
       ) {
-        palm.x = p.x + (dx * (i - 1)) / 12
-        palm.z = p.z + (dz * (i - 1)) / 12
+        // Move the wrists with a blocked anchor, in the same frame as the
+        // physical body. Keep big props below the sightline at close range.
+        let f = (i - 1) / 12
+        // Refine only the blocked segment. Whole 1/12 steps are visible
+        // as jumps when a large prop is close to the camera.
+        if (item) {
+          let blocked = i / 12
+          for (let j = 0; j < 4; j++) {
+            const mid = (f + blocked) * 0.5
+            if (g.town.clear(p.x + dx * mid, p.z + dz * mid, item.r, palm.y - item.spec.h)) f = mid
+            else blocked = mid
+          }
+        }
+        const delta = this.retreat.set(dx * (f - 1), 0, dz * (f - 1))
+        if (item && !this.inTransit) {
+          if (!g.at.mesh.layerMask) {
+            // Retract towards a point below the eye. With a fixed drop,
+            // looking up at the railing can put the eye inside the ball.
+            const rest = g.camera.position.y - Math.max(0.45, Math.max(item.r, item.spec.h) + 0.16)
+            delta.y = Math.min(-0.12, rest - palm.y) * (1 - f)
+            V.TransformNormalToRef(delta, g.camera.getViewMatrix(), this.local)
+            const rig = g.cam.handRig.hands
+            for (let j = assisted(item) ? 0 : 1; j < 2; j++)
+              rig[g.heroIndex * 2 + j].base.position.addInPlace(this.local)
+          } else {
+            // The paired grip is mirrored about the torso centre.
+            if (!assisted(item)) this.target.x += delta.x * cos(g.yaw) - delta.z * sin(g.yaw)
+            this.target.z += delta.x * sin(g.yaw) + delta.z * cos(g.yaw)
+          }
+        }
+        palm.addInPlace(delta)
         break
       }
     }

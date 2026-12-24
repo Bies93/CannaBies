@@ -286,7 +286,9 @@ export class CameraRig {
     const speedFov =
       0.045 * this.velocity ** 2 +
       0.027 * g.reign.castPose -
-      0.082 * g.combat.kick -
+      0.067 * g.combat.kick -
+      0.022 * Math.max(0, g.combat.pose.w) +
+      0.027 * g.combat.landingRecoil -
       0.052 * g.throws.power +
       0.037 * g.throws.swing -
       0.042 * g.havoc.squeeze
@@ -303,7 +305,7 @@ export class CameraRig {
       g.yaw -
         ((shoulder - aside * 1.27) * ((g.leaf ? 0.109 : 0.092) + 0.038 * nearShoulder) * offset) / relative +
         shake * 0.014 * cos(g.clock * 37.2),
-      (this.bank + 0.014 * g.combat.pose.x) * g.motionScale,
+      (this.bank + 0.014 * g.combat.pose.x + 0.028 * g.combat.side) * g.motionScale,
     )
     const tight = space * follow < threshold
     if (tight) g.at.mesh.layerMask = 0

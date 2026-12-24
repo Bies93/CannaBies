@@ -2,6 +2,7 @@ import { shader, V, type Mesh, type P, cos, sin, pi, clamp } from './geo'
 import { Quaternion, Vector4 } from '@babylonjs/core/Maths/math.vector'
 import type { Game } from './game'
 import type { Guest } from './gameplayCrowd'
+import { bounds } from './layout'
 import { dist } from './physics'
 import { chip } from './fx'
 import { propGrip } from './propGrip'
@@ -32,6 +33,8 @@ export type LooseBody = {
   idle: number
   waveSeen: number
   respawn: number
+  handoff?: number
+  inbound?: boolean
   gift?: boolean
   thrown: boolean
 }
@@ -130,8 +133,11 @@ export class LooseObjects {
       b.y = y + 0.51 + i * 0.21
       b.z = z - 0.68
       b.vx = (i - 1) * 3.95 + dir * 1.14
-      b.vy = 2.1 + (i % 2) * 2.6
-      b.vz = -2.92 - 1.42 * i
+      // The flight lane is offshore. Lob each parcel independently back
+      // over the railing before handing control to street collisions.
+      b.inbound = true
+      b.vy = 5.91 + (i % 2) * 1.51
+      b.vz = -12.56 - 1.56 * i
       b.lean = (i - 1) * 1.45
       b.spin = dir * (6 + i)
       b.mesh.position.set(b.x, b.y, b.z)
@@ -140,6 +146,8 @@ export class LooseObjects {
   private place(b: LooseBody, i: number) {
     b.mesh.renderingGroupId = 0
     b.mesh.scaling.setAll(1)
+    b.handoff = 0
+    b.inbound = false
     b.x = b.homeX
     b.z = b.homeZ
     b.y = b.spec.h
@@ -209,15 +217,18 @@ export class LooseObjects {
     const shape = propGrip[b.kind]
     const fp = !g.at.mesh.layerMask
     const inGlove = fp && !g.grip.inTransit
-    if (inGlove) b.mesh.position.copyFrom(g.grip.viewContact)
-    else b.mesh.position.set(...hand)
+    b.mesh.position.set(...hand)
     // Share depth with the visible fingers so they can wrap behind the prop.
     b.mesh.renderingGroupId = inGlove ? 1 : 0
     b.mesh.scaling.setAll(fp ? 1 + (shape.scale - 1) * g.grip.weight : 1)
     if (!b.round) {
       Quaternion.RotationYawPitchRollToRef(
-        fp ? g.camera.rotation.y + (shape.neck ? 0 : 0.26) : g.yaw + 0.19,
-        fp ? g.camera.rotation.x + (shape.neck ? 0 : -0.12) : -0.036 - 0.13 * g.throws.winding,
+        fp ? g.camera.rotation.y : g.yaw + (shape.neck ? 0.19 : 0),
+        fp
+          ? g.camera.rotation.x
+          : shape.neck
+            ? -0.036 - 0.13 * g.throws.winding
+            : 0.119 * g.run + 0.037 + 0.084 * g.movement.sprint,
         shape.twist + (fp ? g.camera.rotation.z : 0.046 * sin(g.step) * g.run),
         this.rotation,
       )
@@ -232,9 +243,10 @@ export class LooseObjects {
     const g = this.g,
       p = g.player
     b.mesh.renderingGroupId = 0
-    b.mesh.scaling.setAll(1)
+    b.handoff = 0.124
     this.held = undefined
     g.grip.clear()
+    b.inbound = false
     b.quiet = 0.55
     b.angle = g.yaw
     b.lean = -0.18
@@ -284,6 +296,13 @@ export class LooseObjects {
 
   private rotate(b: LooseBody, dt: number) {
     const q = b.mesh.rotationQuaternion!
+    // Blend out the view-model scale and tilt while the object clears the
+    // fingers. Collision and the targeting guide always use the full size.
+    const blend = b.handoff ? clamp(dt / b.handoff) : 1
+    if (b.handoff) {
+      b.mesh.scaling.setAll(b.mesh.scaling.x + (1 - b.mesh.scaling.x) * blend)
+      b.handoff = Math.max(0, b.handoff - dt)
+    }
     const speed = Math.hypot(b.vx, b.vz)
     if (b.round) {
       if (speed > 0.023) {
@@ -293,7 +312,10 @@ export class LooseObjects {
         q.normalize()
       }
     } else {
-      Quaternion.RotationYawPitchRollToRef(b.angle, b.lean, 0, q)
+      if (blend < 1) {
+        Quaternion.RotationYawPitchRollToRef(b.angle, b.lean, 0, this.rotation)
+        Quaternion.SlerpToRef(q, this.rotation, blend, q)
+      } else Quaternion.RotationYawPitchRollToRef(b.angle, b.lean, 0, q)
     }
     b.mesh.position.set(b.x, b.y, b.z)
   }
@@ -546,6 +568,16 @@ export class LooseObjects {
             )
           }
         }
+        if (b.inbound) {
+          fly(b, b.spec.drag, dt)
+          b.lean += b.spin * dt
+          if (b.z <= bounds.z1 - b.r) {
+            b.inbound = false
+            b.lean = Math.atan2(sin(b.lean), cos(b.lean))
+            b.vz *= 0.57
+          }
+          continue
+        }
         b.quiet -= dt
         b.kicked -= dt
         b.hit -= dt
@@ -621,9 +653,11 @@ export class LooseObjects {
       if (!menu) {
         b.idle = Math.hypot(b.vx, b.vy, b.vz) < 0.08 ? b.idle + dt : 0
         if (b.idle > 9.6) b.tilt = 0
-        if (b.idle < 0.74 || b.kicked > 0) g.town.resolve(b, b.r, b.y - extent(b) + 0.01, b, 0.23)
+        if (!b.inbound && (b.idle < 0.74 || b.kicked > 0))
+          g.town.resolve(b, b.r, b.y - extent(b) + 0.01, b, 0.23)
         this.rotate(b, dt)
       }
+      if (b.inbound) continue
       const lift = Math.max(0, b.y - extent(b))
       g.fx.shadow(b.x, b.z, b.r * 2.67, lift)
       // A small dense core under the actual point of support, also on low.

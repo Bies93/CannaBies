@@ -5,6 +5,7 @@ import { gravity } from './gameplayMotion'
 import { Fragments } from './fragments'
 import { light } from './lighting'
 import { chip } from './fx'
+import { ContactArt } from './contactArt'
 import { Ruptures } from './rupture'
 
 type Spot = {
@@ -125,11 +126,13 @@ export class Impacts {
   private shock = { x: 0, y: 0, z: 0, age: 1 }
   crushed = 0
   private drops: Drop[] = []
+  readonly contacts: ContactArt
   readonly rubble: Ruptures
   private fragments: Fragments
   constructor(private g: Game) {
     this.fragments = new Fragments(g)
     this.rubble = new Ruptures(g)
+    this.contacts = new ContactArt(g)
   }
   reset() {
     this.beads.length = this.cursor = this.soundDelay = this.spots.length = this.drops.length = this.crushed = 0
@@ -140,6 +143,7 @@ export class Impacts {
     this.shock.age = 1
     this.fragments.reset()
     this.rubble.reset()
+    this.contacts.reset()
   }
   // Only test against fresh blood when a sole makes contact. Use the same
   // oriented footprint as the impact decal rather than the whole bounding box.
@@ -510,6 +514,7 @@ export class Impacts {
     this.fragments.draw(dt)
     this.fragments.debris.draw(dt, (x, z, r) => this.mark(x, z, r, r * 1.35, x + z))
     this.rubble.update(dt)
+    this.contacts.draw(dt)
     const m = this.shock
     if (this.g.movement.diving) {
       const g = this.g,

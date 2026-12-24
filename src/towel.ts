@@ -145,6 +145,7 @@ export function towelHand(g: HeroModel, digit: HeroModel, s: number) {
   g.bone = s * B.hand
   g.surface(37, () => {
     g.ball(white, 0, -0.083, 0, 0.088, 0.123, 0.056, 16, 10)
+    g.bone = s * B.thumb
     g.line(
       white,
       (t) =>
@@ -161,6 +162,7 @@ export function towelHand(g: HeroModel, digit: HeroModel, s: number) {
     )
     g.ball(white, -s * 0.168, -0.156, 0.062, 0.017, 0.019, 0.018)
   })
+  g.bone = s * B.hand
   digit.surface(37, () => {
     for (let i = 0; i < 4; i++) {
       digit.bone = s * (B.index + i)

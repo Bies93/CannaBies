@@ -5,6 +5,7 @@ import { clamp, cos, sin, type P } from './geo'
 import { gravity } from './gameplayMotion'
 import { bowlAxis, bowlLip } from './cityBong'
 import { intercept, frost, marker } from './santaFlight'
+import { bounds, pierEdge } from './layout'
 import { Impacts } from './impact'
 
 const radius = 0.202
@@ -44,6 +45,9 @@ export class Throws {
   }
   get winding() {
     return this.held ? ease(this.age / 0.2) : 0
+  }
+  get extension() {
+    return this.held ? ease(this.releaseTime / 0.09) : 0
   }
   get swing() {
     return ease(this.follow / 0.24)
@@ -169,21 +173,25 @@ export class Throws {
         )
         return
       }
-      const floor = b.y <= radius
+      const overSea = g.world.christmas.enabled && b.z > bounds.z1 - radius && Math.abs(b.x) < bounds.x - radius
+      const floor = b.y <= (overSea && b.z > bounds.z1 + 1 ? -0.13 : radius)
+      const blocked = overSea
+        ? Math.abs(b.z - pierEdge) < radius + 0.055 && b.y < 0.9 + radius
+        : !g.town.clear(b.x, b.z, radius, b.y - radius)
       const inBase = Math.hypot(b.x, b.z - 3) < 1.787 + radius
       if (
         floor ||
-        (!inBase && !g.town.clear(b.x, b.z, radius, b.y - radius)) ||
+        (!inBase && blocked) ||
         (!this.locked && inBase && b.y < 4.8 && Math.hypot(b.x, b.z - 3) < (b.y < 2.6 ? 1.39 : 0.69))
       ) {
         this.locked = this.santaLocked = false
         g.fx.quad(
           b.x,
-          floor ? 0.035 : b.y,
+          floor ? (overSea ? -0.15 : 0.035) : b.y,
           b.z,
           [0.43 * cos(yaw), 0, -0.43 * sin(yaw)],
           floor ? [0.43 * sin(yaw), 0, 0.43 * cos(yaw)] : [0, 0.43, 0],
-          [1, 0.17, 0.07],
+          overSea && floor ? frost : [1, 0.17, 0.07],
           0.96,
           8,
           1,

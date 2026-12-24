@@ -171,7 +171,7 @@ export function sleigh(scene: Scene) {
     { attributes: ['position', 'normal', 'color'], uniforms: ['time', 'shock', 'worldViewProjection'] },
   )
   mat.backFaceCulling = false
-  const mesh = g.mesh(scene, 'Schlitten über dem Pier', mat)
+  const mesh = g.mesh(scene, 'Schlitten vor der Küste', mat)
   mat.isReady(mesh)
   mesh.setEnabled(false)
   let last = -1,

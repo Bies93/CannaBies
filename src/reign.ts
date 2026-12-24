@@ -1,3 +1,4 @@
+import type { ContactKind } from './contactArt'
 import { Dominion } from './dominion'
 import type { Game } from './game'
 import type { Guest } from './gameplayCrowd'
@@ -454,9 +455,16 @@ export class Reign {
       for (const n of nearby) {
         if (s.hits >= s.targets) break
         if (!vulnerable(n)) continue
-        this.destroy(n, s.towel ? surf : s.leaf ? jade : amber, s)
+        const az = Math.atan2(n.x - s.x, n.z - s.z)
+        const side = s.beat === 2 ? -1 : 1
+        this.destroy(n, s.towel ? surf : s.leaf ? jade : amber, s, 110, {
+          kind: s.towel ? 'spray' : 'sweep',
+          angle: az + side * (finish ? 0.47 : 0.79),
+          tilt: side,
+          speed: finish ? 17.4 : s.beat === 2 ? 13.8 : 11,
+        })
         if (!s.hits && this.tier > 0) this.dominion.recoil(n, s.leaf, s.towel)
-        if (!s.hits) g.combat.impact(finish ? 0.98 : 0.45)
+        if (!s.hits) g.combat.impact(finish ? 0.98 : 0.45, finish ? 0.48 : s.beat === 1 ? -1 : 1)
         s.hits++
         if (s.jumps) {
           this.chain(n, s.jumps)
@@ -492,13 +500,22 @@ export class Reign {
       this.strike = undefined
     }
   }
-  destroy(n: Guest, color: P, from: Point = this.g.player, points = 110) {
+  destroy(
+    n: Guest,
+    color: P,
+    from: Point = this.g.player,
+    points = 110,
+    hit?: { kind: ContactKind; angle: number; tilt: number; speed: number },
+  ) {
     if (!vulnerable(n)) return
     const g = this.g,
       a = point(n)
     const d = Math.max(0.2, dist(n, from))
     this.art.flare(a, color, 0.46)
-    g.splat(n, n.x, n.z, ((n.x - from.x) * 8) / d, ((n.z - from.z) * 8) / d, 13, a[1], [0, 1, 0], color)
+    const vx = hit ? sin(hit.angle) * hit.speed * 0.66 : ((n.x - from.x) * 8) / d
+    const vz = hit ? cos(hit.angle) * hit.speed * 0.66 : ((n.z - from.z) * 8) / d
+    if (hit) g.throws.impacts.contacts.add(hit.kind, a, hit.angle, hit.tilt)
+    g.splat(n, n.x, n.z, vx, vz, hit?.speed ?? 13, a[1], [0, 1, 0], color)
     g.points += points
     g.havoc.record('spell')
     this.spellKills++

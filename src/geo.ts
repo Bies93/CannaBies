@@ -269,6 +269,30 @@ void main(){
  #endif
  vec3 p=position,n=normal;C=color.rgb;U=uv;surface=color.a;
  #ifdef HAND
+ // Local glove coordinates run from the knuckles along +Z. Apply the
+ // distal joint first, then carry it with the middle joint and metacarpal.
+ float finger=abs(color.a);
+ if(finger>=10.&&finger<14.){
+    float side=sign(color.a),i=finger-10.;
+    float len=i<.5?.095:i<1.5?.105:i<2.5?.099:.078;
+    float spread=side*(i-1.5)*strokePose.w;
+    float curl=strokePose.x*(.81+.133*i);
+    vec2 dip=vec2(-.017,len*.77),pip=vec2(-.004,len*.41);
+    float bend=strokePose.y*smoothstep(.62,.85,p.z/len);
+    p.yz=dip+spin(bend)*(p.yz-dip);n.yz=spin(bend)*n.yz;
+    bend=curl*smoothstep(.29,.55,p.z/len);
+    p.yz=pip+spin(bend)*(p.yz-pip);n.yz=spin(bend)*n.yz;
+    vec2 root=vec2(side*(i-1.5)*.0313,.0);
+    p.xz=root+spin(-spread)*(p.xz-root);n.xz=spin(-spread)*n.xz;
+ }else if(finger==14.){
+    float close=strokePose.z*smoothstep(.044,.109,p.z);
+    vec2 joint=vec2(-sign(color.a)*.049,-.018);
+    float turn=sign(color.a)*.77*close;
+    p.xy=joint+spin(turn)*(p.xy-joint);
+    n.xy=spin(turn)*n.xy;
+    vec2 tip=vec2(-.034,.089);
+    p.yz=tip+spin(.46*close)*(p.yz-tip);n.yz=spin(.46*close)*n.yz;
+ }
  // Keep the end of the sleeve behind the camera when turning the palm up.
  if(p.z<-.043&&gripTarget.w>.0){
     float u=clamp((-p.z-.043)*gripTarget.w,0.,1.);
