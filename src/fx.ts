@@ -37,7 +37,18 @@ void main(){
  vec2 p=abs(U);
  float a=1.-smoothstep(.01,1.,d);
  vec3 c=C.rgb;
- if(fx.x>.5 && fx.x<1.5){
+ if(fx.x>25.5 && fx.x<27.5){
+   float flicker=sin(fx.z+fx.y*22.);
+   if(fx.x<26.5){
+     float edge=max(p.x-.84,p.y*.98+.32*U.x-.32);
+     a=(1.-smoothstep(-.06,.02,edge))*.85;
+     c+=vec3(.73,.92,1.)*(.46*smoothstep(-.15,-.04,edge)+.69*pow(abs(flicker),9.));
+   }else{
+     float edge=max(p.x-.75,p.y-.15-.23*abs(flicker));
+     a=1.-smoothstep(-.081,.02,edge);
+     c*=.77+.34*flicker+.15*sign(U.y);
+   }
+ }else if(fx.x>.5 && fx.x<1.5){
    vec2 q=U*2.7+vec2(fx.z,-fx.y*1.52);
    float b=vapor(q)*.61+vapor(q*2.3)*.28+vapor(q*4.77)*.11;
    a*=smoothstep(.19,.62,b+.26-.42*d);
@@ -394,7 +405,7 @@ export class FX {
       }
       const t = p.age / p.life
       {
-        if (p.style === 2 || p.style === 3) {
+        if (p.style === 2 || p.style === 3 || p.style === 26 || p.style === 27) {
           p.vy -= 8.7 * dt
           if (p.y < 0.032 && p.vy < 0) {
             p.y = 0.032

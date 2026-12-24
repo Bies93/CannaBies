@@ -162,6 +162,7 @@ export class Cinema {
     const silhouettes = new Map<AbstractMesh, (typeof crowd)[number]['n']>(
       crowd.map(({ proxy, n }) => [proxy, n]),
     )
+    const loose = new Set<AbstractMesh>(game.props.bodies.map((b) => b.mesh))
     const planes = Frustum.GetPlanes(game.camera.getTransformationMatrix())
     const casters: AbstractMesh[] = []
     this.map.getCustomRenderList = (_, list) => {
@@ -170,6 +171,12 @@ export class Cinema {
       casters.length = 0
       for (const m of list) {
         const n = silhouettes.get(m)
+        if (
+          loose.has(m) &&
+          (!m.isEnabled() ||
+            planes.some((plane) => plane.dotCoordinate(m.position) < -(1.14 + 1.61 * m.position.y)))
+        )
+          continue
         if (n?.mode === 'free') {
           const p = n.mesh.position
           // The longest sunset shadow reaches 1.59 times the caster height.

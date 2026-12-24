@@ -1,4 +1,5 @@
 import type { Game } from './game'
+import type { LooseBody } from './gameplayProps'
 import type { Guest } from './gameplayCrowd'
 import { clamp, cos, sin, type P } from './geo'
 import { gravity } from './gameplayMotion'
@@ -18,7 +19,7 @@ export class Throws {
   baskets = 0
   locked = false
   private travel = 0
-  private held?: Guest
+  private held?: Guest | LooseBody
   private age = 0
   private releaseTime = 0
   private charge = 0
@@ -33,6 +34,9 @@ export class Throws {
     return !!this.held
   }
 
+  get showPath() {
+    return !!this.trigger && this.age > 0.16 && !this.g.grip.inTransit
+  }
   get power() {
     return this.charge
   }
@@ -56,9 +60,9 @@ export class Throws {
   begin(key: string) {
     const g = this.g
     if (g.finished || g.smoke || this.held || g.havoc.crushing || g.movement.diving) return
-    const n = g.carried
+    const n = g.carried ?? g.props.held
     if (!n) {
-      g.say('Fang zuerst einen Gast mit E!', 0.83)
+      g.say('Greif zuerst etwas mit E!', 0.83)
       return
     }
     this.held = n
@@ -192,20 +196,22 @@ export class Throws {
       }
       if (!this.trigger && this.age >= 0.108 && !g.grip.inTransit) this.releaseTime += dt
       if (this.releaseTime >= 0.09) {
-        const guest = this.held
-        const shot = this.launch()
-        const flight = {
-          aimed: this.locked,
-          charge: this.charge,
-          value: g.bongValue,
-          bounty: g.bountyCarried,
-          distance: Math.hypot(g.player.x - bowlLip[0], g.player.z - bowlLip[2]),
-        }
-        g.releaseGuest(guest)
-        g.ragdolls.release(guest, shot, flight)
-        this.thrown++
-        g.sound.play('dash', 0.45, 1.23)
-        g.crowd.sound.call(guest, 'throw')
+        if ('mode' in this.held) {
+          const guest = this.held
+          const shot = this.launch()
+          const flight = {
+            aimed: this.locked,
+            charge: this.charge,
+            value: g.bongValue,
+            bounty: g.bountyCarried,
+            distance: Math.hypot(g.player.x - bowlLip[0], g.player.z - bowlLip[2]),
+          }
+          g.releaseGuest(guest)
+          g.ragdolls.release(guest, shot, flight)
+          this.thrown++
+          g.sound.play('dash', 0.45, 1.23)
+          g.crowd.sound.call(guest, 'throw')
+        } else g.props.release(this.charge)
         this.releasePower = this.charge
         this.follow = 0.24
         this.cancel()
@@ -216,7 +222,7 @@ export class Throws {
   pose() {
     const g = this.g,
       t = this.winding || this.swing
-    if (!t || g.smoke || (!this.held && g.carried)) return
+    if (!t || g.smoke || (!this.held && g.holding)) return
     const y = g.leaf ? 1.14 : 1.58
     // Keep the launch point consistent with the arc. Follow through
     // after release instead of moving the guest down through the preview.
@@ -236,7 +242,7 @@ export class Throws {
       target.z + (z - target.z) * weight,
       1.96 - 0.91 * extend,
     )
-    if (!this.held) return
+    if (!this.held || g.props.held) return
     if (this.power > 0.25) {
       const [x, y, z] = g.ragdolls.origin()
       const a = g.clock * 9
@@ -257,6 +263,6 @@ export class Throws {
         )
       }
     }
-    if (this.trigger && this.age > 0.16 && !g.grip.inTransit) this.arc()
+    if (this.showPath) this.arc()
   }
 }

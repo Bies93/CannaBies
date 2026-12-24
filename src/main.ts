@@ -402,6 +402,7 @@ async function boot() {
       return
     }
     if (k === 'KeyF') {
+      if (state === 'play' && game.props.held) return
       if (state === 'play' && (game.carried || game.smoke)) game.rollJoint()
       else fullscreen()
       return
@@ -475,7 +476,7 @@ async function boot() {
     if (state !== 'play') return
     game.drag = true
     if (e.button === 0) {
-      if (game.carried && !game.smoke) game.throws.begin('Left')
+      if (game.holding && !game.smoke) game.throws.begin('Left')
       else game.action()
     }
     if (e.button === 1) {

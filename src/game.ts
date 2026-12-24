@@ -186,6 +186,7 @@ export class Game {
       return
     }
     if (this.restorePhoto) return
+    this.props.focused = undefined
     const hide = [
       this.tags.focused,
       ...this.tags.panic,
@@ -331,6 +332,9 @@ export class Game {
       this.newBounty()
     }
   }
+  get holding() {
+    return !!(this.carried || this.props.held)
+  }
   private get grabRange() {
     return maxCatch + (1 - this.difficulty) * 0.39
   }
@@ -339,7 +343,7 @@ export class Game {
       this.finished ||
       this.throws.aiming ||
       this.movement.diving ||
-      this.carried ||
+      this.holding ||
       this.smoke ||
       (n.mode !== 'free' && n.mode !== 'ragdoll')
     )
@@ -426,7 +430,15 @@ export class Game {
       best = rank
       found = n
     }
-    return found
+    return this.props.pick(best, this.grabRange) ?? found
+  }
+  private tryGrab() {
+    const target = this.pick()
+    if (!target) return false
+    this.bufferedGrab = 0
+    if ('mode' in target) this.catch(target)
+    else this.props.grab(target)
+    return true
   }
   get skipAfter() {
     return this.roll.active ? 1.98 : 2.68
@@ -487,6 +499,7 @@ export class Game {
   private beginSmoke(joint: boolean) {
     if (joint ? !this.carried : !this.bowl.full) return
     this.throws.cancel()
+    this.props.release()
     if (this.carried) this.crowd.sound.hush(this.carried)
     this.bufferedGrab = 0
     this.reign.interruptStrike()
@@ -510,6 +523,7 @@ export class Game {
       this.skip()
       return
     }
+    if (this.props.held) return this.props.release()
     if (this.carried) {
       if (dist(this.player, center) < 3.92) this.deposit(this.carried)
       else {
@@ -520,9 +534,7 @@ export class Game {
       }
       return
     }
-    const n = this.pick()
-    if (n) this.catch(n)
-    else {
+    if (!this.tryGrab()) {
       this.grab = 0.238
       this.bufferedGrab = 0.135
       if (dist(this.player, center) < 3.92) this.say('Greif einen Gast und füll ihn hier mit E ein.', 2, true)
@@ -641,10 +653,7 @@ export class Game {
     this.move(dt)
     if (this.bufferedGrab > 0) {
       this.bufferedGrab -= dt
-      if (!this.carried && !this.movement.diving) {
-        const n = this.pick()
-        if (n) this.catch(n)
-      }
+      if (!this.holding && !this.movement.diving) this.tryGrab()
     }
   }
   update(dt: number, menu: boolean) {
@@ -663,6 +672,7 @@ export class Game {
     this.cameraView(menu, dt)
     if (!menu && !this.finished) {
       const hand = this.grip.anchor(this)
+      this.props.carry(hand, dt)
       this.ragdolls.update(dt, hand)
       this.havoc.update(dt, hand)
     }
@@ -787,7 +797,7 @@ export class Game {
       return this.smoke < 1.17 ? 'Tabak einstreuen …' : 'Joint drehen …'
     }
     if (this.havoc.crushing) return this.minimal ? '' : 'Blutfaust!'
-    if (this.throws.aiming || this.movement.diving) return ''
+    if (this.throws.aiming || this.movement.diving || this.props.held || this.props.focused) return ''
     if (!this.minimal && this.movement.canDive) return '<kbd>Leertaste</kbd> Stampfattacke'
     if (this.carried) return this.carryPrompt(arrow)
     if (this.minimal) return ''
@@ -814,8 +824,12 @@ export class Game {
       !!this.reign.field ||
       this.reign.joint > 0 ||
       this.ragdolls.active.size > 0
-    const focused =
-      preview && !this.smoke && !this.movement.diving && !this.throws.aiming && !n ? this.pick() : undefined
+    const target =
+      !this.finished && !this.smoke && !this.movement.diving && !this.throws.aiming && !this.holding
+        ? this.pick()
+        : undefined
+    this.props.focused = target && !('mode' in target) ? target : undefined
+    const focused = preview && target && 'mode' in target ? target : undefined
     $('cross').classList.toggle('aim', !!focused || this.throws.locked)
     $('hud').classList.toggle('carrying', !!n && !this.smoke)
     this.havoc.ui()
@@ -862,6 +876,8 @@ export class Game {
         !this.first &&
         this.time < 3.6 &&
         !focused &&
+        !this.props.focused &&
+        !this.props.held &&
         this.feedback <= 0 &&
         !this.movement.canDive &&
         !this.near &&

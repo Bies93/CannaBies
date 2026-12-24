@@ -220,9 +220,12 @@ export class CameraRig {
     this.bob += (Math.cos(g.step * 2) * 0.023 * g.run - this.bob) * lag
     const shake = this.shake * g.motionScale
     const viewHeight = 1.636 + p.y + (this.bob * fp - 0.083 * g.landing) * g.motionScale
-    this.carry += ((g.carried ? 1 : 0) - this.carry) * (1 - Math.exp(-dt * (g.carried ? 9 : 5)))
+    // Keep the crosshair clear of the raised throwing hand, even for the
+    // widest prop. Smooth the offset when changing hands or releasing a shot.
+    const carry = g.props.held ? (g.leaf ? 1.21 : 0.81) : g.carried ? (g.leaf ? 0.87 : 0.34) : 0
+    this.carry += (carry - this.carry) * (1 - Math.exp(-dt * (g.holding ? 9 : 5)))
     const room = clamp((g.scene.getEngine().getAspectRatio(c) - 0.65) / 0.88)
-    const aside = this.carry * (g.leaf ? 0.87 : 0.34) * (0.49 + 0.51 * room) * (1 - 0.32 * nearShoulder)
+    const aside = this.carry * (0.49 + 0.51 * room) * (1 - 0.32 * nearShoulder)
     const shoulder = (g.leaf ? 0.858 : 0.993) + 0.33 * this.velocity * (1 - 0.66 * nearShoulder) + aside
     const far = (g.leaf ? 3.84 : 4.93) + 0.52 * this.velocity + this.mantle * (g.leaf ? 1.57 : 1.16),
       back = far + ((g.leaf ? 1.94 : 1.72) - far) * nearShoulder,

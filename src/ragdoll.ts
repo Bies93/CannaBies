@@ -305,7 +305,8 @@ export class Ragdolls {
     for (const n of g.guests) {
       if (n.mode === 'free' && (n.x - x) ** 2 + (n.z - z) ** 2 < 1.6 && !a.hits.has(n.id)) targets.push(n)
     }
-    for (const b of g.props.bodies) if ((b.x - x) ** 2 + (b.z - z) ** 2 < 1.92) props.push(b)
+    for (const b of g.props.bodies)
+      if (g.props.loose(b) && (b.x - x) ** 2 + (b.z - z) ** 2 < 1.92) props.push(b)
     if (!targets.length && !props.length) return
     for (let i = 0; i < body.length; i++) {
       const b = body[i],
@@ -342,6 +343,7 @@ export class Ragdolls {
         g.sound.play('impact', 0.63, 1.13)
       }
       for (const prop of props) {
+        if (prop.respawn) continue
         const dx = prop.x - px,
           dy = prop.y - py,
           dz = prop.z - pz
@@ -359,13 +361,14 @@ export class Ragdolls {
           }
         }
         if (dot < 0.17) continue
-        const m = prop.ball ? 0.27 : 0.84
+        const m = prop.spec.mass
         const k = (1.38 * dot) / (Math.max(0.0001, d2) * (1 + m / a.rig.parts[i].mass))
         prop.vx += dx * k
         prop.vy += dy * k
         prop.vz += dz * k
         prop.spin += k * 0.24
         prop.kicked = 1.4
+        g.props.breakOnImpact(prop, dot / Math.sqrt(d2))
         this.world.push(b, -dx * k * m, -dy * k * m, -dz * k * m)
         if (a.impact) return
       }

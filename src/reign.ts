@@ -73,7 +73,7 @@ export class Reign {
     return 6.1 + 0.61 * this.tier + (this.bong ? 2 : 0)
   }
   get castPose() {
-    if (this.g.carried || this.g.smoke) return 0
+    if (this.g.holding || this.g.smoke) return 0
     return Math.max(
       this.strike ? sin(pi * clamp(this.strike.age / (this.strike.beat === 3 ? 0.64 : 0.46))) : 0,
       this.field ? sin(pi * clamp(this.field.age / 0.65)) : 0,
@@ -219,6 +219,7 @@ export class Reign {
         hits++
       }
       for (const b of g.props.bodies) {
+        if (!g.props.loose(b)) continue
         const d = dist(f, b)
         if (d > f.radius || !g.town.sight(f, b, 0.76, b.y)) continue
         b.vx += ((b.x - f.x) * 9) / Math.max(0.26, d)
@@ -245,7 +246,7 @@ export class Reign {
   attack(buffer = true) {
     const g = this.g,
       p = g.player
-    if (g.finished || g.smoke || g.carried || g.havoc.crushing || g.throws.aiming || g.movement.diving) return
+    if (g.finished || g.smoke || g.holding || g.havoc.crushing || g.throws.aiming || g.movement.diving) return
     if (this.strike || this.wait > 0) {
       if (buffer && this.wait < 0.16) this.queued = 0.165
       return
@@ -330,6 +331,7 @@ export class Reign {
         }
       }
       for (const b of g.props.bodies) {
+        if (!g.props.loose(b)) continue
         const d = dist(s, b)
         if (
           d > end ||
@@ -408,7 +410,7 @@ export class Reign {
     this.wait = Math.max(0, this.wait - dt)
     this.chainTime -= dt
     this.sweep(dt)
-    if (g.carried || g.movement.diving) this.queued = 0
+    if (g.holding || g.movement.diving) this.queued = 0
     if (g.keys.has('KeyX') || this.queued > 0) this.attack(false)
     this.queued = Math.max(0, this.queued - dt)
     if (this.field) this.erupt(dt)

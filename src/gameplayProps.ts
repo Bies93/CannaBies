@@ -1,93 +1,16 @@
-import { Geo, shader, V, type Mesh, type P, cos, sin, tau, pi, clamp } from './geo'
+import { shader, V, type Mesh, type P, cos, sin, pi, clamp } from './geo'
 import { Quaternion, Vector4 } from '@babylonjs/core/Maths/math.vector'
 import type { Game } from './game'
 import type { Guest } from './gameplayCrowd'
 import { dist } from './physics'
+import { propSets, type PropKind } from './propModels'
+import { fly, preview, shot, launchSpin, extent } from './propFlight'
 
-const white = 'd8cfc0',
-  red = 'c54b27',
-  orange = 'bb572c'
-function beachBall(r: number, variant: number) {
-  const g = new Geo()
-  g.bone = 1
-  const panels = [variant ? '51848e' : 'bc4741', white, 'dda040', white, variant ? '9d4e4c' : '276d69', white]
-  const n = 30,
-    m = 14
-  for (let i = 0; i < n; i++)
-    for (let j = 0; j < m; j++) {
-      const offset = g.pos.length / 3
-      for (const [x, y] of [
-        [i, j],
-        [i + 1, j],
-        [i + 1, j + 1],
-        [i, j + 1],
-      ]) {
-        const theta = (x * tau) / n,
-          t = (y * pi) / m
-        const dir: P = [sin(theta) * sin(t), cos(t), cos(theta) * sin(t)]
-        const R = r * (x % 5 === 0 ? 0.978 : 1)
-        g.v([dir[0] * R, dir[1] * R, dir[2] * R], dir, panels[Math.floor(i / 5)], x / n, y / m)
-      }
-      g.idx.push(offset, offset + 1, offset + 2, offset + 2, offset + 3, offset)
-    }
-  g.bone = 2
-  for (const s of [-1, 1]) {
-    g.ball('ffeeb3', 0, s * r * 0.954, 0, r * 0.285, r * 0.058, r * 0.285, 16, 6)
-    g.ball('e39547', 0, s * r * 1.011, 0, r * 0.081, r * 0.024, r * 0.081, 9, 5)
-  }
-  return g
-}
-function cone() {
-  const g = new Geo()
-  g.box('322437', 0, -0.335, 0, 0.546, 0.069, 0.546)
-  g.box('503f58', 0, -0.297, 0, 0.487, 0.025, 0.487)
-  g.bone = 2
-  g.cyl('dc4433', 0, -0.269, 0, 0.231, 0.049, 0.216, 16)
-  g.cyl(red, 0, -0.156, 0, 0.213, 0.186, 0.166, 16)
-  g.cyl(white, 0, -0.021, 0, 0.166, 0.088, 0.143, 16)
-  g.cyl(red, 0, 0.084, 0, 0.143, 0.122, 0.114, 16)
-  g.cyl(white, 0, 0.184, 0, 0.114, 0.079, 0.094, 16)
-  g.cyl(orange, 0, 0.289, 0, 0.094, 0.134, 0.061, 16)
-  g.cyl(red, 0, 0.357, 0, 0.065, 0.028, 0.066, 16)
-  g.cyl('732439', 0, 0.373, 0, 0.044, 0.008, 0.044, 16)
-  for (const x of [-0.235, 0.235])
-    for (const z of [-0.235, 0.235]) g.cyl('998477', x, -0.299, z, 0.017, 0.024, 0.017, 7)
-  return g
-}
-
-const locations = [
-  // Beach balls between the parasols and at the edges of the promenade.
-  [-2.27, -12.365],
-  [3.17, -11.54],
-  [7.06, 11.62],
-  [-3.29, 11.419],
-  [7.51, 13.43],
-  [-9.61, 17.12],
-  [1.73, 15.46],
-  [-11.47, -2.16],
-  [-24.12, 17.92],
-  [26.4, 17.1],
-  [18.07, -17.21],
-  [-16.21, -25.6],
-  // Cones mark a short slalom along either road.
-  [-6.91, -8.44],
-  [-6.93, -12.51],
-  [-7.04, -10.58],
-  [6.68, -11.46],
-  [7.28, -10.18],
-  [7.88, -9.01],
-  [10.47, -11.45],
-  [10.45, -12.77],
-  [-17.2, -12.52],
-  [-18.32, -12.61],
-  [-19.55, -12.81],
-  [19.08, -25.92],
-  [20.41, -24.83],
-  [21.7, -23.98],
-]
-type Body = {
+export type LooseBody = {
   mesh: Mesh
-  ball: boolean
+  kind: PropKind
+  spec: (typeof propSets)[PropKind]
+  round: boolean
   r: number
   homeX: number
   homeZ: number
@@ -106,211 +29,453 @@ type Body = {
   quiet: number
   idle: number
   waveSeen: number
+  respawn: number
+  thrown: boolean
 }
 export class LooseObjects {
-  bodies: Body[] = []
+  bodies: LooseBody[] = []
+  held?: LooseBody
+  focused?: LooseBody
   private scored = new Set<number>()
   private axis = new V()
   private rotation = new Quaternion()
+  private pickup = new Vector4()
   constructor(private g: Game) {
     const material = shader(g.scene, 'Strandgut', 'PROP')
-    // Fade a prop only as it crosses the shoulder camera's line of sight.
-    // The obstacle, its trajectory and the separate shadow pass stay solid.
     const focus = new Vector4()
     material.setVector4('pose', focus)
+    material.setVector4('pickup', this.pickup)
     g.scene.onBeforeRenderObservable.add(() => {
       const p = g.player
       focus.set(p.x, p.y + 1.21, p.z, g.at.mesh.layerMask && !g.smoke ? 1 : 0)
+      const b = this.held ?? this.focused
+      if (b) this.pickup.set(b.x, b.y, b.z, this.held ? -1 : 1 + g.clock)
+      else this.pickup.w = 0
     })
-    locations.forEach(([x, z], i) => {
-      const ball = i < 12,
-        r = ball ? 0.347 : 0.267
-      const mesh = (ball ? beachBall(r, i % 2) : cone()).mesh(g.scene, ball ? 'Wasserball' : 'Pylon', material)
-      mesh.rotationQuaternion = Quaternion.Identity()
-      this.bodies.push({
-        mesh,
-        ball,
-        r,
-        homeX: x,
-        homeZ: z,
-        x,
-        y: 0,
-        z,
-        vx: 0,
-        vy: 0,
-        vz: 0,
-        lean: 0,
-        tilt: 0,
-        spin: 0,
-        angle: 0,
-        kicked: 0,
-        hit: 0,
-        quiet: 0,
-        idle: 0,
-        waveSeen: 0,
+    for (const kind of Object.keys(propSets) as PropKind[]) {
+      const spec = propSets[kind]
+      const copies: Mesh[] = []
+      spec.sites.forEach(([x, z], i) => {
+        const variant = i % spec.variants
+        const base = copies[variant]
+        const mesh = base ? base.clone(spec.name) : spec.model(variant).mesh(g.scene, spec.name, material)
+        if (!base) copies[variant] = mesh
+        mesh.rotationQuaternion = Quaternion.Identity()
+        const home = { x, z }
+        g.town.resolve(home, spec.r + 0.06)
+        this.bodies.push({
+          mesh,
+          kind,
+          spec,
+          round: kind === 'ball' || kind === 'coconut',
+          r: spec.r,
+          homeX: home.x,
+          homeZ: home.z,
+          x: home.x,
+          z: home.z,
+          y: 0,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          lean: 0,
+          tilt: 0,
+          spin: 0,
+          angle: 0,
+          kicked: 0,
+          hit: 0,
+          quiet: 0,
+          idle: 0,
+          waveSeen: 0,
+          respawn: 0,
+          thrown: false,
+        })
       })
-    })
+    }
   }
   reset() {
     this.scored.clear()
-    this.bodies.forEach((b, i) => {
-      b.x = b.homeX
-      b.z = b.homeZ
-      this.g.town.resolve(b, b.r + 0.034)
-      b.y = b.ball ? b.r : 0.37
-      b.vx = b.vy = b.vz = b.kicked = b.hit = b.quiet = b.idle = b.waveSeen = b.lean = b.tilt = b.spin = 0
-      b.angle = i * 0.581
-      b.mesh.rotationQuaternion!.copyFrom(Quaternion.RotationYawPitchRoll(b.angle, b.ball ? i * 0.649 : 0, 0))
-      b.mesh.position.set(b.x, b.y, b.z)
-    })
+    this.held = this.focused = undefined
+    this.bodies.forEach((b, i) => this.place(b, i))
   }
-  private rotate(b: Body, dt: number) {
-    const m = b.mesh,
-      s = Math.hypot(b.vx, b.vz)
-    if (b.ball) {
-      if (s > 0.023) {
-        this.axis.set(b.vz / s, 0, -b.vx / s)
-        Quaternion.RotationAxisToRef(this.axis, (dt * s) / b.r, this.rotation)
-        this.rotation.multiplyToRef(m.rotationQuaternion!, m.rotationQuaternion!)
-        m.rotationQuaternion!.normalize()
-      }
-    } else {
-      b.lean += dt * b.spin
-      b.spin += dt * ((b.tilt - b.lean) * 73 - b.spin * 10)
-      if (s < 0.08 && b.idle > 9.6) b.tilt = 0
-      Quaternion.RotationYawPitchRollToRef(b.angle, b.lean, 0, m.rotationQuaternion!)
+  private place(b: LooseBody, i: number) {
+    b.x = b.homeX
+    b.z = b.homeZ
+    b.y = b.spec.h
+    b.vx = b.vy = b.vz = b.kicked = b.hit = b.quiet = b.idle = b.lean = b.tilt = b.spin = b.respawn = 0
+    b.waveSeen = this.g.count
+    b.thrown = false
+    b.angle = i * 0.581
+    Quaternion.RotationYawPitchRollToRef(b.angle, b.round ? i * 0.649 : 0, 0, b.mesh.rotationQuaternion!)
+    b.mesh.position.set(b.x, b.y, b.z)
+    b.mesh.setEnabled(b.kind !== 'parcel' || this.g.world.christmas.enabled)
+  }
+  loose(b: LooseBody) {
+    return b !== this.held && !b.respawn && b.mesh.isEnabled()
+  }
+  // Score in the same units as Game.pick so a guest and a prop never both
+  // advertise a grab. Prefer the actual reticle for deliberate low picks.
+  pick(best: number, reach: number) {
+    const g = this.g,
+      p = g.player,
+      cam = g.camera,
+      s = sin(g.yaw),
+      c = cos(g.yaw)
+    let target: LooseBody | undefined
+    for (const b of this.bodies) {
+      if (!this.loose(b)) continue
+      const x = b.x - p.x,
+        z = b.z - p.z,
+        dy = b.y - p.y - 0.47
+      const d = Math.hypot(x, z),
+        range = Math.hypot(d, dy)
+      const f = x * s + z * c
+      if (range > reach + b.r * 0.55 || f < 0 || (f < 0.47 * d && d > 1.08) || Math.abs(dy) > 2.35) continue
+      const miss = Math.abs(Math.atan2(1.64 + p.y - b.y, d) - g.look)
+      if (miss > 1.31 && d > 1.32) continue
+      const offset = x * c - z * s - g.cam.aimOffset
+      const aim = f / (Math.hypot(offset, f) || 1)
+      const ax = b.x - cam.position.x,
+        ay = b.y - cam.position.y,
+        az = b.z - cam.position.z
+      const { x: look, y: yaw } = cam.rotation
+      const depth = (ax * sin(yaw) + az * cos(yaw)) * cos(look) - ay * sin(look)
+      const offAxis = Math.sqrt(Math.max(0, ax * ax + ay * ay + az * az - depth * depth))
+      const deliberate = depth > 0 && offAxis < b.r + depth * 0.032
+      const rank = range * 0.47 + (1 - aim) * 5.8 + miss * 0.54 + 0.12 - (deliberate ? 1.32 : 0)
+      if (rank >= best || !g.town.sight(p, b, p.y + 1.24, b.y)) continue
+      best = rank
+      target = b
     }
-    m.position.set(b.x, b.y, b.z)
+    return target
   }
-  private kick(b: Body) {
+  grab(b: LooseBody) {
+    const g = this.g
+    if (g.holding || !this.loose(b)) return
+    this.held = b
+    this.focused = undefined
+    g.grip.beginProp([b.x, b.y, b.z])
+    g.grab = 0.31
+    b.kicked = b.hit = b.idle = b.vx = b.vy = b.vz = b.spin = 0
+    b.thrown = false
+    g.sound.play('latch', 0.42, 1.31 - 0.23 * b.spec.mass)
+  }
+  carry(hand: P, dt: number) {
+    const b = this.held
+    if (!b) return
+    const g = this.g
+    ;[b.x, b.y, b.z] = hand
+    b.mesh.position.set(...hand)
+    if (!b.round) {
+      Quaternion.RotationYawPitchRollToRef(
+        g.yaw + 0.42,
+        -0.19 - 0.24 * g.throws.winding,
+        0.26 + 0.046 * sin(g.step) * g.run,
+        this.rotation,
+      )
+      const q = b.mesh.rotationQuaternion!
+      Quaternion.SlerpToRef(q, this.rotation, 1 - Math.exp(-dt * 17), q)
+    }
+    if (g.throws.showPath) preview(g, b, g.throws.power)
+  }
+  release(power?: number) {
+    const b = this.held
+    if (!b) return
+    const g = this.g,
+      p = g.player
+    this.held = undefined
+    g.grip.clear()
+    b.quiet = 0.55
+    b.angle = g.yaw
+    b.lean = -0.18
+    b.tilt = 0
+    b.waveSeen = g.count
+    if (power === undefined) {
+      b.vx = p.vx * 0.48 + 0.48 * sin(g.yaw)
+      b.vz = p.vz * 0.48 + 0.48 * cos(g.yaw)
+      b.vy = Math.min(0, p.vy)
+      return
+    }
+    Object.assign(b, shot(g, b, power))
+    b.thrown = true
+    b.kicked = 3.7
+    b.angle = Math.atan2(b.vx, b.vz)
+    b.spin = launchSpin(power)
+    b.tilt = pi / 2
+    g.sound.play('dash', 0.39 + power * 0.22, 1.54 - 0.25 * b.spec.mass)
+  }
+  private kick(b: LooseBody) {
     const { player: p } = this.g
     const d = dist(b, p)
     if (d > b.r + 0.51 || Math.abs(b.y - p.y - 0.51) > 0.83 || b.quiet > 0.01) return
-    let x = b.x - p.x,
+    const x = b.x - p.x,
       z = b.z - p.z
     const nx = d > 0.001 ? x / d : 0,
       nz = d > 0.001 ? z / d : 1
     const active = this.g.reign.tier >= 2
     const force = Math.max(0, p.vx * nx + p.vz * nz)
-    const power = clamp((force + 1.9) * (b.ball ? 1.34 : 1.04), 2.1, active ? 19 : 13.9)
+    if (force < 1.24 || (b === this.focused && force < 5.7 && d > b.r + 0.24)) return
+    const power = clamp((force + 1.9) * (b.kind === 'ball' ? 1.34 : 1.04), 2.1, active ? 19 : 13.9)
     const facing = nx * sin(this.g.yaw) + nz * cos(this.g.yaw)
     const a = power > 6 && facing > 0.38 ? 0.51 : 0
     b.vx = power * (nx * (1 - a) + sin(this.g.yaw) * a)
     b.vz = power * (nz * (1 - a) + cos(this.g.yaw) * a)
-    b.vy = b.ball ? Math.min(power * 0.34, 5.25) : Math.min(power * 0.31, 4.24)
+    b.vy = b.kind === 'ball' ? Math.min(power * 0.34, 5.25) : Math.min(power * 0.31, 4.24)
     b.angle = Math.atan2(nx, nz)
     b.tilt = 1.77
     b.spin = Math.min(18, power * 2.7)
     b.quiet = 0.27
     b.kicked = 2.8
     if (power > 4.5) {
-      this.g.sound.play(b.ball ? 'ball' : 'impact', b.ball ? 0.56 : 0.52, 1.09)
+      this.g.sound.play(b.kind === 'ball' ? 'ball' : 'impact', b.kind === 'ball' ? 0.56 : 0.52, 1.09)
       this.g.fx.burst(b.x, b.y, b.z, 4)
     }
   }
-  private collides(b: Body, n: Guest) {
-    if (n.mode !== 'free' || b.y > 1.17 + n.lift + b.r || n.lift > b.y + b.r) return
+
+  private rotate(b: LooseBody, dt: number) {
+    const q = b.mesh.rotationQuaternion!
+    const speed = Math.hypot(b.vx, b.vz)
+    if (b.round) {
+      if (speed > 0.023) {
+        this.axis.set(b.vz / speed, 0, -b.vx / speed)
+        Quaternion.RotationAxisToRef(this.axis, dt * Math.min(22, speed / b.r), this.rotation)
+        this.rotation.multiplyToRef(q, q)
+        q.normalize()
+      }
+    } else {
+      Quaternion.RotationYawPitchRollToRef(b.angle, b.lean, 0, q)
+    }
+    b.mesh.position.set(b.x, b.y, b.z)
+  }
+  private sound(b: LooseBody, gain: number) {
+    const g = this.g
+    const d = dist(g.player, b)
+    const pan = ((b.x - g.player.x) * cos(g.yaw) - (b.z - g.player.z) * sin(g.yaw)) / Math.max(0.5, d)
+    const sound =
+      b.kind === 'ball' ? 'ball' : b.kind === 'coconut' ? 'wood1' : b.kind === 'bottle' ? 'latch' : 'impact'
+    g.sound.play(sound, gain / (1 + 0.012 * d * d), 1.32 - 0.21 * b.spec.mass, pan)
+  }
+  breakOnImpact(b: LooseBody, speed: number) {
+    const glass = b.kind === 'bottle'
+    if ((!glass && b.kind !== 'parcel') || b.respawn || speed < (b.thrown ? 4.05 : 7.6)) return false
+    const g = this.g
+    b.respawn = glass ? 9 : 12
+    b.mesh.setEnabled(false)
+    const gain = 0.72 / (1 + 0.014 * dist(b, g.player) ** 2)
+    g.sound.play(glass ? 'shatter' : 'pop', gain, glass ? 1.31 : 0.87)
+    const colors: P[] = glass
+      ? [
+          [0.54, 0.99, 0.96],
+          [0.18, 0.67, 0.67],
+          [1, 0.95, 0.81],
+        ]
+      : [
+          [1, 0.11, 0.08],
+          [1, 0.76, 0.14],
+          [0.03, 0.82, 0.59],
+          [0.98, 0.97, 0.89],
+        ]
+    for (let i = 0; i < 32; i++) {
+      const a = i * 2.39996,
+        u = Math.random(),
+        v = Math.random(),
+        r = 0.61 + 2.67 * v
+      const x = cos(a),
+        z = sin(a)
+      g.fx.spawn(
+        i % 5 === 0 ? 2 : glass ? 26 : 27,
+        b.x + x * 0.087,
+        b.y + 0.15 * u,
+        b.z + z * 0.087,
+        x * r + b.vx * 0.085,
+        0.73 + u * 3.48,
+        z * r + b.vz * 0.085,
+        (0.036 + 0.064 * v) * (glass ? 1 : 1.35),
+        colors[i % colors.length],
+        0.51 + u * (glass ? 0.36 : 0.77),
+      )
+    }
+    g.fx.spawn(1, b.x, b.y, b.z, 0, 0.53, 0, 0.46, glass ? [0.78, 0.924, 0.95] : [1, 0.89, 0.73], 0.41, 0.63)
+    g.crowd.incident(b, 0.55)
+    return true
+  }
+  private collide(b: LooseBody, n: Guest) {
+    if (n.mode !== 'free') return
     const dx = n.x - b.x,
       dz = n.z - b.z,
-      r = b.r + 0.222,
-      dd = dx * dx + dz * dz
+      r = b.r + 0.175 * n.size
+    if (Math.abs(dx) > r || Math.abs(dz) > r) return
+    const dy = clamp(b.y, n.lift + 0.14 * n.size, n.lift + 1.06 * n.size) - b.y
+    const dd = dx * dx + dz * dz + dy * dy
     if (dd >= r * r) return
-    const d = Math.max(0.0001, Math.sqrt(dd)),
+    const d = Math.sqrt(dd) || 0.0001,
       nx = dx / d,
+      ny = dy / d,
       nz = dz / d
-    const hit = (b.vx - n.vx) * nx + (b.vz - n.vz) * nz
+    const closing = (b.vx - n.vx) * nx + (b.vz - n.vz) * nz + b.vy * ny
     b.x -= nx * (r - d)
     b.z -= nz * (r - d)
-    if (hit <= 0) return
-    if (hit > 3.64 && b.kicked > 0 && n.stun <= 0 && b.hit <= 0) {
-      b.hit = 0.24
+    b.y -= Math.min(0, ny) * (r - d)
+    if (closing <= 0) return
+    const g = this.g
+    const speed = Math.hypot(b.vx, b.vy, b.vz)
+    const impact = Math.min(speed, closing * 0.79 + speed * 0.21)
+    if (impact > 3.32 && b.kicked > 0 && n.stun <= 0) {
+      const push = clamp(impact * (0.32 + 0.24 * b.spec.mass), 2.8, 11.8)
+      const lift = clamp(0.19 * push + 0.11 * Math.abs(b.vy), 0.69, 3.8)
       n.stun = 0.69
       n.fear = 1.34
       n.startle = 0.47
       n.pause = 0
-      this.g.ragdolls.knock(
+      g.ragdolls.knock(
         n,
-        nx * hit * 0.68,
-        Math.abs(b.vy) * 0.38 + 0.52,
-        nz * hit * 0.68,
+        (0.55 * nx + (0.45 * b.vx) / speed) * push,
+        lift,
+        (0.55 * nz + (0.45 * b.vz) / speed) * push,
         (b.y - n.lift) / n.size,
       )
-      this.g.sound.play('impact', 0.61, 1.31)
-      this.g.fx.burst(n.x, 0.86, n.z, 13)
+      g.crowd.incident(n, 0.68)
+      g.sound.play('impact', 0.61, 1.31)
+      if (b.thrown) g.combat.impact(0.19 + 0.28 * clamp(push / 10))
       if (!this.scored.has(n.id)) {
         this.scored.add(n.id)
-        this.g.propHits++
-        this.g.points += 50
-        this.g.say('Volltreffer!  +50', 0.76)
+        g.propHits++
+        g.points += 50
+        g.say('Volltreffer!  +50', 0.76)
+      }
+      if (this.breakOnImpact(b, speed)) return
+      this.sound(b, 0.41)
+      g.fx.burst(b.x, b.y, b.z, 10)
+    }
+    // A soft ball rebounds. A heavy coconut can plough through a line of guests.
+    const recoil = (closing * (1 + b.spec.bounce)) / (1 + b.spec.mass * 0.61)
+    b.vx -= nx * recoil
+    b.vz -= nz * recoil
+    b.vy -= ny * recoil
+    if (closing > 1.3) {
+      b.tilt = pi / 2
+      b.angle = Math.atan2(b.vx, b.vz)
+      b.vy = Math.max(closing * 0.135, b.vy)
+    }
+  }
+  private move(b: LooseBody, dt: number) {
+    const g = this.g,
+      t = g.town
+    const old = extent(b)
+    if (!b.round) {
+      if (!b.thrown || b.idle > 0.1) {
+        b.spin += dt * ((b.tilt - b.lean) * 73 - b.spin * 10)
+      }
+      b.lean += dt * b.spin
+    }
+    const half = extent(b)
+    const last = b.y - old
+    fly(b, b.spec.drag, dt)
+    const floor = t.support(b, b.r * 0.73, last + 0.028, true) + half
+    let impact = 0
+    if (b.y <= floor + 0.004 && b.vy <= 0) {
+      b.y = floor
+      impact = -b.vy
+      b.vy = impact > 0.96 ? impact * b.spec.bounce : 0
+      const friction = Math.exp(-dt * (b.round ? 1.62 : 5.7))
+      b.vx *= friction
+      b.vz *= friction
+      if (b.thrown) {
+        if (this.breakOnImpact(b, impact)) return
+        b.thrown = false
+        b.lean = Math.atan2(sin(b.lean), cos(b.lean))
+        b.tilt = b.lean < 0 ? -pi / 2 : pi / 2
+        b.spin *= 0.29
       }
     }
-    b.vx -= nx * hit * (b.ball ? 1.37 : 1.03)
-    b.vz -= nz * hit * (b.ball ? 1.37 : 1.03)
-    if (hit > 1.3) {
-      b.tilt = 1.76
-      b.angle = Math.atan2(b.vx, b.vz)
-      b.vy = Math.max(hit * 0.19, b.vy)
-    }
-  }
-  private move(b: Body, dt: number) {
-    const t = this.g.town
-    const extent = b.ball ? b.r : 0.37 - 0.122 * clamp(Math.abs(b.lean) / 1.77)
-    const floor = t.support(b, b.r * 0.73, b.y - extent + 0.028, true) + extent
-    b.vy -= 13.6 * dt
-    b.y += b.vy * dt
-    const surface = b.y <= floor + 0.012
-    if (surface) {
-      b.y = floor
-      if (b.vy < -0.92) b.vy *= -1 * (b.ball ? 0.64 : 0.29)
-      else b.vy = 0
-    }
     const ceil = t.ceiling(b, b.r)
-    if (b.y + extent > ceil && b.y < ceil + 0.3) {
-      b.y = ceil - extent
-      b.vy = -Math.abs(b.vy) * 0.73
+    if (b.y + half > ceil && b.y < ceil + 0.3) {
+      b.y = ceil - half
+      impact = Math.max(impact, b.vy)
+      b.vy = -Math.abs(b.vy) * b.spec.bounce
     }
-    const friction = Math.exp(-dt * (surface ? (b.ball ? 1.61 : 4.7) : 0.55))
-    b.vx *= friction
-    b.vz *= friction
-    b.x += b.vx * dt
-    b.z += b.vz * dt
-    const hit = t.resolve(b, b.r, Math.max(0, b.y - extent + 0.004), b, b.ball ? 0.71 : 0.29)
-    if (hit > 4.76 && b.hit <= 0 && b.kicked > 0) {
-      b.hit = 0.25
-      this.g.sound.play(b.ball ? 'ball' : 'impact', 0.22, 1.26)
+    const wall = t.resolve(b, b.r, Math.max(0, b.y - half + 0.004), b, b.spec.bounce)
+    if (b.kicked > 0 && wall > 8.3 && b.spec.mass >= 1.2 && b.hit <= 0)
+      g.demolition.hit(b, b.r + 0.145, Math.min(2.16, b.spec.mass * wall * 0.059))
+    const speed = Math.max(impact, wall)
+    if (speed > 3.6 && b.kicked > 0) {
+      if (this.breakOnImpact(b, speed)) return
+      if (b.hit <= 0) {
+        this.sound(b, 0.37)
+        b.hit = 0.16
+      }
     }
-    for (const n of this.g.guests) this.collides(b, n)
+    for (const n of g.guests) {
+      this.collide(b, n)
+      if (b.respawn) break
+    }
   }
-  private pair(a: Body, b: Body) {
+  private pair(a: LooseBody, b: LooseBody) {
     const dx = a.x - b.x,
       dz = a.z - b.z,
+      dy = a.y - b.y,
       r = a.r + b.r
-    if (dx * dx + dz * dz >= r * r || Math.abs(a.y - b.y) > r) return
-    const d = Math.max(0.00001, Math.hypot(dx, dz)),
+    const dd = dx * dx + dy * dy + dz * dz
+    if (dd >= r * r) return
+    const d = Math.sqrt(dd) || 0.0001,
       nx = dx / d,
+      ny = dy / d,
       nz = dz / d
-    const v = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz
-    a.x += nx * (r - d) * 0.5
-    a.z += nz * (r - d) * 0.5
-    b.x -= nx * (r - d) * 0.5
-    b.z -= nz * (r - d) * 0.5
+    const v = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny + (b.vz - a.vz) * nz
+    const wa = b.spec.mass / (a.spec.mass + b.spec.mass),
+      wb = 1 - wa
+    a.x += nx * (r - d) * wa
+    a.z += nz * (r - d) * wa
+    b.x -= nx * (r - d) * wb
+    b.z -= nz * (r - d) * wb
     if (v <= 0) return
-    const transfer = v * (a.ball || b.ball ? 0.77 : 0.56)
-    a.vx += nx * transfer
-    a.vz += nz * transfer
-    b.vx -= nx * transfer
-    b.vz -= nz * transfer
+    const impulse = v * (1 + Math.min(a.spec.bounce, b.spec.bounce))
+    a.vx += nx * impulse * wa
+    a.vy += ny * impulse * wa
+    a.vz += nz * impulse * wa
+    b.vx -= nx * impulse * wb
+    b.vy -= ny * impulse * wb
+    b.vz -= nz * impulse * wb
     if (v > 1.28) {
-      a.tilt = b.tilt = 1.76
+      a.tilt = b.tilt = pi / 2
       a.angle = Math.atan2(a.vx, a.vz)
       b.angle = Math.atan2(b.vx, b.vz)
       a.kicked = b.kicked = Math.max(a.kicked, b.kicked)
+      if (a.kicked > 0) {
+        this.breakOnImpact(a, v)
+        this.breakOnImpact(b, v)
+      }
     }
   }
+  private active: LooseBody[] = []
+  private sleeping: LooseBody[] = []
+  private winter = false
   update(dt: number, menu: boolean) {
     const g = this.g
+    if (menu) this.focused = undefined
+    if (this.winter !== g.world.christmas.enabled) {
+      this.winter = g.world.christmas.enabled
+      for (const b of this.bodies) if (b.kind === 'parcel') b.mesh.setEnabled(this.winter && !b.respawn)
+    }
+    const active = this.active
+    active.length = this.sleeping.length = 0
+    let steps = 1
     if (!menu) {
-      for (const b of this.bodies) {
+      for (const [index, b] of this.bodies.entries()) {
+        if (b.respawn > 0) {
+          b.respawn -= dt
+          if (b.respawn <= 0) {
+            const home = { x: b.homeX, z: b.homeZ }
+            if (
+              dist(home, g.player) < 1.17 ||
+              g.guests.some((n) => n.mode === 'free' && dist(n, home) < 0.56) ||
+              this.bodies.some((other) => this.loose(other) && dist(other, home) < other.r + b.r + 0.08)
+            )
+              b.respawn = 0.61
+            else this.place(b, index)
+          }
+          continue
+        }
+        if (!this.loose(b)) continue
         b.quiet -= dt
         b.kicked -= dt
         b.hit -= dt
@@ -320,11 +485,11 @@ export class LooseObjects {
             r = Math.hypot(dx, dz)
           if (r <= g.waveRadius) {
             b.waveSeen = g.count
-            const blast = (b.ball ? 2.45 : 0.73) * clamp(1.34 - r / 10)
+            const blast = (b.kind === 'ball' ? 2.45 : 0.73) * clamp(1.34 - r / 10)
             b.vx += (dx * blast) / Math.max(r, 0.01)
             b.vz += (dz * blast) / Math.max(r, 0.01)
             b.vy = Math.max(b.vy, blast * 0.54)
-            if (!b.ball) {
+            if (!b.round) {
               b.angle = Math.atan2(dx, dz)
               b.spin += blast * 3
             }
@@ -342,25 +507,52 @@ export class LooseObjects {
             b.kicked = 1.85
           }
         }
-        if (
-          b.idle > 0.74 &&
-          dist(b, g.player) > 17 &&
-          !b.vy &&
-          b.kicked <= 0 &&
-          Math.abs(b.vx) + Math.abs(b.vz) < 0.011
-        )
+
+        const speed = Math.hypot(b.vx, b.vy, b.vz)
+        if (b.idle > 0.74 && speed < 0.011 && b.kicked <= 0 && dist(b, g.player) > 12 && b.y < 0.46) {
+          this.sleeping.push(b)
           continue
-        const steps = Math.max(1, Math.ceil((dt * Math.hypot(b.vx, b.vz)) / 0.184))
-        for (let i = 0; i < steps; i++) this.move(b, dt / steps)
-        b.idle = Math.hypot(b.vx, b.vz) < 0.08 ? b.idle + dt : 0
+        }
+        active.push(b)
+        if (b.thrown || speed > 3) steps = Math.max(steps, Math.ceil(dt * Math.max(120, speed / 0.113)))
       }
-      for (let i = 0; i < this.bodies.length; i++)
-        for (let j = 0; j < i; j++) this.pair(this.bodies[i], this.bodies[j])
+      // Wake distant props in the flight corridor as well as near the player.
+      // A long shot must still be able to scatter a group of sleeping objects.
+      for (const b of this.sleeping) {
+        for (const a of active) {
+          if (a.kicked <= 0) continue
+          const reach = a.r + b.r + 0.18 + dt * (Math.abs(a.vx) + Math.abs(a.vz))
+          if (Math.abs(a.x - b.x) <= reach && Math.abs(a.z - b.z) <= reach) {
+            active.push(b)
+            break
+          }
+        }
+      }
+      // Substep the group together so even two fast projectiles crossing one
+      // another get a contact before either has advanced to the next frame.
+      steps = Math.min(32, steps)
+      for (let j = 0; j < steps; j++) {
+        for (const b of active) if (!b.respawn) this.move(b, dt / steps)
+        for (let i = 0; i < active.length; i++) {
+          const a = active[i]
+          if (a.respawn) continue
+          for (let k = 0; k < i; k++) {
+            const b = active[k]
+            if (!b.respawn) this.pair(a, b)
+            if (a.respawn) break
+          }
+        }
+      }
     }
     for (const b of this.bodies) {
-      g.town.resolve(b, b.r, b.y - b.r + 0.01, b, 0.23)
-      this.rotate(b, dt)
-      g.fx.shadow(b.x, b.z, 0.84, Math.max(0, b.y - b.r))
+      if (!this.loose(b)) continue
+      if (!menu) {
+        b.idle = Math.hypot(b.vx, b.vy, b.vz) < 0.08 ? b.idle + dt : 0
+        if (b.idle > 9.6) b.tilt = 0
+        if (b.idle < 0.74 || b.kicked > 0) g.town.resolve(b, b.r, b.y - extent(b) + 0.01, b, 0.23)
+        this.rotate(b, dt)
+      }
+      g.fx.shadow(b.x, b.z, b.r * 2.52, Math.max(0, b.y - extent(b)))
     }
   }
 }

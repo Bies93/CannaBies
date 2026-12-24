@@ -161,9 +161,27 @@ ${equipmentFinish}
   lit*=1.-.19*border+.025*grain;
   lit=mix(lit,sky,.081+.18*fres)+glint*.56+.14*col;
   lit+=sky*pow(max(0.,dot(mirror,normalize(vec3(.43,.64,.68)))),17.)*.35;
+ }else if(abs(surface-3.)<.1){
+  float reflection=exp(-abs(mirror.y-.46)*18.);
+  lit=lit*.88+sky*(.14*reflection+.33*fres)+vec3(1.,.86,.68)*glint*.81;
+  lit+=vec3(.69,.94,1.)*pow(max(0.,dot(mirror,normalize(vec3(.58,.42,-.57)))),45.)*.62;
+ }else if(abs(surface-4.)<.1){
+  float fibre=hash21(floor(U*vec2(217.,26.)+sin(U.y*8.)*.61));
+  lit*=.76+.47*fibre+.08*grain;
+ }else if(abs(surface-5.)<.1){
+  lit+=.14*col+.28*glint+.066*grain;
  }else if(surface>1.5){
   lit+=.221*glint+.136*fres*sky+grain*.049;
   lit+=col*step(.74,col.b)*(.127+.224*omen.x);
+ }
+ if(propFocus>0.){
+   // A narrow champagne glint runs across the selected object in world space.
+   float pulse=.77+.23*sin(propFocus*4.3);
+   float band=fract(dot(W,vec3(.19,.674,.15))-.61*propFocus);
+   float sweep=1.-smoothstep(.0,.049,abs(band-.5));
+   float rim=1.-smoothstep(.01,.58,abs(dot(n,v)));
+   lit+=vec3(1.,.81,.356)*(.086+rim*.84+.34*sweep)*pulse;
+   lit+=vec3(1.,.99,.78)*sweep*rim*.58;
  }
 }
 #endif

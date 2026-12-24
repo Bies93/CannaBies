@@ -242,7 +242,8 @@ ${sunProject}
 uniform vec4 pose,rig,complexion;
 #if defined(PROP) && !defined(OCCLUSION)
 uniform vec3 eye;
-varying float propCover;
+uniform vec4 pickup;
+varying float propCover,propFocus;
 #endif
 #ifdef HERO
 uniform vec4 gripTarget,strokePose;
@@ -348,7 +349,8 @@ ${actorMotion}
  #if defined(PROP) && !defined(OCCLUSION)
  // Test the centre, so each panel, valve and seam fades as one unit.
  vec3 offset=world[3].xyz-eye;
- propCover=smoothstep(.412,.94,length(offset));
+ propFocus=distance(world[3].xyz,pickup.xyz)<.005 ? pickup.w : 0.;
+ propCover=propFocus<0.?smoothstep(.18,.54,length(offset)):smoothstep(.412,.94,length(offset));
  if(pose.w>.5){
    vec3 axis=pose.xyz-eye;
    float reach=max(.01,length(axis));
@@ -386,7 +388,7 @@ varying vec3 N,W,C;
 varying vec2 U;
 uniform vec3 eye;
 #ifdef PROP
-varying float propCover;
+varying float propCover,propFocus;
 #endif
 uniform float outfit;
 uniform sampler2D tex,shade,heroMap;
@@ -549,6 +551,7 @@ export function shader(scene: Scene, name: string, mode = '', tex?: Texture, sha
         'wear',
         'clock',
         'motion',
+        'pickup',
         'lighting',
         'omen',
         'sourceLight',

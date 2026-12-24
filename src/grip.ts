@@ -27,8 +27,14 @@ export class Grip {
     this.duration = pull ? Math.max(0.385, 0.075 + distance / 16) : 0.248
     this.start = chest ?? [n.x, n.mesh.position.y + 0.88 * n.size, n.z]
   }
+  beginProp(start: P) {
+    this.clear()
+    this.pull = true
+    this.duration = 0.266
+    this.start = start
+  }
   prepare(g: Game, dt: number) {
-    if (!g.carried || g.smoke) {
+    if (!g.holding || g.smoke) {
       this.clear()
       return
     }
@@ -57,8 +63,8 @@ export class Grip {
     )
   }
   anchor(g: Game): P {
-    const n = g.carried
-    if (!n) return this.start
+    const item = g.props.held
+    if (!g.holding) return this.start
     const { x, y, z } = this.target,
       p = g.player
     const ux = x - g.at.rig.w,
@@ -90,11 +96,25 @@ export class Grip {
       // In tight spaces and first person use the visible glove in eye space.
       const glove = g.cam.handRig.hands[g.leaf ? 3 : 1].base
       V.TransformCoordinatesFromFloatsToRef(0.026, 0.013, 0.149, glove.computeWorldMatrix(true), palm)
+      if (item) {
+        // Keep the near edge in the palm and the centre below the crosshair.
+        const { x: look, y: yaw } = g.camera.rotation
+        const reach = item.r * 0.91 + 0.055
+        const side = item.r * 0.69
+        const down = item.r * 0.42
+        const ahead = reach * cos(look) - down * sin(look)
+        palm.x += sin(yaw) * ahead + side * cos(yaw)
+        palm.z += cos(yaw) * ahead - side * sin(yaw)
+        palm.y -= sin(look) * reach + down * cos(look)
+      }
       palm.y = Math.max(p.y + 0.57, palm.y)
+    } else if (item) {
+      palm.x += sin(g.yaw) * item.r * 0.71
+      palm.z += cos(g.yaw) * item.r * 0.71
     }
     const t = smooth(this.elapsed / this.duration)
-    const arc = sin(t * Math.PI) * (this.pull ? 0.46 : 0.12)
-    if ((this.pull || Math.hypot(this.start[0] - p.x, this.start[2] - p.z) > 1.77) && t < 1)
+    const arc = sin(t * Math.PI) * (item ? 0.19 : this.pull ? 0.46 : 0.12)
+    if (!item && (this.pull || Math.hypot(this.start[0] - p.x, this.start[2] - p.z) > 1.77) && t < 1)
       g.reign.art.smokeGrip([palm.x, palm.y, palm.z], this.start, t, arc)
     palm.x = this.start[0] + (palm.x - this.start[0]) * t
     palm.y = this.start[1] + (palm.y - this.start[1]) * t + arc
@@ -104,7 +124,14 @@ export class Grip {
     const dx = palm.x - p.x,
       dz = palm.z - p.z
     for (let i = 1; i <= 12; i++) {
-      if (!g.town.clear(p.x + (dx * i) / 12, p.z + (dz * i) / 12, 0.146, palm.y - 0.29)) {
+      if (
+        !g.town.clear(
+          p.x + (dx * i) / 12,
+          p.z + (dz * i) / 12,
+          item?.r ?? 0.146,
+          palm.y - (item?.spec.h ?? 0.29),
+        )
+      ) {
         palm.x = p.x + (dx * (i - 1)) / 12
         palm.z = p.z + (dz * (i - 1)) / 12
         break

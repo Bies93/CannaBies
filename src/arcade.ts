@@ -45,7 +45,7 @@ const medals = [
   ['Quartett', 'Einen vollen Bongkopf rauchen'],
   ['Paparazzi', 'Zwei VIPs rauchen'],
   ['Serientäter', '6er-Kombo schaffen'],
-  ['Volltreffer', 'Jemanden mit Ball oder Kegel treffen'],
+  ['Volltreffer', 'Einen Gast mit einem Gegenstand treffen'],
   ['Blitzrunde', `${target} Gäste in unter 45 s`],
   ['Goldrausch', '4.200 Punkte in der Punktejagd'],
   ['Chaos pur', `${target} Gäste auf Wild rauchen`],
@@ -226,7 +226,7 @@ export class Arcade {
       ['Bongköpfe geraucht', (g.count - g.roll.joints) / 4],
       ['VIPs', g.gold],
       ['Beste Kombo', g.bestCombo],
-      ['Ball- und Kegeltreffer', g.propHits],
+      ['Objekttreffer', g.propHits],
     ]
     if (g.reign.spellKills) stats.push(['Mit Magie besiegt', g.reign.spellKills])
     if (g.bowl.count) stats.push(['Im Kopf verblieben', g.bowl.count])

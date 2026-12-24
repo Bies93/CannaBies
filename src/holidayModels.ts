@@ -44,11 +44,11 @@ function ribbon(g: Model, x: number, y: number, z: number, r: number, c: string)
   }
   g.ball(tone(c, 1.14), x, y, z - 0.11 * r, r * 0.255, r * 0.255, r * 0.241, 8, 4)
 }
-function gift(g: Model, x: number, y: number, z: number, r: number, i: number) {
+export function gift(g: Model, x: number, y: number, z: number, r: number, i: number, finish = 1) {
   g.at(x, y, z, i * 1.795, () => {
     const base = [scarlet, pine, '224465', '862335', '176868'][i % 5]
     const wrap = i % 2 ? gold : cream
-    g.paint(1, () => {
+    g.paint(finish, () => {
       g.box(base, 0, r * 0.367, 0, r, r * 0.733, r * 0.9)
       g.box(tone(base, 1.17), 0, r * 0.72, 0, r * 1.058, r * 0.154, r * 0.952)
       g.box(wrap, 0, 0.4 * r, 0, 0.138 * r, 0.818 * r, 0.964 * r)

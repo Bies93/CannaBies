@@ -83,7 +83,7 @@ export class Combat {
       weight = 0
     const f = g.reign.field
     const moon = g.havoc.moonAge
-    if (s && !g.carried) {
+    if (s && !g.holding) {
       const t = s.age
       if (s.beat === 3) {
         const wind = pulse(t, 0.157, 0.29)
@@ -127,7 +127,7 @@ export class Combat {
       left = right = 0.68 * weight
     }
     if (this.crush > 0) right = 0.76 * ramp(this.crush)
-    if (g.carried || g.throws.swing) {
+    if (g.holding || g.throws.swing) {
       right = twist = weight = 0
       left += 0.39 * g.throws.winding - 0.42 * g.throws.swing + 0.56 * g.havoc.squeeze
     }

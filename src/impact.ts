@@ -366,6 +366,7 @@ export class Impacts {
       }
     }
     for (const b of g.props.bodies) {
+      if (!g.props.loose(b)) continue
       const dx = b.x - p.x,
         dz = b.z - p.z,
         d = Math.hypot(dx, dz)
